@@ -4,6 +4,25 @@
 
 It's built for intermediate learners (B1 → C1) who can already get by and want to sound natural.
 
+## The Sprint: one loop, about 7 minutes a day
+
+The home screen leads with a single continuous session, designed for fast progress rather than browsing:
+
+1. **Warm-up:** a few due reviews. Retrieval keeps yesterday's phrases alive.
+2. **The scene:** "learn the thought, not just the translation". You get a real situation and an English intention ("Actually, I meant to call you"). **Say it first** (speech recognition or typing), then compare with the natural French and the near-alternatives labelled *Natural*, *Also works* or *Changes the meaning* (*je voulais* vs *j'ai voulu* vs *je devais* vs *je voudrais*). Then a meaning check, a short scene you act out (your line is hidden until you've said it), and two **transfer** prompts that reuse the pattern with new verbs.
+3. **Your ear:** three lines from the dialogues, played with no text. Catch the move you heard.
+4. **Use it:** the scene becomes an accepted challenge in a chat with Joey, so you use the pattern in conversation while it's fresh. The scene's patterns join your reviews the next day.
+
+There are 10 scenes (intentions, invitations, changed plans, asking what someone meant, polite follow-ups, talking about learning, regret, near misses, favours, gentle doubt), written from [`lessons/conversational-french.md`](lessons/conversational-french.md). Each follows the lesson template: setting, intention, natural French, alternatives with nuance, a grammar contrast, a dialogue and transfer prompts. All of them are also under **Library → Scenes**.
+
+## Design
+
+The brand is "conversation as subtitles": ink-black stages, subtitle-yellow captions for the French you're aiming for, and Yves Klein blue for actions.
+
+- **Type:** [Syne](https://fonts.google.com/specimen/Syne) (from Bonjour Monde, a Paris foundry) for display, [Instrument Serif](https://fonts.google.com/specimen/Instrument+Serif) for every French phrase you hear or say, [Geist and Geist Mono](https://vercel.com/font) for interface and timecodes. All are self-hosted from `public/fonts/` under the SIL Open Font License; the license files sit next to them.
+- **Motion:** [Motion](https://motion.dev) (vendored in `public/vendor/motion.js`, MIT) for springy, staggered entrances and answer feedback, plus the browser's View Transitions API for page changes. Everything respects *reduced motion*.
+- Light and dark themes follow the system. Phones get a floating tab bar; desktop gets a sidebar with a one-tap Sprint button.
+
 ## The idea: learn phrases by the job they do
 
 Most courses group phrases by topic (food, travel…). Real conversation is built from **moves**: reacting, hedging, conceding, buying time, telling a story, changing the subject. Every phrase in the app is tagged with the move it performs. Once you know the 16 moves, you start *hearing* them in podcasts and series, and you always have a phrase ready for each one.
@@ -27,7 +46,7 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
 
 ## What's in it
 
-- **Today:** a daily routine (review → spot the moves in a dialogue → speak for 2 minutes → have a conversation), the move of the day, a daily XP goal, a streak and a weekly chart.
+- **Today:** the Sprint, then a rail of next steps (spot the moves in today's dialogue, the move of the day, a 2-minute speaking prompt, scene progress), a daily XP goal, a streak and a weekly chart.
 - **Library**
   - **Moves:** 199 phrases in 16 conversation moves, each with a register label (casual / everyday / formal), an example in context, audio and usage notes. Searchable in French or English.
   - **Say it better:** 40 plain "textbook" sentences, each with a casual and a refined native alternative (*Je suis très fatigué* → *Je suis crevé* / *Je suis épuisé*).
@@ -58,7 +77,11 @@ There's no account. Progress, notebook and chats are saved in the browser on you
 public/              Static app (no build step), served from Cloudflare's edge
   index.html, app.css, sw.js, manifest.webmanifest
   js/main.js         Shell, router, Today, Library, Settings
-  js/views/          dialogue.js (Read/Spot/Shadow), practice.js, coach.js
+  js/views/          sprint.js (the daily loop), practice.js (shared player),
+                     dialogue.js (Read/Spot/Shadow), coach.js
+  js/anim.js         Motion helpers and page transitions
+  js/adaptive.js     Evidence from chats feeding practice
+  js/data/scenes.js  Intention-first scenes used by the Sprint
   js/data/           Course content: functions.js (moves + phrases), words.js,
                      upgrades.js, spoken.js, dialogues.js, resources.js,
                      prompts.js, scenarios.js

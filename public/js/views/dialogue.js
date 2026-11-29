@@ -5,7 +5,7 @@ import { DIALOGUES, DIALOGUE_BY_ID, parseLine, plainText, dialogueSpans } from '
 import { FN_BY_ID, PATTERNS, REGISTERS } from '../data/functions.js';
 import { state, save, addXp, addToNotebook } from '../store.js';
 import { speak, stop, canListen, listen } from '../speech.js';
-import { normalize, levenshtein, core } from '../answer.js';
+import { normalize, core, similarity } from '../answer.js';
 import { esc, fr, on, icon, fnChip, playBtn, hueStyle, toast, sheet, plural } from '../ui.js';
 
 export function renderDialogues() {
@@ -271,12 +271,7 @@ function spotView(d, head, fnParam) {
 
 // --- Shadow ---------------------------------------------------------------------------
 
-export function similarity(a, b) {
-  const x = normalize(a);
-  const y = normalize(b);
-  if (!x || !y) return 0;
-  return Math.max(0, 1 - levenshtein(x, y) / Math.max(x.length, y.length));
-}
+export { similarity };
 
 function shadowView(d, head) {
   const mic = canListen();

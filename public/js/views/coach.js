@@ -103,8 +103,12 @@ export function renderChat(id) {
     </header>
     ${s.mission ? `<div class="mission${chat.done ? ' done' : ''}" id="mission">${icon(chat.done ? 'check' : 'target')}<div><strong>${chat.done ? 'Mission complete!' : 'Your mission'}</strong><p>${esc(s.mission)}</p><div class="chips">${s.targets.map((f) => `<a class="chip fn sm" style="${hueStyle(FN_BY_ID.get(f).hue)}" href="#/move/${f}">${esc(FN_BY_ID.get(f).name)}</a>`).join('')}</div></div></div>` : ''}
     ${statusBanner()}
-    <label class="chat-theme">Chat appearance <select id="chatTheme"><option value="blue" ${state.settings.chatTheme!=='green'?'selected':''}>Blue bubbles</option><option value="green" ${state.settings.chatTheme==='green'?'selected':''}>Green bubbles</option></select></label>
-    <div class="chat-tools"><button class="btn sm" type="button" id="explainSelected">Explain selected text</button><span class="muted">Double-tap a word or select a phrase.</span></div><div id="inspectPanel" aria-live="polite"></div>
+    <div class="chat-controls">
+      <button class="btn sm" type="button" id="explainSelected">${icon('search')}Explain selection</button>
+      <span class="muted hide-sm">Select any words, or double-tap one.</span>
+      <label class="chat-theme"><span class="sr-only">Bubble colour</span><select id="chatTheme" aria-label="Bubble colour"><option value="blue" ${state.settings.chatTheme !== 'green' ? 'selected' : ''}>Klein</option><option value="green" ${state.settings.chatTheme === 'green' ? 'selected' : ''}>Menthe</option></select></label>
+    </div>
+    <div id="inspectPanel" aria-live="polite"></div>
     <div class="convo chat" id="msgs">${messagesHtml(s, chat)}</div>
     <div id="challenge" aria-live="polite">${challengeHtml(chat)}</div>
     <details class="chat-ideas"><summary>Reply ideas (optional)</summary><div class="suggest" id="suggest">${last?.suggestions ? suggestionsHtml(last.suggestions) : ''}</div></details>
@@ -126,7 +130,7 @@ export function renderChat(id) {
     const theme = root.querySelector('#chatTheme');
     theme.addEventListener('change',()=>{state.settings.chatTheme=theme.value;root.querySelector('.adaptive-chat').classList.toggle('theme-green',theme.value==='green');root.querySelector('.adaptive-chat').classList.toggle('theme-blue',theme.value==='blue');save();});
     let selected = null;
-    const capture = ()=>{const sel=window.getSelection();const el=sel?.anchorNode?.parentElement?.closest('[data-inspect]');const text=sel?.toString().trim();if(el && root.contains(el) && text && el.dataset.inspect.includes(text))selected={text,context:el.dataset.inspect};return selected;};
+    const capture = ()=>{const sel=window.getSelection();const el=sel?.anchorNode?.parentElement?.closest('[data-inspect]');const text=sel?.toString().replace(/[\u202f\u00a0]/g,' ').replace(/\s+/g,' ').trim();if(el && root.contains(el) && text && el.dataset.inspect.includes(text))selected={text,context:el.dataset.inspect};return selected;};
     let requestId=0;
     async function explain(){const pick=capture();if(!pick){toast('Select a word or phrase in a message first.');return;}const n=++requestId;panel.innerHTML='<p class="muted">Explaining…</p>';try{const r=await post('/api/explain',pick);if(n!==requestId)return;recordEvidence(state,r.skill,'help');usedHint=true;save();panel.innerHTML=`<div class="card"><strong>${esc(pick.text)}</strong><p>${esc(r.meaning)}</p><p>${esc(r.why)}</p><p lang="fr">${fr(r.example)}</p>${saveBtn(pick.text,r.meaning,'',pick.context)}<button class="btn sm" data-act="close-explain">Close</button></div>`;}catch(e){if(n===requestId)panel.textContent=e.message;}}
     msgs.addEventListener('mouseup',capture);msgs.addEventListener('touchend',()=>setTimeout(capture,0));msgs.addEventListener('dblclick',()=>{capture();if(selected)explain();});

@@ -84,7 +84,19 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
   const lookup = (id) => ITEM_BY_ID.get(id) || extra.find((e) => e.id === id);
   const pool = [...ITEMS, ...extra];
 
-  if (track === 'adaptive') return priorities.map(lookup).filter(Boolean).slice(0,maxDue).map(item=>makeQuestion(item,pickType(item,cards[item.id],rand),{pool,rand}));
+  // A card can exist before it was ever taught (e.g. a pattern met in chat): teach it first.
+  const teach = (item, card) => {
+    const q = makeQuestion(item, pickType(item, card, rand), { pool, rand });
+    return !card || card.last == null ? [{ id: item.id, type: 'intro', item, isNew: true }, q] : [q];
+  };
+
+  if (track === 'adaptive') {
+    return priorities
+      .map(lookup)
+      .filter(Boolean)
+      .slice(0, maxDue)
+      .flatMap((item) => teach(item, cards[item.id]));
+  }
 
   const due = Object.values(cards)
     .filter((c) => isDue(c, now) && lookup(c.id))
@@ -102,18 +114,15 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
     steps.push({ id: item.id, type: 'intro', item, isNew: true });
     steps.push(makeQuestion(item, pickType(item, null, rand), { pool, rand }));
   }
-  const reviews = due.map((c) => {
-    const item = lookup(c.id);
-    return makeQuestion(item, pickType(item, c, rand), { pool, rand });
-  });
+  const reviews = due.map((c) => teach(lookup(c.id), c));
   // Interleave reviews between new items so each intro isn't followed by the next intro.
   const out = [];
   let r = 0;
   for (let i = 0; i < steps.length; i += 2) {
     out.push(steps[i], steps[i + 1]);
-    if (r < reviews.length) out.push(reviews[r++]);
+    if (r < reviews.length) out.push(...reviews[r++]);
   }
-  out.push(...reviews.slice(r));
+  for (; r < reviews.length; r++) out.push(...reviews[r]);
   return out;
 }
 

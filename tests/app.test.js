@@ -157,3 +157,33 @@ test('intention patterns preserve distinct meanings and are available in practic
   const dialogue = DIALOGUES.find((d) => d.id === 'appel-manque');
   assert.ok(dialogueSpans(dialogue).some((s) => s.fn === 'intent'));
 });
+
+import { SCENES } from '../public/js/data/scenes.js';
+import { buildSprint } from '../public/js/views/sprint.js';
+
+test('scenes are complete and their contrasts are answerable', () => {
+  const ids = new Set(PATTERNS.map((p) => p.id));
+  for (const s of SCENES) {
+    assert.equal(s.options.filter((o) => o.kind === 'best').length, 1, `${s.id}: one natural default`);
+    assert.ok(s.options.some((o) => o.kind === 'shift'), `${s.id}: at least one meaning-changing alternative`);
+    assert.equal(s.options.filter((o) => o.fr === s.contrast.answer).length, 1, `${s.id}: contrast answer is an option`);
+    assert.ok(s.dialogue.some(([who]) => who === s.you), `${s.id}: the learner has a line`);
+    assert.ok(s.transfer.length >= 2, `${s.id}: transfer prompts`);
+    for (const id of s.patterns) assert.ok(ids.has(id), `${s.id}: unknown pattern ${id}`);
+  }
+});
+
+test('a sprint runs scene steps then ear training, with answerable ear questions', () => {
+  const { steps, scene } = buildSprint({ sceneId: 'regret', rand: seeded(5) });
+  assert.equal(scene.id, 'regret');
+  const types = steps.map((s) => s.type);
+  assert.ok(types.indexOf('scene-say') < types.indexOf('scene-reveal'));
+  assert.ok(types.indexOf('scene-reveal') < types.indexOf('scene-contrast'));
+  assert.equal(types.filter((t) => t === 'scene-transfer').length, scene.transfer.length);
+  const ears = steps.filter((s) => s.type === 'ear');
+  assert.equal(ears.length, 3);
+  for (const e of ears) {
+    assert.equal(e.options.filter((o) => o === e.target.text).length, 1);
+    assert.equal(new Set(e.options.map((o) => o.toLowerCase())).size, e.options.length);
+  }
+});

@@ -115,15 +115,22 @@ export async function chatTurn(env, body) {
 - Target moves: ${s.targets.length ? s.targets.join(', ') : 'any'}
 - You opened with: "${s.opener.fr}"
 
-The learner's level: ${LEVELS[level]}.\nPriority course IDs: ${priorities.join(', ') || 'none'}.\nCourse pattern catalog:\n${catalog}`;
+The learner's level: ${LEVELS[level]}.`;
 
   const reply = await claudeJson(env, {
     model: CHAT_MODEL,
+    // Stable first (prompt + catalog), then per-scenario. The per-turn priorities go in a
+    // mid-conversation system message so they don't invalidate the cached prefix.
     system: [
-      { type: 'text', text: CHAT_PROMPT },
+      { type: 'text', text: `${CHAT_PROMPT}\n\nCourse pattern catalog:\n${catalog}` },
       { type: 'text', text: scenario },
     ],
-    messages: [{ role: 'user', content: '(The learner opens the chat.)' }, { role: 'assistant', content: s.opener.fr }, ...history],
+    messages: [
+      { role: 'user', content: '(The learner opens the chat.)' },
+      { role: 'assistant', content: s.opener.fr },
+      ...history,
+      ...(priorities.length ? [{ role: 'system', content: `Priority course IDs for this learner right now: ${priorities.join(', ')}.` }] : []),
+    ],
     schema: CHAT_SCHEMA,
   });
   const last = history[history.length-1].content;
