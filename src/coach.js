@@ -1,0 +1,198 @@
+// The AI coach: a conversation partner, a "say it naturally" rewriter, and a
+// pattern spotter for any French text. All three tag phrases with the app's
+// conversation-move ids so results link back to the pattern library.
+
+import { FUNCTIONS, FN_IDS } from '../public/js/data/functions.js';
+import { SCENARIO_BY_ID } from '../public/js/data/scenarios.js';
+import { HttpError } from './http.js';
+import { claudeJson, CHAT_MODEL, COACH_MODEL } from './claude.js';
+
+const LEVELS = {
+  B1: 'B1 (intermediate): understands everyday conversation, still building fluency',
+  B2: 'B2 (upper intermediate): fluent on familiar topics, working on nuance and natural phrasing',
+  C1: 'C1 (advanced): fluent, polishing idiomatic and refined expression',
+};
+const cleanLevel = (l) => (LEVELS[l] ? l : 'B2');
+
+const FN_ENUM = [...FN_IDS, 'other'];
+const MOVES = FUNCTIONS.map((f) => `- ${f.id}: ${f.name}`).join('\n') + '\n- other: none of the above';
+
+const SHARED = `You are part of a French learning app for a learner who wants to improve their conversation skills: to spot the patterns in how French people talk and to express themselves with natural phrases and richer vocabulary.
+
+The app teaches "conversation moves": what a phrase does in a conversation. Tag phrases with these ids:
+${MOVES}
+
+Always write natural, contemporary French as spoken in France, with correct accents. Only give French you are confident is idiomatic; never invent idioms. All explanations are in English, short and concrete.`;
+
+const str = (description) => ({ type: 'string', description });
+const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const arr = (items, description) => ({ type: 'array', items, description });
+const fnField = { type: 'string', enum: FN_ENUM };
+
+// --- Conversation partner -------------------------------------------------------
+
+const MAX_HISTORY = 30;
+const MAX_TEXT = 800;
+const MAX_USER_TEXT = 600;
+
+const CHAT_SCHEMA = obj({
+  reply: str('Your next message in French, in character. 1–3 sentences, like real conversation.'),
+  translation: str('English translation of reply.'),
+  feedback: obj({
+    verdict: { type: 'string', enum: ['great', 'ok', 'fix'] },
+    natural: str("How a native speaker would naturally say what the learner meant. Empty string if verdict is great."),
+    note: str('One or two short sentences in English: the key correction, or what was natural.'),
+  }),
+  moves_used: arr(obj({ text: str("The exact words from the learner's message."), fn: fnField }), "Conversation moves the learner used in their last message (may be empty)."),
+  upgrade: obj({
+    plain: str("A plain word or phrase from the learner's message that could be richer, or empty string."),
+    better: str('A more advanced or idiomatic alternative, or empty string.'),
+    why: str('Very short explanation, or empty string.'),
+  }),
+  suggestions: arr(obj({ fr: str('A reply the learner could send next.'), en: str('English gloss.'), fn: fnField }), 'Two or three replies the learner could send next, each built around a conversation move.'),
+  mission_complete: { type: 'boolean' },
+});
+
+const CHAT_PROMPT = `${SHARED}
+
+Right now you are a conversation partner, chatting by text message.
+
+How to speak
+- Stay in character and keep the conversation going: react naturally, ask follow-up questions, share your own opinions and little stories.
+- Model natural conversation moves in your own replies (reactions like "Ah bon ?", fillers, hedges, connectors), so the learner hears them in context.
+- Pitch your French at the learner's level: at B1 keep sentences simple; at C1 be fully natural, including idioms.
+- Never switch to English in "reply", even if the learner does.
+- Keep it friendly and appropriate for all ages.
+
+Feedback on the learner's last message
+- verdict "great" if a native would say it that way (natural = ""); "ok" if understandable but unnatural or plain; "fix" if it has a real error.
+- natural: the most natural way to say what they meant, in the register of the scenario. Keep their meaning.
+- Ignore missing accents and typos that don't change meaning.
+- moves_used: list the conversation moves the learner actually used (exact text). Praise good use in the note when relevant.
+- upgrade: if they used a plain word ("très bien", "faire", "beaucoup") suggest one richer alternative; otherwise leave all three fields empty.
+- If they wrote in English, verdict "fix" and natural = how to say it in French.
+
+Suggestions: two or three things the learner could say next, each using a conversation move (prefer the mission's target moves), at their level.
+
+Mission: set mission_complete to true only once the learner has done everything the mission asks, across the whole conversation. If there is no mission, always false.`;
+
+function cleanHistory(raw) {
+  if (!Array.isArray(raw)) throw new HttpError(400, 'Invalid conversation.');
+  const history = raw.slice(-MAX_HISTORY).map((m) => {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant') || typeof m.text !== 'string') throw new HttpError(400, 'Invalid conversation.');
+    return { role: m.role, content: m.text.slice(0, MAX_TEXT) };
+  });
+  while (history.length && history[0].role !== 'user') history.shift();
+  if (!history.length || history[history.length - 1].role !== 'user') throw new HttpError(400, 'Send a message first.');
+  if (!history[history.length - 1].content.trim()) throw new HttpError(400, 'Message is empty.');
+  if (raw[raw.length - 1].text.length > MAX_USER_TEXT) throw new HttpError(400, 'too-long');
+  return history;
+}
+
+export async function chatTurn(env, body) {
+  const s = SCENARIO_BY_ID.get(body.scenario);
+  if (!s) throw new HttpError(400, 'Unknown conversation partner.');
+  const level = cleanLevel(body.level);
+  const history = cleanHistory(body.messages);
+
+  const scenario = `Scenario
+- You are ${s.persona}
+- Setting: ${s.setting}
+- Register: ${s.tu ? 'informal, you and the learner say "tu"' : 'formal, you and the learner say "vous"'}.
+- Mission for the learner: ${s.mission || 'none: free conversation, follow their lead.'}
+- Target moves: ${s.targets.length ? s.targets.join(', ') : 'any'}
+- You opened with: "${s.opener.fr}"
+
+The learner's level: ${LEVELS[level]}.`;
+
+  const reply = await claudeJson(env, {
+    model: CHAT_MODEL,
+    system: [
+      { type: 'text', text: CHAT_PROMPT },
+      { type: 'text', text: scenario },
+    ],
+    messages: [{ role: 'user', content: '(The learner opens the chat.)' }, { role: 'assistant', content: s.opener.fr }, ...history],
+    schema: CHAT_SCHEMA,
+  });
+  return { ...reply, suggestions: reply.suggestions.slice(0, 3), moves_used: reply.moves_used.slice(0, 8) };
+}
+
+// --- Say it naturally ------------------------------------------------------------
+
+const CONTEXTS = {
+  friend: 'talking to a friend (tu, casual)',
+  work: 'at work with colleagues (vous or tu, professional but relaxed)',
+  formal: 'a formal situation (vous): an interview, an official, someone older',
+  any: 'any everyday situation',
+};
+
+const UPGRADE_SCHEMA = obj({
+  understood: str('One short English sentence: what the learner wants to say.'),
+  versions: arr(
+    obj({
+      register: { type: 'string', enum: ['fam', 'cour', 'sout'] },
+      fr: str('The French.'),
+      en: str('Natural English translation.'),
+      why: str('One short sentence: what makes this version natural for its register.'),
+    }),
+    'Exactly three versions: fam (casual, how friends talk), cour (everyday, safe anywhere), sout (refined/formal). Mark the one best suited to the context first.',
+  ),
+  chunks: arr(obj({ fr: str('A reusable chunk from the versions.'), en: str('English meaning.'), fn: fnField, why: str('When to use it, in a few words.') }), 'Two to five reusable chunks (conversation moves, idioms, collocations) worth learning.'),
+  words: arr(obj({ plain: str('A plain word the learner used or would reach for.'), better: str('A richer alternative.'), why: str('Short note on nuance.') }), 'Zero to four vocabulary upgrades.'),
+  feedback: str("If the learner wrote French: one or two sentences on their original (what was wrong or unnatural). If they wrote English, empty string."),
+  tip: str('One short, memorable tip about a pattern in the versions.'),
+});
+
+const UPGRADE_PROMPT = `${SHARED}
+
+Right now you help the learner say what they mean naturally. They type what they want to say: in English, in basic French, or as a rough French draft (possibly a speech-to-text transcript). Give three natural versions at different registers, then point out the reusable chunks so they learn the pattern, not just the sentence. Keep their meaning; don't add new content. For a long text, keep the versions about as long as the original.`;
+
+export async function sayItBetter(env, body) {
+  const text = String(body.text || '').trim();
+  if (!text) throw new HttpError(400, 'Type what you want to say first.');
+  if (text.length > 1500) throw new HttpError(400, 'too-long');
+  const context = CONTEXTS[body.context] ? body.context : 'any';
+  const level = cleanLevel(body.level);
+  return claudeJson(env, {
+    model: COACH_MODEL,
+    system: [{ type: 'text', text: UPGRADE_PROMPT }],
+    messages: [{ role: 'user', content: `Learner level: ${LEVELS[level]}\nContext: ${CONTEXTS[context]}\n\nWhat they want to say:\n${text}` }],
+    schema: UPGRADE_SCHEMA,
+  });
+}
+
+// --- Pattern spotter ---------------------------------------------------------------
+
+const ANALYZE_SCHEMA = obj({
+  gist: str('One or two English sentences summarising the text.'),
+  register: str('One short English sentence on the register and style (casual, formal, regional, etc.).'),
+  spans: arr(
+    obj({
+      text: str('An exact, verbatim substring of the input (same spelling and punctuation), as short as possible.'),
+      fn: { type: 'string', enum: [...FN_ENUM, 'spoken'] },
+      why: str('A few English words: what it does here.'),
+    }),
+    'Every conversation move and notable spoken-French feature in the text, in order of appearance. "spoken" = a feature of spoken French (dropped ne, t\'as, on = nous, y a…).',
+  ),
+  chunks: arr(obj({ fr: str('A reusable phrase, in its base form.'), en: str('English meaning.'), fn: fnField }), 'Up to eight phrases from the text most worth learning for conversation, best first.'),
+});
+
+const ANALYZE_PROMPT = `${SHARED}
+
+Right now you are a pattern spotter. The learner pastes French they've heard or read (a podcast transcript, a dialogue from a series, a message, an article). Find the conversation moves and spoken-French features in it so they can learn to hear them. Each span's "text" must appear verbatim in the input. Prefer short spans: the phrase itself ("du coup", "je te l'accorde"), not the whole sentence. Skip plain content words. Pick the most useful chunks to learn for natural conversation.`;
+
+export async function spotPatterns(env, body) {
+  const text = String(body.text || '').trim();
+  if (text.length < 20) throw new HttpError(400, 'Paste a bit more French (a few sentences).');
+  if (text.length > 5000) throw new HttpError(400, 'too-long');
+  const res = await claudeJson(env, {
+    model: COACH_MODEL,
+    system: [{ type: 'text', text: ANALYZE_PROMPT }],
+    messages: [{ role: 'user', content: text }],
+    schema: ANALYZE_SCHEMA,
+  });
+  // Keep only spans that really appear in the text, so the app can highlight them.
+  res.spans = res.spans.filter((s) => s.text && text.includes(s.text)).slice(0, 80);
+  res.chunks = res.chunks.slice(0, 8);
+  return res;
+}

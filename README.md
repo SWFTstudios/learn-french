@@ -1,1 +1,113 @@
-# learn-french
+# learn-french · Parlons
+
+**Parlons** is a web app for getting better at French *conversation*. It teaches you to spot the patterns in how French people talk, and gives you natural phrases and advanced vocabulary for saying what you mean.
+
+It's built for intermediate learners (B1 → C1) who can already get by and want to sound natural.
+
+## The idea: learn phrases by the job they do
+
+Most courses group phrases by topic (food, travel…). Real conversation is built from **moves**: reacting, hedging, conceding, buying time, telling a story, changing the subject. Every phrase in the app is tagged with the move it performs. Once you know the 15 moves, you start *hearing* them in podcasts and series, and you always have a phrase ready for each one.
+
+| Move | Examples |
+| --- | --- |
+| React & show interest | Ah bon ? · Sans blague ! · Tu m'étonnes ! · Quelle galère ! |
+| Agree / Disagree politely | Carrément · Je suis plutôt d'accord · Pas forcément · Ça m'étonnerait |
+| Give an opinion / Soften & nuance | J'ai l'impression que… · Il me semble que… · Disons que… · a priori |
+| Buy time | Bah… · En fait… · Enfin… · Comment on dit… ? |
+| Tell a story | Figure-toi que… · Du coup… · Et là… · Le pire, c'est que… · Bref |
+| Link & contrast ideas | En revanche · D'ailleurs · Quant à… · Or… · Dans la mesure où… |
+| Check & clarify | Comment ça ? · Si je comprends bien… · C'est-à-dire ? |
+| Suggest & invite | Ça te dirait de… ? · Et si on… ? · Ça marche ! |
+| Express feelings | J'en ai marre · Ça me saoule · J'ai hâte · Ça me tient à cœur |
+| Concede & persuade | Je te l'accorde · Certes… mais… · Il n'empêche que… · quand même |
+| Imagine & advise | Si j'étais toi… · Tu ferais mieux de… · Au pire… · Ça vaut le coup |
+| Emphasise | Ce qui me plaît, c'est… · Moi, je… · Je t'assure · Surtout pas ! |
+| Steer the conversation | Au fait… · Sinon… · Pour en revenir à… · Bon, je vais te laisser |
+
+## What's in it
+
+- **Today:** a daily routine (review → spot the moves in a dialogue → speak for 2 minutes → have a conversation), the move of the day, a daily XP goal, a streak and a weekly chart.
+- **Library**
+  - **Moves:** 185 phrases in 15 conversation moves, each with a register label (casual / everyday / formal), an example in context, audio and usage notes. Searchable in French or English.
+  - **Say it better:** 40 plain "textbook" sentences, each with a casual and a refined native alternative (*Je suis très fatigué* → *Je suis crevé* / *Je suis épuisé*).
+  - **Spoken French:** the 10 rules textbooks skip (dropped *ne*, *on* for *nous*, *t'as*, questions by intonation, "Mon frère, il…", clefts, *ça*, *faut que*, tags, verlan), written vs spoken side by side.
+  - **Vocabulary:** 94 words in 6 sets: power verbs (*aborder, susciter, s'avérer…*), idioms, casual French, nuanced adjectives, words for discussions, and false friends.
+  - **Notebook:** phrases you collect from the coach, the dialogues, or real life. They can be practised like everything else.
+  - **Resources:** curated podcasts, YouTube channels, series, speaking-partner platforms, tools and books, each with *how to use it* for pattern-mining, plus the **Listen → Spot → Steal → Use** method and a balanced weekly plan.
+- **Dialogues:** 8 annotated conversations (catching up, making plans, a debate, a story, a meeting, a dinner, a complaint, asking for advice) at B1–B2 across casual and formal registers.
+  - **Read:** every move highlighted; tap one to see what it does and save it.
+  - **Spot:** the highlights are hidden and you hunt for them, either all moves or one kind ("find the 4 concessions"). This trains your ear to notice patterns.
+  - **Shadow:** each line is spoken, then you get a timed pause to repeat it. If your browser supports speech recognition, it scores your pronunciation.
+- **Practice:** spaced repetition (an SM-2-style scheduler) across moves, vocabulary, upgrades and your notebook. Exercises get harder as you learn: meaning → *what is this phrase doing?* → fill the gap in context → type it in French → say it aloud. Misses come back later in the same session. Typing is forgiving: accents are optional, and *(e)* endings and small typos are accepted.
+- **Coach (AI)**
+  - **Conversation partners:** 8 characters (a friend at a café, a contrarian at dinner, a job interviewer, your landlord…). Each gives you a **mission** that needs specific moves. Every message you send gets a more natural version, the moves you used, a vocabulary upgrade and reply ideas.
+  - **Say it naturally:** type what you want to say (in English or rough French) and get it back in three registers, with the reusable chunks and vocabulary upgrades pulled out.
+  - **Pattern spotter:** paste any French (a podcast transcript, subtitles, a message) and every conversation move is highlighted, with the best phrases picked out to save.
+  - **Speaking prompts:** 16 topics, each with target moves. Talk for two minutes (dictated in Chrome, Edge and Safari), see which target moves you used, then get a natural rewrite of what you said. The timer, dictation and move check work without AI.
+
+Audio uses the browser's built-in French voices (free and offline). Pick a voice and speed in Settings. "Natural" or "Enhanced" voices sound best.
+
+## Your data
+
+There's no account. Progress, notebook and chats are saved in the browser on your device. Use **Settings → Export backup** to keep a copy or move to another device. The app is an installable PWA and works offline, except the AI coach.
+
+## Architecture
+
+```
+public/              Static app (no build step), served from Cloudflare's edge
+  index.html, app.css, sw.js, manifest.webmanifest
+  js/main.js         Shell, router, Today, Library, Settings
+  js/views/          dialogue.js (Read/Spot/Shadow), practice.js, coach.js
+  js/data/           Course content: functions.js (moves + phrases), words.js,
+                     upgrades.js, spoken.js, dialogues.js, resources.js,
+                     prompts.js, scenarios.js
+  js/content.js      All practisable items and practice tracks
+  js/session.js      Builds practice sessions (pure, tested)
+  js/srs.js          Spaced-repetition scheduler
+  js/answer.js       Forgiving answer checking for typed French
+  js/store.js        Local storage, streaks, XP, notebook, backup
+  js/speech.js       Text-to-speech and speech recognition
+src/worker.js        API Worker: /api/chat, /api/upgrade, /api/analyze, /api/status
+src/coach.js         Prompts and JSON schemas for the three AI features
+src/claude.js        Shared Claude API call (structured output, refusal fallbacks, errors)
+tests/               Content integrity, answer checking, scheduler, session builder
+```
+
+**AI models:** chat replies run on `claude-sonnet-5-5` for speed. "Say it naturally" and the pattern spotter run on `claude-opus-5-5`, where nuance matters most. All three use structured JSON output, low effort for quick responses, prompt caching, and server-side refusal fallbacks. The AI tags phrases with the same move ids as the library, so its output links back to the course.
+
+**Content rules:** dialogue markup is `[move:phrase]`. Never change an existing item `id` (`react.1`, `idioms.4`, …): saved progress is keyed by it. `npm test` checks that ids are unique, that every dialogue tag is a real move, and that every multiple-choice question has exactly one right answer.
+
+## Develop
+
+```bash
+npm install
+npm run dev     # http://localhost:8787
+npm test
+```
+
+To try the coach locally, copy `.dev.vars.example` to `.dev.vars` and add a Claude API key.
+
+## Deploy (Cloudflare Workers)
+
+```bash
+npx wrangler deploy
+```
+
+Or connect the repository in the Cloudflare dashboard (**Workers & Pages → Create → Import a repository**) so every push to `main` deploys, as with `learn-lingala`.
+
+### Turn on the AI coach
+
+1. Create an API key in the [Claude Console](https://platform.claude.com/) and set a monthly spend limit there.
+2. `npx wrangler secret put ANTHROPIC_API_KEY`
+3. **Recommended:** `npx wrangler secret put ACCESS_CODE` with a passphrase, then enter the same passphrase in the app under **Settings → Coach access code**. Without it, anyone who finds the URL can use your API credit. The coach is also rate-limited to 12 calls a minute per IP.
+
+Until the key is set, the coach shows a notice and everything else works.
+
+> The AI is good at natural French but can still make mistakes. Check anything surprising against Reverso Context or a native speaker.
+
+## Ideas for next
+
+- Native-speaker recordings for the dialogues (stored in R2) instead of browser voices
+- More dialogues at C1 (arguments, humour, irony) and regional varieties (Québec, Belgium, Africa)
+- Listening drills: hear a clip, name the move
+- Sync across devices with an account (like learn-lingala)

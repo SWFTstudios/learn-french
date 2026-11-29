@@ -1,0 +1,121 @@
+// Local state: everything is saved on this device (no account needed).
+// Use Settings → Export to back it up or move it to another device.
+
+import { newCard, schedule, isDue, isMastered } from './srs.js';
+
+const KEY = 'learn-french:v1';
+const listeners = new Set();
+
+const defaults = () => ({
+  cards: {},
+  days: {}, // 'YYYY-MM-DD' → xp
+  notebook: [],
+  chats: {}, // scenario id → [{ role, text, data? }]
+  dialogues: {}, // id → { spotted: best fraction 0–1, read: true }
+  settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false },
+  coachHistory: [],
+});
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return defaults();
+    const data = JSON.parse(raw);
+    const d = defaults();
+    return { ...d, ...data, settings: { ...d.settings, ...(data.settings || {}) } };
+  } catch {
+    return defaults();
+  }
+}
+
+export const state = load();
+
+export function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // Storage full or blocked (private mode): the app keeps working for this visit.
+  }
+  for (const fn of listeners) fn();
+}
+
+export const onChange = (fn) => listeners.add(fn);
+
+export const today = (d = new Date()) => {
+  const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return z.toISOString().slice(0, 10);
+};
+
+export function addXp(n) {
+  const t = today();
+  state.days[t] = (state.days[t] || 0) + n;
+  save();
+}
+
+export function streak() {
+  let n = 0;
+  const d = new Date();
+  if (!state.days[today(d)]) d.setDate(d.getDate() - 1); // today not done yet doesn't break it
+  while (state.days[today(d)]) {
+    n += 1;
+    d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+
+export function lastDays(count = 7) {
+  const out = [];
+  const d = new Date();
+  d.setDate(d.getDate() - (count - 1));
+  for (let i = 0; i < count; i++) {
+    out.push({ date: today(d), xp: state.days[today(d)] || 0, label: d.toLocaleDateString('en', { weekday: 'narrow' }) });
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+export function grade(id, g, now = Date.now()) {
+  const card = state.cards[id] || newCard(id, now);
+  state.cards[id] = schedule(card, g, now);
+  save();
+}
+
+export const dueCount = (now = Date.now()) => Object.values(state.cards).filter((c) => isDue(c, now)).length;
+export const learnedCount = () => Object.keys(state.cards).length;
+export const masteredCount = () => Object.values(state.cards).filter(isMastered).length;
+
+export function addToNotebook({ fr, en = '', fn = '', context = '', note = '', source = '' }) {
+  fr = String(fr).trim();
+  if (!fr) return null;
+  const existing = state.notebook.find((n) => n.fr.toLowerCase() === fr.toLowerCase());
+  if (existing) return existing;
+  const entry = { id: `mine.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, fr, en, fn, context, note, source, created: Date.now() };
+  state.notebook.unshift(entry);
+  save();
+  return entry;
+}
+
+export function removeFromNotebook(id) {
+  state.notebook = state.notebook.filter((n) => n.id !== id);
+  delete state.cards[id];
+  save();
+}
+
+export function exportData() {
+  return JSON.stringify({ app: 'learn-french', version: 1, exported: new Date().toISOString(), ...state }, null, 2);
+}
+
+export function importData(text) {
+  const data = JSON.parse(text);
+  if (data?.app !== 'learn-french') throw new Error('This file is not a Learn French backup.');
+  const d = defaults();
+  for (const k of Object.keys(d)) state[k] = data[k] ?? d[k];
+  state.settings = { ...d.settings, ...(data.settings || {}) };
+  save();
+}
+
+export function resetAll() {
+  const d = defaults();
+  for (const k of Object.keys(d)) state[k] = d[k];
+  save();
+}

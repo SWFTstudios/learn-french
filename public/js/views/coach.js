@@ -1,0 +1,505 @@
+// The AI coach: conversation partners with missions, "say it naturally",
+// the pattern spotter, and speaking prompts (which work without AI too).
+
+import { SCENARIOS, SCENARIO_BY_ID } from '../data/scenarios.js';
+import { SPEAKING_PROMPTS } from '../data/prompts.js';
+import { FN_BY_ID, REGISTERS } from '../data/functions.js';
+import { state, save, addXp, addToNotebook } from '../store.js';
+import { aiStatus, post } from '../api.js';
+import { speak, canListen, listen } from '../speech.js';
+import { normalize } from '../answer.js';
+import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, plural } from '../ui.js';
+
+const statusBanner = () => `<div id="aiStatus"></div>`;
+
+async function fillStatus(root) {
+  const el = root.querySelector('#aiStatus');
+  if (!el) return;
+  const s = await aiStatus();
+  if (s.offline) el.innerHTML = `<div class="banner">${icon('globe')}<span>You're offline. The AI coach needs a connection; speaking prompts still work.</span></div>`;
+  else if (!s.ai) el.innerHTML = `<div class="banner">${icon('coach')}<span>The AI coach is switched off on this server. Add an Anthropic API key to the Worker to turn it on (see the README). Speaking prompts still work without it.</span></div>`;
+  else if (s.code && !state.settings.accessCode) el.innerHTML = `<div class="banner">${icon('settings')}<span>This coach is protected. <a href="#/settings">Enter your access code in Settings</a>.</span></div>`;
+}
+
+const saveBtn = (frText, en = '', fn = '', context = '') =>
+  `<button class="icon-btn" data-save="${esc(frText)}" data-en="${esc(en)}" data-fn="${esc(fn)}" data-ctx="${esc(context)}" aria-label="Save to notebook" title="Save to notebook">${icon('bookmark')}</button>`;
+
+function bindSave(root, source) {
+  on(root, 'click', '[data-save]', (el) => {
+    addToNotebook({ fr: el.dataset.save, en: el.dataset.en, fn: FN_BY_ID.has(el.dataset.fn) && el.dataset.fn !== 'spoken' ? el.dataset.fn : '', context: el.dataset.ctx, source });
+    el.classList.add('saved');
+    el.innerHTML = icon('check');
+    toast('Saved to your notebook.');
+  });
+}
+
+export function renderCoach() {
+  const html = `
+  <h1>Coach</h1>
+  <p class="lede">Put the patterns to work. Every conversation partner gives you a <strong>mission</strong> that needs specific moves, and corrects each message with a more natural version.</p>
+  ${statusBanner()}
+  <h2 class="section-title">Conversation partners</h2>
+  <div class="partner-grid">
+    ${SCENARIOS.map((s) => {
+      const chat = state.chats[s.id];
+      return `<a class="partner" href="#/coach/chat/${s.id}" style="${hueStyle(s.hue)}">
+        <span class="avatar">${esc(s.name[0])}</span>
+        <div><strong>${esc(s.name)}</strong><span>${esc(s.role)}</span>
+        <div class="partner-meta">${s.targets.slice(0, 3).map((f) => fnChip(f, { small: true })).join('')}${chat?.done ? `<span class="pill ok">${icon('check')}Mission done</span>` : chat?.messages?.length > 1 ? '<span class="pill">In progress</span>' : ''}</div></div>
+      </a>`;
+    }).join('')}
+  </div>
+  <h2 class="section-title">Tools</h2>
+  <div class="grid-3">
+    <a class="card tool" href="#/coach/say">${icon('sparkle')}<h3>Say it naturally</h3><p>Type what you want to say, in English or rough French. Get it back casual, everyday and refined, with the reusable chunks pulled out.</p></a>
+    <a class="card tool" href="#/coach/spot">${icon('target')}<h3>Pattern spotter</h3><p>Paste any French: a podcast transcript, a scene, a message. See every conversation move highlighted, and save the best phrases.</p></a>
+    <a class="card tool" href="#/coach/prompts">${icon('mic')}<h3>Speaking prompts</h3><p>Talk for two minutes on a topic using target moves. Your speech is transcribed and checked, then the coach can rewrite it naturally.</p></a>
+  </div>`;
+  return { html, bind: fillStatus };
+}
+
+// --- Chat --------------------------------------------------------------------------
+
+function chatOf(s) {
+  if (!state.chats[s.id]?.messages?.length) state.chats[s.id] = { messages: [{ role: 'assistant', text: s.opener.fr, en: s.opener.en }], done: false };
+  return state.chats[s.id];
+}
+
+function feedbackHtml(fb) {
+  if (!fb) return '';
+  const v = fb.feedback?.verdict;
+  const label = v === 'great' ? 'Natural!' : v === 'ok' ? 'More natural:' : 'Correction:';
+  return `<div class="fb-card ${v}">
+    <div class="fb-row"><span class="fb-verdict">${v === 'great' ? icon('check') : icon('sparkle')}${label}</span>${fb.feedback?.natural ? `<span class="fb-natural">${fr(fb.feedback.natural)}</span>${playBtn(fb.feedback.natural)}${saveBtn(fb.feedback.natural, '', '', '')}` : ''}</div>
+    ${fb.feedback?.note ? `<p>${esc(fb.feedback.note)}</p>` : ''}
+    ${fb.moves_used?.length ? `<div class="fb-moves"><span class="muted">Moves you used:</span>${fb.moves_used.map((m) => (FN_BY_ID.has(m.fn) ? `<span class="chip fn sm" style="${hueStyle(FN_BY_ID.get(m.fn).hue)}">${fr(m.text)}</span>` : '')).join('')}</div>` : ''}
+    ${fb.upgrade?.better ? `<p class="fb-up">${icon('sparkle')}<span>Upgrade: <span class="strike">${fr(fb.upgrade.plain)}</span> → <strong>${fr(fb.upgrade.better)}</strong>${fb.upgrade.why ? ` · ${esc(fb.upgrade.why)}` : ''}</span>${saveBtn(fb.upgrade.better, '', '', '')}</p>` : ''}
+  </div>`;
+}
+
+function messagesHtml(s, chat) {
+  return chat.messages
+    .map((m) =>
+      m.role === 'assistant'
+        ? `<div class="msg a"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble" data-act="en"><div class="fr-line">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
+        : `<div class="msg b"><div class="bubble"><div class="fr-line">${fr(m.text)}</div></div></div>${feedbackHtml(m.fb)}`,
+    )
+    .join('');
+}
+
+export function renderChat(id) {
+  const s = SCENARIO_BY_ID.get(id);
+  if (!s) return { html: '' };
+  const chat = chatOf(s);
+  const last = [...chat.messages].reverse().find((m) => m.role === 'user' && m.suggestions);
+  const html = `
+  <div class="chat-page">
+    <a href="#/coach" class="back">${icon('back')}Coach</a>
+    <header class="chat-head" style="${hueStyle(s.hue)}">
+      <span class="avatar">${esc(s.name[0])}</span>
+      <div><h1>${esc(s.name)}</h1><span class="muted">${esc(s.role)} · ${s.tu ? 'tu' : 'vous'}</span></div>
+      <button class="btn sm" data-act="restart">Start over</button>
+    </header>
+    ${s.mission ? `<div class="mission${chat.done ? ' done' : ''}" id="mission">${icon(chat.done ? 'check' : 'target')}<div><strong>${chat.done ? 'Mission complete!' : 'Your mission'}</strong><p>${esc(s.mission)}</p><div class="chips">${s.targets.map((f) => `<a class="chip fn sm" style="${hueStyle(FN_BY_ID.get(f).hue)}" href="#/move/${f}">${esc(FN_BY_ID.get(f).name)}</a>`).join('')}</div></div></div>` : ''}
+    ${statusBanner()}
+    <div class="convo chat" id="msgs">${messagesHtml(s, chat)}</div>
+    <div class="suggest" id="suggest">${last?.suggestions ? suggestionsHtml(last.suggestions) : ''}</div>
+    <form class="composer" id="composer">
+      ${canListen() ? `<button type="button" class="icon-btn" data-act="mic" aria-label="Dictate in French">${icon('mic')}</button>` : ''}
+      <textarea id="input" rows="1" maxlength="600" placeholder="Écris en français…" lang="fr" autocomplete="off"></textarea>
+      <button class="btn primary" type="submit" id="send">Send</button>
+    </form>
+  </div>`;
+
+  const bind = (root) => {
+    fillStatus(root);
+    bindSave(root, `Chat with ${s.name}`);
+    const msgs = root.querySelector('#msgs');
+    const input = root.querySelector('#input');
+    const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
+    scroll();
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = `${Math.min(140, input.scrollHeight)}px`;
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        root.querySelector('#composer').requestSubmit();
+      }
+    });
+
+    let busy = false;
+    root.querySelector('#composer').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text || busy) return;
+      busy = true;
+      input.value = '';
+      input.style.height = 'auto';
+      chat.messages.push({ role: 'user', text });
+      save();
+      msgs.innerHTML = messagesHtml(s, chat) + `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
+      root.querySelector('#suggest').innerHTML = '';
+      scroll();
+      try {
+        const res = await post('/api/chat', { scenario: s.id, messages: chat.messages.slice(1).map((m) => ({ role: m.role, text: m.text })) });
+        const mine = chat.messages[chat.messages.length - 1];
+        mine.fb = { feedback: res.feedback, moves_used: res.moves_used, upgrade: res.upgrade };
+        mine.suggestions = res.suggestions;
+        chat.messages.push({ role: 'assistant', text: res.reply, en: res.translation });
+        addXp(2);
+        if (res.mission_complete && !chat.done) {
+          chat.done = true;
+          addXp(10);
+          toast('Mission complete! +10 xp');
+          const m = root.querySelector('#mission');
+          if (m) {
+            m.classList.add('done');
+            m.querySelector('strong').textContent = 'Mission complete!';
+          }
+        }
+        save();
+        msgs.innerHTML = messagesHtml(s, chat);
+        root.querySelector('#suggest').innerHTML = suggestionsHtml(res.suggestions);
+        speak(res.reply);
+      } catch (err) {
+        chat.messages.pop();
+        save();
+        msgs.innerHTML = messagesHtml(s, chat);
+        input.value = text;
+        toast(err.message);
+      }
+      busy = false;
+      scroll();
+    });
+
+    on(root, 'click', '[data-act]', (el) => {
+      const act = el.dataset.act;
+      if (act === 'en') el.classList.toggle('show');
+      if (act === 'restart') {
+        delete state.chats[s.id];
+        save();
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      }
+      if (act === 'use') {
+        input.value = el.dataset.text;
+        input.focus();
+      }
+      if (act === 'mic') dictate(el, input);
+    });
+  };
+  return { html, bind };
+}
+
+const suggestionsHtml = (list) =>
+  list?.length
+    ? `<span class="muted">Ideas:</span>${list.map((x) => `<button class="suggestion" data-act="use" data-text="${esc(x.fr)}" ${FN_BY_ID.has(x.fn) ? `style="${hueStyle(FN_BY_ID.get(x.fn).hue)}"` : ''}><span>${fr(x.fr)}</span><small>${esc(x.en)}</small></button>`).join('')}`
+    : '';
+
+function dictate(btn, target) {
+  if (btn._ctl) {
+    btn._ctl.stop();
+    return;
+  }
+  const start = target.value ? target.value + ' ' : '';
+  btn.classList.add('recording');
+  btn._ctl = listen({
+    onText: (t) => (target.value = start + t),
+    onEnd: (t, err) => {
+      btn.classList.remove('recording');
+      btn._ctl = null;
+      if (err === 'not-allowed') toast('Microphone access was blocked.');
+      target.dispatchEvent(new Event('input'));
+    },
+  });
+  if (!btn._ctl) btn.classList.remove('recording');
+}
+
+// --- Say it naturally ---------------------------------------------------------------
+
+export function upgradeResultHtml(r, context = '') {
+  return `
+  <div class="results">
+    <p class="understood">${icon('eye')}<span>${esc(r.understood)}</span></p>
+    ${r.feedback ? `<div class="card fb-card ok"><p>${esc(r.feedback)}</p></div>` : ''}
+    <div class="versions">
+      ${r.versions
+        .map(
+          (v) => `<div class="version reg-${v.register}">
+        <div class="v-head">${regBadge(v.register)}<span class="muted">${esc(REGISTERS[v.register]?.hint || '')}</span></div>
+        <div class="v-fr">${fr(v.fr)}</div>
+        <div class="v-en">${esc(v.en)}</div>
+        <p class="note">${esc(v.why)}</p>
+        <div class="v-tools">${playBtn(v.fr)}${saveBtn(v.fr, v.en, '', context)}</div>
+      </div>`,
+        )
+        .join('')}
+    </div>
+    ${r.chunks?.length ? `<h3>Chunks worth stealing</h3><ul class="chunks">${r.chunks.map((c) => `<li><div><strong>${fr(c.fr)}</strong><span>${esc(c.en)}${c.why ? ` · ${esc(c.why)}` : ''}</span></div>${FN_BY_ID.has(c.fn) ? fnChip(c.fn, { small: true }) : ''}${playBtn(c.fr)}${saveBtn(c.fr, c.en, c.fn, context)}</li>`).join('')}</ul>` : ''}
+    ${r.words?.length ? `<h3>Vocabulary upgrades</h3><ul class="chunks">${r.words.map((w) => `<li><div><span class="strike">${fr(w.plain)}</span> → <strong>${fr(w.better)}</strong><span>${esc(w.why)}</span></div>${saveBtn(w.better, '', '', '')}</li>`).join('')}</ul>` : ''}
+    ${r.tip ? `<p class="tip">${icon('sparkle')}<span>${esc(r.tip)}</span></p>` : ''}
+  </div>`;
+}
+
+export function renderSay() {
+  const html = `
+  <a href="#/coach" class="back">${icon('back')}Coach</a>
+  <h1>Say it naturally</h1>
+  <p class="lede">Type what you want to say: in English, in basic French, or a rough draft. You'll get three natural versions and the patterns behind them.</p>
+  ${statusBanner()}
+  <form class="card say-form" id="sayForm">
+    <textarea id="sayText" rows="4" maxlength="1500" placeholder="e.g. I'm really tired of my job but I don't want to quit yet because the money is good." autocomplete="off"></textarea>
+    <div class="say-row">
+      <label>Talking to
+        <select id="ctx"><option value="any">Anyone</option><option value="friend">A friend</option><option value="work">Colleagues</option><option value="formal">Formal (vous)</option></select>
+      </label>
+      ${canListen() ? `<button type="button" class="btn" data-act="mic">${icon('mic')}Dictate</button>` : ''}
+      <button class="btn primary" type="submit">${icon('sparkle')}Make it natural</button>
+    </div>
+  </form>
+  <div id="out"></div>`;
+
+  const bind = (root) => {
+    fillStatus(root);
+    bindSave(root, 'Say it naturally');
+    const form = root.querySelector('#sayForm');
+    const out = root.querySelector('#out');
+    on(root, 'click', '[data-act="mic"]', (el) => dictate(el, root.querySelector('#sayText')));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = root.querySelector('#sayText').value.trim();
+      if (!text) return;
+      const btn = form.querySelector('[type=submit]');
+      btn.disabled = true;
+      out.innerHTML = `<div class="card loading-card"><span class="dots"><i></i><i></i><i></i></span> Finding the natural way to say it…</div>`;
+      try {
+        const r = await post('/api/upgrade', { text, context: root.querySelector('#ctx').value });
+        out.innerHTML = upgradeResultHtml(r, text);
+        addXp(2);
+      } catch (err) {
+        out.innerHTML = `<div class="card error">${esc(err.message)}</div>`;
+      }
+      btn.disabled = false;
+    });
+  };
+  return { html, bind };
+}
+
+// --- Pattern spotter -------------------------------------------------------------------
+
+const SAMPLE = `— Alors, ce week-end, c'était comment ?
+— Bah écoute, franchement, pas terrible. Samedi, on devait partir à la campagne, sauf que la voiture est tombée en panne. Du coup, on est restés à Paris.
+— Ah bon ? Quelle galère !
+— Ouais… Mais bon, au final, on a fait un super resto avec des potes. Et là, devine qui était à la table d'à côté ?
+— Je sais pas, dis-moi !
+— Ton ancien chef ! Je te jure, j'en revenais pas.
+— Sans blague ! Et vous vous êtes parlé ?
+— Disons qu'on s'est dit bonjour… Bref, t'as raté un truc.`;
+
+export function highlight(text, spans) {
+  const ranges = [];
+  let cursor = 0;
+  for (const s of spans) {
+    let at = text.indexOf(s.text, cursor);
+    if (at < 0) at = text.indexOf(s.text);
+    if (at < 0) continue;
+    const end = at + s.text.length;
+    if (ranges.some((r) => at < r.end && end > r.start)) continue;
+    ranges.push({ start: at, end, s });
+    cursor = end;
+  }
+  ranges.sort((a, b) => a.start - b.start);
+  let html = '';
+  let pos = 0;
+  for (const r of ranges) {
+    html += esc(text.slice(pos, r.start));
+    const f = FN_BY_ID.get(r.s.fn);
+    html += f ? `<mark class="mv${r.s.fn === 'spoken' ? ' spoken' : ''}" style="${hueStyle(f.hue)}" title="${esc(f.name)}: ${esc(r.s.why)}">${esc(text.slice(r.start, r.end))}</mark>` : esc(text.slice(r.start, r.end));
+    pos = r.end;
+  }
+  return { html: html + esc(text.slice(pos)), count: ranges.length, ranges };
+}
+
+export function renderSpot() {
+  const html = `
+  <a href="#/coach" class="back">${icon('back')}Coach</a>
+  <h1>Pattern spotter</h1>
+  <p class="lede">Paste French you've heard or read: a podcast transcript, subtitles, a WhatsApp message, an article. The coach marks every conversation move so you can learn to hear them, then picks the phrases most worth stealing.</p>
+  ${statusBanner()}
+  <form class="card say-form" id="spotForm">
+    <textarea id="spotText" rows="8" maxlength="5000" placeholder="Paste some French here…" lang="fr"></textarea>
+    <div class="say-row"><button type="button" class="btn" data-act="sample">Try a sample</button><span class="muted" id="len">0 / 5000</span><button class="btn primary" type="submit">${icon('target')}Spot the patterns</button></div>
+  </form>
+  <div id="out"></div>`;
+
+  const bind = (root) => {
+    fillStatus(root);
+    bindSave(root, 'Pattern spotter');
+    const ta = root.querySelector('#spotText');
+    const len = root.querySelector('#len');
+    const out = root.querySelector('#out');
+    ta.addEventListener('input', () => (len.textContent = `${ta.value.length} / 5000`));
+    on(root, 'click', '[data-act="sample"]', () => {
+      ta.value = SAMPLE;
+      ta.dispatchEvent(new Event('input'));
+    });
+    root.querySelector('#spotForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = ta.value.trim();
+      if (!text) return;
+      const btn = e.target.querySelector('[type=submit]');
+      btn.disabled = true;
+      out.innerHTML = `<div class="card loading-card"><span class="dots"><i></i><i></i><i></i></span> Reading it like a linguist…</div>`;
+      try {
+        const r = await post('/api/analyze', { text });
+        const h = highlight(text, r.spans);
+        const counts = new Map();
+        for (const x of h.ranges) counts.set(x.s.fn, (counts.get(x.s.fn) || 0) + 1);
+        out.innerHTML = `<div class="results">
+          <p class="understood">${icon('eye')}<span>${esc(r.gist)} <span class="muted">${esc(r.register)}</span></span></p>
+          <div class="legend">${[...counts].sort((a, b) => b[1] - a[1]).map(([f, n]) => `<a class="chip fn sm" style="${hueStyle(FN_BY_ID.get(f)?.hue ?? 0)}" href="${f === 'spoken' ? '#/library/spoken' : `#/move/${f}`}">${esc(FN_BY_ID.get(f)?.name || f)} ${n}</a>`).join('')}</div>
+          <div class="card analysed">${h.html}</div>
+          <p class="hint">Hover or long-press a highlight to see what it does. ${plural(h.count, 'move')} found.</p>
+          ${r.chunks?.length ? `<h3>Phrases worth stealing</h3><ul class="chunks">${r.chunks.map((c) => `<li><div><strong>${fr(c.fr)}</strong><span>${esc(c.en)}</span></div>${FN_BY_ID.has(c.fn) ? fnChip(c.fn, { small: true }) : ''}${playBtn(c.fr)}${saveBtn(c.fr, c.en, c.fn, '')}</li>`).join('')}</ul>` : ''}
+        </div>`;
+        addXp(3);
+      } catch (err) {
+        out.innerHTML = `<div class="card error">${esc(err.message)}</div>`;
+      }
+      btn.disabled = false;
+    });
+  };
+  return { html, bind };
+}
+
+// --- Speaking prompts -------------------------------------------------------------------
+
+export function renderPrompts() {
+  const html = `
+  <a href="#/coach" class="back">${icon('back')}Coach</a>
+  <h1>Speaking prompts</h1>
+  <p class="lede">Talk out loud for one or two minutes, using the target moves. Self-talk is free, private, and it's where fluency is built. ${canListen() ? 'Your browser can transcribe what you say.' : 'Speech recognition works in Chrome, Edge and Safari; elsewhere you can type what you said.'}</p>
+  <div class="list">
+    ${SPEAKING_PROMPTS.map((p) => `<a class="list-row" href="#/coach/prompt/${p.id}"><div><strong>${fr(p.fr)}</strong><span>${esc(p.en)}</span></div><div class="chips">${p.fns.slice(0, 2).map((f) => fnChip(f, { small: true })).join('')}</div>${icon('next', 'chev')}</a>`).join('')}
+  </div>`;
+  return { html };
+}
+
+export function renderPrompt(id) {
+  const p = SPEAKING_PROMPTS.find((x) => x.id === id);
+  if (!p) return { html: '' };
+  const html = `
+  <a href="#/coach/prompts" class="back">${icon('back')}Speaking prompts</a>
+  <header class="page-head">
+    <span class="eyebrow">Speak for 2 minutes</span>
+    <h1>${fr(p.fr)} ${playBtn(p.fr)}</h1>
+    <p class="lede">${esc(p.en)}</p>
+  </header>
+  <div class="card">
+    <h3>Use these moves</h3>
+    <div class="targets" id="targets">${p.use.map((u) => `<span class="target" data-u="${esc(u)}">${icon('check')}${fr(u)}</span>`).join('')}</div>
+  </div>
+  <div class="card record">
+    <div class="timer" id="timer">2:00</div>
+    <div class="row-actions center-row">
+      <button class="btn primary big" data-act="rec">${icon('mic')}${canListen() ? 'Start speaking' : 'Start timer'}</button>
+    </div>
+    <label class="transcript-label">Transcript ${canListen() ? '(edit if it misheard you)' : '(type what you said)'}
+      <textarea id="said" rows="6" lang="fr" placeholder="${canListen() ? 'Your words will appear here…' : 'Type what you said…'}"></textarea>
+    </label>
+    <div class="row-actions"><button class="btn" data-act="check">${icon('target')}Check my moves</button><button class="btn primary" data-act="coach">${icon('sparkle')}Get feedback from the coach</button></div>
+  </div>
+  <div id="out"></div>`;
+
+  const bind = (root) => {
+    bindSave(root, 'Speaking prompt');
+    const said = root.querySelector('#said');
+    const timer = root.querySelector('#timer');
+    let ctl = null;
+    let tick = null;
+    let left = 120;
+    const fmt = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+    const checkMoves = () => {
+      const t = normalize(said.value);
+      let n = 0;
+      root.querySelectorAll('.target').forEach((el) => {
+        const parts = el.dataset.u.split('…').map((x) => normalize(x)).filter(Boolean);
+        const hit = parts.length && parts.every((x) => t.includes(x));
+        el.classList.toggle('hit', hit);
+        if (hit) n += 1;
+      });
+      return n;
+    };
+    said.addEventListener('input', checkMoves);
+    const stopAll = () => {
+      ctl?.stop();
+      ctl = null;
+      clearInterval(tick);
+      tick = null;
+      const b = root.querySelector('[data-act="rec"]');
+      b.classList.remove('recording');
+      b.innerHTML = `${icon('mic')}${canListen() ? 'Start again' : 'Start timer'}`;
+    };
+    on(root, 'click', '[data-act]', async (el) => {
+      const act = el.dataset.act;
+      if (act === 'rec') {
+        if (tick) return stopAll();
+        left = 120;
+        timer.textContent = fmt(left);
+        tick = setInterval(() => {
+          left -= 1;
+          timer.textContent = fmt(Math.max(0, left));
+          if (left <= 0) {
+            stopAll();
+            addXp(5);
+            toast('Time! +5 xp. Now check your moves.');
+          }
+        }, 1000);
+        el.classList.add('recording');
+        el.innerHTML = `${icon('stop')}Stop`;
+        if (canListen()) {
+          const start = said.value ? said.value + ' ' : '';
+          // Recognition stops on long pauses: restart it until the timer ends.
+          const run = () => {
+            const before = said.value ? said.value + ' ' : start;
+            ctl = listen({
+              onText: (t) => {
+                said.value = before + t;
+                checkMoves();
+              },
+              onEnd: (_t, err) => {
+                if (err === 'not-allowed') {
+                  toast('Microphone access was blocked.');
+                  return stopAll();
+                }
+                if (tick) run();
+              },
+            });
+          };
+          run();
+        }
+      }
+      if (act === 'check') {
+        const n = checkMoves();
+        toast(n ? `You used ${n} of ${p.use.length} target moves.` : 'None of the target moves yet. Try again!');
+      }
+      if (act === 'coach') {
+        const text = said.value.trim();
+        if (!text) return toast('Speak or type something first.');
+        const out = root.querySelector('#out');
+        el.disabled = true;
+        out.innerHTML = `<div class="card loading-card"><span class="dots"><i></i><i></i><i></i></span> Listening back to what you said…</div>`;
+        try {
+          const r = await post('/api/upgrade', { text, context: 'any' });
+          out.innerHTML = upgradeResultHtml(r, p.fr);
+          addXp(2);
+        } catch (err) {
+          out.innerHTML = `<div class="card error">${esc(err.message)}</div>`;
+        }
+        el.disabled = false;
+      }
+    });
+  };
+  return { html, bind };
+}
