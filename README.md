@@ -112,3 +112,6 @@ Until the key is set, the coach shows a notice and everything else works.
 - More dialogues at C1 (arguments, humour, irony) and regional varieties (Québec, Belgium, Africa)
 - Listening drills: hear a clip, name the move
 - Sync across devices with an account (like learn-lingala)
+
+## Adaptive chat (experimental)
+Choose blue or green original bubble themes in chat. Joey is a fictional cousin. Optional challenges appear periodically; accepting a challenge does not reveal its example. Select any word/phrase in a message and choose Explain selected text (or double-click a word). Explanations use the existing server-side Claude credential. Conversation observations are mapped to stable course pattern IDs. Exposure and help add due cards, not mastery; independent use is recorded separately. Practice offers a personalized queue and shows chat exposure across existing tracks. The existing course is track-based, not a numbered unlock path. All progress is local and included in backups. No API credential is exposed in the browser.

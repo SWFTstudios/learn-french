@@ -1,6 +1,7 @@
 // The AI coach: conversation partners with missions, "say it naturally",
 // the pattern spotter, and speaking prompts (which work without AI too).
 
+import { recordEvidence, priorityIds } from '../adaptive.js';
 import { SCENARIOS, SCENARIO_BY_ID } from '../data/scenarios.js';
 import { SPEAKING_PROMPTS } from '../data/prompts.js';
 import { FN_BY_ID, REGISTERS } from '../data/functions.js';
@@ -69,20 +70,20 @@ function feedbackHtml(fb) {
   if (!fb) return '';
   const v = fb.feedback?.verdict;
   const label = v === 'great' ? 'Natural!' : v === 'ok' ? 'More natural:' : 'Correction:';
-  return `<div class="fb-card ${v}">
+  return `<details class="fb-card ${v}"><summary>${v === 'great' ? 'Natural · feedback' : 'Language tip · tap to expand'}</summary>
     <div class="fb-row"><span class="fb-verdict">${v === 'great' ? icon('check') : icon('sparkle')}${label}</span>${fb.feedback?.natural ? `<span class="fb-natural">${fr(fb.feedback.natural)}</span>${playBtn(fb.feedback.natural)}${saveBtn(fb.feedback.natural, '', '', '')}` : ''}</div>
     ${fb.feedback?.note ? `<p>${esc(fb.feedback.note)}</p>` : ''}
     ${fb.moves_used?.length ? `<div class="fb-moves"><span class="muted">Moves you used:</span>${fb.moves_used.map((m) => (FN_BY_ID.has(m.fn) ? `<span class="chip fn sm" style="${hueStyle(FN_BY_ID.get(m.fn).hue)}">${fr(m.text)}</span>` : '')).join('')}</div>` : ''}
     ${fb.upgrade?.better ? `<p class="fb-up">${icon('sparkle')}<span>Upgrade: <span class="strike">${fr(fb.upgrade.plain)}</span> → <strong>${fr(fb.upgrade.better)}</strong>${fb.upgrade.why ? ` · ${esc(fb.upgrade.why)}` : ''}</span>${saveBtn(fb.upgrade.better, '', '', '')}</p>` : ''}
-  </div>`;
+  </details>`;
 }
 
 function messagesHtml(s, chat) {
   return chat.messages
     .map((m) =>
       m.role === 'assistant'
-        ? `<div class="msg a"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble" data-act="en"><div class="fr-line">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
-        : `<div class="msg b"><div class="bubble"><div class="fr-line">${fr(m.text)}</div></div></div>${feedbackHtml(m.fb)}`,
+        ? `<div class="msg a"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble" data-act="en"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
+        : `<div class="msg b"><div class="bubble"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div></div></div>${feedbackHtml(m.fb)}`,
     )
     .join('');
 }
@@ -93,7 +94,7 @@ export function renderChat(id) {
   const chat = chatOf(s);
   const last = [...chat.messages].reverse().find((m) => m.role === 'user' && m.suggestions);
   const html = `
-  <div class="chat-page">
+  <div class="chat-page adaptive-chat theme-${state.settings.chatTheme==='green'?'green':'blue'}">
     <a href="#/coach" class="back">${icon('back')}Coach</a>
     <header class="chat-head" style="${hueStyle(s.hue)}">
       <span class="avatar">${esc(s.name[0])}</span>
@@ -102,8 +103,11 @@ export function renderChat(id) {
     </header>
     ${s.mission ? `<div class="mission${chat.done ? ' done' : ''}" id="mission">${icon(chat.done ? 'check' : 'target')}<div><strong>${chat.done ? 'Mission complete!' : 'Your mission'}</strong><p>${esc(s.mission)}</p><div class="chips">${s.targets.map((f) => `<a class="chip fn sm" style="${hueStyle(FN_BY_ID.get(f).hue)}" href="#/move/${f}">${esc(FN_BY_ID.get(f).name)}</a>`).join('')}</div></div></div>` : ''}
     ${statusBanner()}
+    <label class="chat-theme">Chat appearance <select id="chatTheme"><option value="blue" ${state.settings.chatTheme!=='green'?'selected':''}>Blue bubbles</option><option value="green" ${state.settings.chatTheme==='green'?'selected':''}>Green bubbles</option></select></label>
+    <div class="chat-tools"><button class="btn sm" type="button" id="explainSelected">Explain selected text</button><span class="muted">Double-tap a word or select a phrase.</span></div><div id="inspectPanel" aria-live="polite"></div>
     <div class="convo chat" id="msgs">${messagesHtml(s, chat)}</div>
-    <div class="suggest" id="suggest">${last?.suggestions ? suggestionsHtml(last.suggestions) : ''}</div>
+    <div id="challenge" aria-live="polite">${challengeHtml(chat)}</div>
+    <details class="chat-ideas"><summary>Reply ideas (optional)</summary><div class="suggest" id="suggest">${last?.suggestions ? suggestionsHtml(last.suggestions) : ''}</div></details>
     <form class="composer" id="composer">
       ${canListen() ? `<button type="button" class="icon-btn" data-act="mic" aria-label="Dictate in French">${icon('mic')}</button>` : ''}
       <textarea id="input" rows="1" maxlength="600" placeholder="Écris en français…" lang="fr" autocomplete="off"></textarea>
@@ -116,6 +120,17 @@ export function renderChat(id) {
     bindSave(root, `Chat with ${s.name}`);
     const msgs = root.querySelector('#msgs');
     const input = root.querySelector('#input');
+    let usedHint = false;
+    const challengeBox = root.querySelector('#challenge');
+    const panel = root.querySelector('#inspectPanel');
+    const theme = root.querySelector('#chatTheme');
+    theme.addEventListener('change',()=>{state.settings.chatTheme=theme.value;root.querySelector('.adaptive-chat').classList.toggle('theme-green',theme.value==='green');root.querySelector('.adaptive-chat').classList.toggle('theme-blue',theme.value==='blue');save();});
+    let selected = null;
+    const capture = ()=>{const sel=window.getSelection();const el=sel?.anchorNode?.parentElement?.closest('[data-inspect]');const text=sel?.toString().trim();if(el && root.contains(el) && text && el.dataset.inspect.includes(text))selected={text,context:el.dataset.inspect};return selected;};
+    let requestId=0;
+    async function explain(){const pick=capture();if(!pick){toast('Select a word or phrase in a message first.');return;}const n=++requestId;panel.innerHTML='<p class="muted">Explaining…</p>';try{const r=await post('/api/explain',pick);if(n!==requestId)return;recordEvidence(state,r.skill,'help');usedHint=true;save();panel.innerHTML=`<div class="card"><strong>${esc(pick.text)}</strong><p>${esc(r.meaning)}</p><p>${esc(r.why)}</p><p lang="fr">${fr(r.example)}</p>${saveBtn(pick.text,r.meaning,'',pick.context)}<button class="btn sm" data-act="close-explain">Close</button></div>`;}catch(e){if(n===requestId)panel.textContent=e.message;}}
+    msgs.addEventListener('mouseup',capture);msgs.addEventListener('touchend',()=>setTimeout(capture,0));msgs.addEventListener('dblclick',()=>{capture();if(selected)explain();});
+    root.querySelector('#explainSelected').addEventListener('pointerdown',capture);root.querySelector('#explainSelected').addEventListener('click',explain);
     const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
     scroll();
     input.addEventListener('input', () => {
@@ -143,10 +158,17 @@ export function renderChat(id) {
       root.querySelector('#suggest').innerHTML = '';
       scroll();
       try {
-        const res = await post('/api/chat', { scenario: s.id, messages: chat.messages.slice(1).map((m) => ({ role: m.role, text: m.text })) });
+        const res = await post('/api/chat', { scenario: s.id, priorities: priorityIds(state), messages: chat.messages.slice(1).map((m) => ({ role: m.role, text: m.text })) });
         const mine = chat.messages[chat.messages.length - 1];
         mine.fb = { feedback: res.feedback, moves_used: res.moves_used, upgrade: res.upgrade };
         mine.suggestions = res.suggestions;
+        const evidence = res.evidence || [];
+        for(const e of evidence) recordEvidence(state,e.id,e.kind==='independent' && usedHint?'help':e.kind);
+        if(chat.challenge?.accepted && evidence.some(e=>e.id===chat.challenge.id && e.kind==='independent') && !usedHint){addXp(10);toast('Challenge complete! +10 XP');delete chat.challenge;}
+        chat.turns=(chat.turns||0)+1;
+        if(!chat.challenge && res.challenge && chat.turns%3===1) chat.challenge={...res.challenge,accepted:false};
+        usedHint=false;
+        challengeBox.innerHTML=challengeHtml(chat);
         chat.messages.push({ role: 'assistant', text: res.reply, en: res.translation });
         addXp(2);
         if (res.mission_complete && !chat.done) {
@@ -162,7 +184,7 @@ export function renderChat(id) {
         save();
         msgs.innerHTML = messagesHtml(s, chat);
         root.querySelector('#suggest').innerHTML = suggestionsHtml(res.suggestions);
-        speak(res.reply);
+        // Text chat stays quiet; use the existing play button to listen.
       } catch (err) {
         chat.messages.pop();
         save();
@@ -176,13 +198,18 @@ export function renderChat(id) {
 
     on(root, 'click', '[data-act]', (el) => {
       const act = el.dataset.act;
-      if (act === 'en') el.classList.toggle('show');
+      if (act === 'en' && !window.getSelection()?.toString()) el.classList.toggle('show');
+      if(act==='close-explain'){requestId++;panel.innerHTML='';selected=null;}
+      if(act==='challenge-accept' && chat.challenge){chat.challenge.accepted=true;save();challengeBox.innerHTML=challengeHtml(chat);input.focus();}
+      if(act==='challenge-dismiss'){delete chat.challenge;save();challengeBox.innerHTML='';}
+      if(act==='challenge-help' && chat.challenge){usedHint=true;recordEvidence(state,chat.challenge.id,'help');save();challengeBox.querySelector('.challenge-help').hidden=false;}
       if (act === 'restart') {
         delete state.chats[s.id];
         save();
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       }
       if (act === 'use') {
+        usedHint = true;
         input.value = el.dataset.text;
         input.focus();
       }
@@ -190,6 +217,11 @@ export function renderChat(id) {
     });
   };
   return { html, bind };
+}
+
+function challengeHtml(chat) {
+  const c=chat.challenge;if(!c)return '';
+  return `<details class="card chat-challenge" ${c.accepted?'open':''}><summary>✦ ${esc(c.title)} · ${c.accepted?'In progress':'Optional challenge · +10 XP'}</summary><p>${esc(c.task)}</p><button class="btn sm" data-act="challenge-help">Show example</button><div class="challenge-help" hidden><p lang="fr">${fr(c.example)}</p><p>${esc(c.why)}</p></div><div class="row-actions">${c.accepted?'': '<button class="btn primary sm" data-act="challenge-accept">Try it</button>'}<button class="btn sm" data-act="challenge-dismiss">Dismiss</button></div></details>`;
 }
 
 const suggestionsHtml = (list) =>

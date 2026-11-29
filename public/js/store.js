@@ -2,17 +2,19 @@
 // Use Settings → Export to back it up or move it to another device.
 
 import { newCard, schedule, isDue, isMastered } from './srs.js';
+import { recordEvidence } from './adaptive.js';
 
 const KEY = 'learn-french:v1';
 const listeners = new Set();
 
 const defaults = () => ({
   cards: {},
+  skillEvidence: {},
   days: {}, // 'YYYY-MM-DD' → xp
   notebook: [],
   chats: {}, // scenario id → [{ role, text, data? }]
   dialogues: {}, // id → { spotted: best fraction 0–1, read: true }
-  settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false },
+  settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue' },
   coachHistory: [],
 });
 
@@ -77,6 +79,7 @@ export function lastDays(count = 7) {
 export function grade(id, g, now = Date.now()) {
   const card = state.cards[id] || newCard(id, now);
   state.cards[id] = schedule(card, g, now);
+  recordEvidence(state,id,g > 0 ? 'review' : 'miss',now);
   save();
 }
 
