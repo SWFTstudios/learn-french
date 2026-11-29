@@ -1,0 +1,24 @@
+{
+  // Cloudflare Workers config: the app is static (public/), the AI coach API is src/worker.js.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "learn-french",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-13",
+  "upload_source_maps": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "single-page-application",
+    // Only API calls run the Worker; everything else is served straight from the edge cache.
+    "run_worker_first": ["/api/*"]
+  },
+  "ratelimits": [
+    // AI coach calls per IP (each one is a Claude API call).
+    { "name": "AI_LIMITER", "namespace_id": "5101", "simple": { "limit": 12, "period": 60 } }
+  ],
+  // The AI coach needs a Claude API key: `npx wrangler secret put ANTHROPIC_API_KEY`.
+  // Protect it with an access code so only you can use it: `npx wrangler secret put ACCESS_CODE`.
+  // Without the key, the coach is switched off and the rest of the app works normally.
+  "observability": { "enabled": true }
+}
