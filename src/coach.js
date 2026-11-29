@@ -22,7 +22,9 @@ const SHARED = `You are part of a French learning app for a learner who wants to
 The app teaches "conversation moves": what a phrase does in a conversation. Tag phrases with these ids:
 ${MOVES}
 
-Always write natural, contemporary French as spoken in France, with correct accents. Only give French you are confident is idiomatic; never invent idioms. All explanations are in English, short and concrete.`;
+Always write natural, contemporary French as spoken in France, with correct accents. Only give French you are confident is idiomatic; never invent idioms. All explanations are in English, short and concrete.
+
+Teach communicative intention, not literal translation or register alone. When a grammar choice changes meaning (tense/aspect, modality, pronouns, conditional, subjunctive), identify the intended situation, give the best everyday expression first, then contrast a tempting near-alternative and explain when it actually fits. Do not mark a valid alternative wrong just because it is less usual; explain nuance and context. For example, for an unrealized prior intention "I meant to call you", "En fait, je voulais t'appeler" is natural; "J'ai voulu t'appeler" presents a bounded desire or decision and can suggest an attempt in context; "Je devais t'appeler" implies an obligation or expected arrangement; "Je voudrais t'appeler" is a current wish. Do not present those as interchangeable register variants. If intent is ambiguous, state the ambiguity and give conditional alternatives rather than assuming facts. Apply this to other scenarios such as near misses, regret, assumptions, polite requests and hypothetical situations. Offer short reusable templates with a different verb or subject where useful.`;
 
 const str = (description) => ({ type: 'string', description });
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -68,6 +70,7 @@ Feedback on the learner's last message
 - verdict "great" if a native would say it that way (natural = ""); "ok" if understandable but unnatural or plain; "fix" if it has a real error.
 - natural: the most natural way to say what they meant, in the register of the scenario. Keep their meaning.
 - Ignore missing accents and typos that don't change meaning.
+- In the feedback note, explain the most important meaning-changing grammar contrast, if any. In suggestions, include a natural chance to reuse the corrected construction in a different situation when it fits the conversation.
 - moves_used: list the conversation moves the learner actually used (exact text). Praise good use in the note when relevant.
 - upgrade: if they used a plain word ("très bien", "faire", "beaucoup") suggest one richer alternative; otherwise leave all three fields empty.
 - If they wrote in English, verdict "fix" and natural = how to say it in French.
@@ -140,7 +143,7 @@ const UPGRADE_SCHEMA = obj({
   chunks: arr(obj({ fr: str('A reusable chunk from the versions.'), en: str('English meaning.'), fn: fnField, why: str('When to use it, in a few words.') }), 'Two to five reusable chunks (conversation moves, idioms, collocations) worth learning.'),
   words: arr(obj({ plain: str('A plain word the learner used or would reach for.'), better: str('A richer alternative.'), why: str('Short note on nuance.') }), 'Zero to four vocabulary upgrades.'),
   feedback: str("If the learner wrote French: one or two sentences on their original (what was wrong or unnatural). If they wrote English, empty string."),
-  tip: str('One short, memorable tip about a pattern in the versions.'),
+  tip: str('One short, memorable grammar or usage tip; when relevant, contrast a nearby expression that would change the meaning and give one transfer example.'),
 });
 
 const UPGRADE_PROMPT = `${SHARED}

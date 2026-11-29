@@ -141,3 +141,19 @@ test('upgrades are drilled as upgrades', () => {
   const u = ITEMS.find((i) => i.kind === 'upgrade');
   assert.equal(pickType(u, null), 'upgrade');
 });
+
+test('intention patterns preserve distinct meanings and are available in practice', () => {
+  const track = TRACKS.find((t) => t.id === 'fn:intent');
+  assert.ok(track);
+  assert.equal(track.ids.length, 14);
+  for (const id of track.ids) {
+    const p = ITEMS.find((i) => i.id === id);
+    assert.equal(p.fn, 'intent');
+    assert.ok(p.note);
+    assert.ok(clozeOf(p), id);
+  }
+  const session = buildSession({ cards: {}, track: 'fn:intent', rand: seeded(9) });
+  assert.equal(session.filter((s) => s.type === 'intro').length, 5);
+  const dialogue = DIALOGUES.find((d) => d.id === 'appel-manque');
+  assert.ok(dialogueSpans(dialogue).some((s) => s.fn === 'intent'));
+});

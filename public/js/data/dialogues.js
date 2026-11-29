@@ -188,6 +188,70 @@ export const DIALOGUES = [
       ['A', "[feel:Ça me fait chaud au cœur]. Merci, Chloé.", 'That warms my heart. Thanks, Chloé.'],
     ],
   },
+  {
+    "id": "appel-manque",
+    "title": "Je voulais t'appeler",
+    "en": "A missed call and a change of plans",
+    "level": "B2",
+    "reg": "cour",
+    "setting": "Camille and Alex catch up after a missed weekend plan.",
+    "speakers": {
+      "A": "Camille",
+      "B": "Alex"
+    },
+    "lines": [
+      [
+        "A",
+        "[topic:Au fait], tu devais m'appeler hier, non ?",
+        "By the way, you were supposed to call me yesterday, right?"
+      ],
+      [
+        "B",
+        "[filler:En fait], [intent:je voulais t'appeler], mais j'ai oublié.",
+        "Actually, I meant to call you, but I forgot."
+      ],
+      [
+        "A",
+        "[react:Ah bon ?] Tu comptais venir aussi ?",
+        "Really? Were you planning to come too?"
+      ],
+      [
+        "B",
+        "Oui, [intent:j'avais prévu de] passer après le boulot, mais [intent:j'ai dû] rester plus tard.",
+        "Yes, I'd planned to stop by after work, but I had to stay later."
+      ],
+      [
+        "A",
+        "[react:Quelle galère !]",
+        "What a pain!"
+      ],
+      [
+        "B",
+        "[intent:J'allais] t'envoyer un message quand mon téléphone s'est éteint.",
+        "I was about to text you when my phone died."
+      ],
+      [
+        "A",
+        "[suggest:Ça marche.] On se voit demain alors ?",
+        "Okay. Shall we see each other tomorrow then?"
+      ],
+      [
+        "B",
+        "[agree:Carrément !] [intent:J'aurais dû] te prévenir plus tôt.",
+        "Absolutely! I should have let you know sooner."
+      ],
+      [
+        "A",
+        "Pas de souci. [suggest:Ça te dirait de] prendre un café ?",
+        "No worries. Feel like getting coffee?"
+      ],
+      [
+        "B",
+        "Oui, [topic:on se tient au courant] !",
+        "Yes, let's keep each other posted!"
+      ]
+    ]
+  },
 ];
 
 // Splits "[fn:text]" markup into segments: { text, fn? }.

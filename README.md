@@ -6,7 +6,7 @@ It's built for intermediate learners (B1 → C1) who can already get by and want
 
 ## The idea: learn phrases by the job they do
 
-Most courses group phrases by topic (food, travel…). Real conversation is built from **moves**: reacting, hedging, conceding, buying time, telling a story, changing the subject. Every phrase in the app is tagged with the move it performs. Once you know the 15 moves, you start *hearing* them in podcasts and series, and you always have a phrase ready for each one.
+Most courses group phrases by topic (food, travel…). Real conversation is built from **moves**: reacting, hedging, conceding, buying time, telling a story, changing the subject. Every phrase in the app is tagged with the move it performs. Once you know the 16 moves, you start *hearing* them in podcasts and series, and you always have a phrase ready for each one.
 
 | Move | Examples |
 | --- | --- |
@@ -22,19 +22,20 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
 | Concede & persuade | Je te l'accorde · Certes… mais… · Il n'empêche que… · quand même |
 | Imagine & advise | Si j'étais toi… · Tu ferais mieux de… · Au pire… · Ça vaut le coup |
 | Emphasise | Ce qui me plaît, c'est… · Moi, je… · Je t'assure · Surtout pas ! |
+| Express intentions & missed plans | Je voulais… · Je comptais… · J'ai failli… · J'aurais dû… |
 | Steer the conversation | Au fait… · Sinon… · Pour en revenir à… · Bon, je vais te laisser |
 
 ## What's in it
 
 - **Today:** a daily routine (review → spot the moves in a dialogue → speak for 2 minutes → have a conversation), the move of the day, a daily XP goal, a streak and a weekly chart.
 - **Library**
-  - **Moves:** 185 phrases in 15 conversation moves, each with a register label (casual / everyday / formal), an example in context, audio and usage notes. Searchable in French or English.
+  - **Moves:** 199 phrases in 16 conversation moves, each with a register label (casual / everyday / formal), an example in context, audio and usage notes. Searchable in French or English.
   - **Say it better:** 40 plain "textbook" sentences, each with a casual and a refined native alternative (*Je suis très fatigué* → *Je suis crevé* / *Je suis épuisé*).
   - **Spoken French:** the 10 rules textbooks skip (dropped *ne*, *on* for *nous*, *t'as*, questions by intonation, "Mon frère, il…", clefts, *ça*, *faut que*, tags, verlan), written vs spoken side by side.
   - **Vocabulary:** 94 words in 6 sets: power verbs (*aborder, susciter, s'avérer…*), idioms, casual French, nuanced adjectives, words for discussions, and false friends.
   - **Notebook:** phrases you collect from the coach, the dialogues, or real life. They can be practised like everything else.
   - **Resources:** curated podcasts, YouTube channels, series, speaking-partner platforms, tools and books, each with *how to use it* for pattern-mining, plus the **Listen → Spot → Steal → Use** method and a balanced weekly plan.
-- **Dialogues:** 8 annotated conversations (catching up, making plans, a debate, a story, a meeting, a dinner, a complaint, asking for advice) at B1–B2 across casual and formal registers.
+- **Dialogues:** 9 annotated conversations (catching up, making plans, a debate, a story, a meeting, a dinner, a complaint, asking for advice) at B1–B2 across casual and formal registers.
   - **Read:** every move highlighted; tap one to see what it does and save it.
   - **Spot:** the highlights are hidden and you hunt for them, either all moves or one kind ("find the 4 concessions"). This trains your ear to notice patterns.
   - **Shadow:** each line is spoken, then you get a timed pause to repeat it. If your browser supports speech recognition, it scores your pronunciation.
@@ -43,7 +44,7 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
   - **Conversation partners:** 8 characters (a friend at a café, a contrarian at dinner, a job interviewer, your landlord…). Each gives you a **mission** that needs specific moves. Every message you send gets a more natural version, the moves you used, a vocabulary upgrade and reply ideas.
   - **Say it naturally:** type what you want to say (in English or rough French) and get it back in three registers, with the reusable chunks and vocabulary upgrades pulled out.
   - **Pattern spotter:** paste any French (a podcast transcript, subtitles, a message) and every conversation move is highlighted, with the best phrases picked out to save.
-  - **Speaking prompts:** 16 topics, each with target moves. Talk for two minutes (dictated in Chrome, Edge and Safari), see which target moves you used, then get a natural rewrite of what you said. The timer, dictation and move check work without AI.
+  - **Speaking prompts:** 18 topics, each with target moves. Talk for two minutes (dictated in Chrome, Edge and Safari), see which target moves you used, then get a natural rewrite of what you said. The timer, dictation and move check work without AI.
 
 Audio uses the browser's built-in French voices (free and offline). Pick a voice and speed in Settings. "Natural" or "Enhanced" voices sound best.
 
