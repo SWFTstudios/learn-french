@@ -609,3 +609,14 @@ mark.mv:hover { filter: brightness(0.96); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Original chat themes: familiar bubble patterns, no third-party logos or assets. */
+.adaptive-chat .chat {padding:12px;border-radius:18px;background:color-mix(in srgb,var(--card) 80%,#8ea9bd 20%);}
+.adaptive-chat.theme-green .chat {background:color-mix(in srgb,var(--card) 82%,#739b82 18%);}
+.adaptive-chat.theme-blue .msg.b .bubble {background:#1669c5;color:#fff;}
+.adaptive-chat.theme-green .msg.b .bubble {background:#176747;color:#fff;}
+.adaptive-chat .inspectable {user-select:text;-webkit-user-select:text;cursor:text;overflow-wrap:anywhere;}
+.chat-theme,.chat-tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;}
+.chat-ideas,.chat-challenge {margin:8px 0;}
+.chat-challenge summary,.chat-ideas summary,.adaptive-chat .fb-card summary {cursor:pointer;font-weight:600;}
+.chat-challenge .row-actions {margin-top:8px;}

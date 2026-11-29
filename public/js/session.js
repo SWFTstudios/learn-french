@@ -80,13 +80,15 @@ export function pickType(item, card, rand = Math.random) {
 }
 
 // cards: { [id]: card }. extra: notebook items (kind "mine").
-export function buildSession({ cards, track = null, extra = [], now = Date.now(), rand = Math.random, maxDue = 12, maxNew = 5 }) {
+export function buildSession({ cards, track = null, extra = [], now = Date.now(), rand = Math.random, maxDue = 12, maxNew = 5, priorities = [] }) {
   const lookup = (id) => ITEM_BY_ID.get(id) || extra.find((e) => e.id === id);
   const pool = [...ITEMS, ...extra];
 
+  if (track === 'adaptive') return priorities.map(lookup).filter(Boolean).slice(0,maxDue).map(item=>makeQuestion(item,pickType(item,cards[item.id],rand),{pool,rand}));
+
   const due = Object.values(cards)
     .filter((c) => isDue(c, now) && lookup(c.id))
-    .sort((a, b) => a.due - b.due)
+    .sort((a, b) => Number(priorities.includes(b.id))-Number(priorities.includes(a.id)) || a.due - b.due)
     .slice(0, maxDue);
 
   let fresh = [];

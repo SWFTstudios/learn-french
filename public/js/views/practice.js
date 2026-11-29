@@ -1,6 +1,7 @@
 // Practice: spaced-repetition reviews and learning new items, with exercises
 // that move from recognising a phrase to producing it.
 
+import { priorityIds, statusOf } from '../adaptive.js';
 import { TRACKS, itemLabel, notebookItem } from '../content.js';
 import { FN_BY_ID } from '../data/functions.js';
 import { buildSession, makeQuestion, TYPE_LABEL } from '../session.js';
@@ -12,6 +13,7 @@ import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, plural } from '
 export function renderPractice() {
   const due = dueCount();
   const groups = [...new Set(TRACKS.map((t) => t.group))];
+  const priorities=priorityIds(state);
   const nb = state.notebook.length;
   const nbNew = state.notebook.filter((n) => !state.cards[n.id]).length;
   const html = `
@@ -22,16 +24,18 @@ export function renderPractice() {
     <div><h3>${due ? `Review ${plural(due, 'card')}` : 'No reviews due'}</h3><p>${due ? 'Spaced repetition: each card comes back just before you would forget it.' : 'Pick something new to learn below.'}</p></div>
     ${icon('next', 'chev')}
   </a>
+  ${priorities.length ? `<h2 class="section-title">From your conversations</h2><a class="card cta" href="#/practice/go?track=adaptive"><div><strong>Personalized practice</strong><p>${priorities.length} patterns to revisit from your chats.</p></div>${icon('next','chev')}</a>` : ''}
   ${groups
     .map(
       (g) => `<h2 class="section-title">${esc(g)}</h2>
     <div class="list">${TRACKS.filter((t) => t.group === g)
       .map((t) => {
-        const learned = t.ids.filter((id) => state.cards[id]).length;
+        const learned = t.ids.filter((id) => state.cards[id]?.reps > 0).length;
+        const encountered=t.ids.filter(id=>state.skillEvidence?.[id]?.seen || state.skillEvidence?.[id]?.independent || state.skillEvidence?.[id]?.help).length;
         const left = t.ids.length - learned;
         return `<a class="list-row track" href="#/practice/go?track=${t.id}" style="${hueStyle(t.hue)}">
           <span class="fn-dot"></span>
-          <div><strong>${esc(t.name)}</strong><span>${learned} / ${t.ids.length} learned</span><div class="meter"><div style="width:${(learned / t.ids.length) * 100}%"></div></div></div>
+          <div><strong>${esc(t.name)}</strong><span>${learned} / ${t.ids.length} reviewed${encountered?' · '+encountered+' encountered in chat':''}</span><div class="meter"><div style="width:${(learned / t.ids.length) * 100}%"></div></div></div>
           <span class="pill">${left ? `Learn ${Math.min(5, left)}` : 'Done'}</span>
         </a>`;
       })
@@ -46,7 +50,7 @@ export function renderPractice() {
 export function renderSession(query) {
   const track = query.get('track');
   const extra = state.notebook.map(notebookItem);
-  const steps = buildSession({ cards: state.cards, track, extra });
+  const steps = buildSession({ cards: state.cards, track, extra, priorities: priorityIds(state) });
   const html = `
   <div class="player">
     <header class="player-top">
@@ -131,6 +135,7 @@ export function renderSession(query) {
             <div class="q-fr">${fr(it.fr)} ${playBtn(it.fr)}</div>
             <div class="q-en">${esc(it.en)} ${regBadge(it.reg)}</div>
             ${ex}
+            ${statusOf(state,it.id) ? `<p class="note">${esc(statusOf(state,it.id))}</p>` : ''}
             ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}
             ${it.kind === 'upgrade' ? `<p class="note">Instead of <span class="strike">${fr(it.plain)}</span>. Refined: ${fr(it.refined[0])}</p>` : ''}
           </div>`;

@@ -87,6 +87,18 @@ export const SCENARIOS = [
     targets: ['clarify', 'hypo', 'feel'],
   },
   {
+    id: 'cousin',
+    name: 'Joey',
+    role: 'Your cousin · casual chat',
+    hue: 210,
+    tu: true,
+    persona: 'Joey, a fictional friendly cousin. Relaxed, curious and playful; never claim to know real family details.',
+    setting: 'An everyday text chat catching up about the weekend, family and life. Follow the learner’s lead.',
+    opener: { fr: "Salut cousin ! Ça va ? T'as fait quoi de beau ce week-end ?", en: "Hey cousin! How are you? What did you get up to this weekend?" },
+    mission: '',
+    targets: ['react', 'story', 'intent'],
+  },
+  {
     id: 'libre',
     name: 'Camille',
     role: 'Open conversation',

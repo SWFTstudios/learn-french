@@ -2,12 +2,13 @@
 // served straight from the edge; only /api/* requests run this code.
 
 import { HttpError, json, readJson, checkOrigin, clientIp, rateLimit } from './http.js';
-import { chatTurn, sayItBetter, spotPatterns } from './coach.js';
+import { chatTurn, sayItBetter, spotPatterns, explainSelection } from './coach.js';
 
 const ROUTES = {
   '/api/chat': chatTurn,
   '/api/upgrade': sayItBetter,
   '/api/analyze': spotPatterns,
+  '/api/explain': explainSelection,
 };
 
 // Constant-time comparison of the access code (hash both sides to equal length first).
