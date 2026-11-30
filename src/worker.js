@@ -3,12 +3,15 @@
 
 import { HttpError, json, readJson, checkOrigin, clientIp, rateLimit } from './http.js';
 import { chatTurn, sayItBetter, spotPatterns, explainSelection } from './coach.js';
+import { placementTurn, placementReport } from './placement.js';
 
 const ROUTES = {
   '/api/chat': chatTurn,
   '/api/upgrade': sayItBetter,
   '/api/analyze': spotPatterns,
   '/api/explain': explainSelection,
+  '/api/placement/turn': placementTurn,
+  '/api/placement/report': placementReport,
 };
 
 // Constant-time comparison of the access code (hash both sides to equal length first).

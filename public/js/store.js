@@ -15,7 +15,8 @@ const defaults = () => ({
   chats: {}, // scenario id → [{ role, text, data? }]
   dialogues: {}, // id → { spotted: best fraction 0–1, read: true }
   scenes: {}, // id → { at, score, runs }
-  settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue' },
+  settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue', nativeLanguage: 'English' },
+  placements: [], // [{ id, at, topic, minutes, native, elapsed, messages, report }]
   coachHistory: [],
 });
 
