@@ -16,6 +16,8 @@ const defaults = () => ({
   dialogues: {}, // id → { spotted: best fraction 0–1, read: true }
   scenes: {}, // id → { at, score, runs }
   settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue', nativeLanguage: 'English' },
+  conversations: [], // archived coach chats: [{ id, scenario, startedAt, endedAt, messages, xp, done }]
+  chatXp: {}, // 'YYYY-MM-DD' → XP earned by texting (for the daily half-rate)
   placements: [], // [{ id, at, topic, minutes, native, elapsed, messages, report }]
   coachHistory: [],
 });
@@ -53,6 +55,36 @@ export const today = (d = new Date()) => {
 export function addXp(n) {
   const t = today();
   state.days[t] = (state.days[t] || 0) + n;
+  save();
+}
+
+// XP from conversations also counts towards the daily chat total.
+export function addChatXp(n) {
+  if (!n) return;
+  const t = today();
+  state.chatXp ||= {};
+  state.chatXp[t] = (state.chatXp[t] || 0) + n;
+  addXp(n);
+}
+export const chatXpToday = () => (state.chatXp || {})[today()] || 0;
+
+// "Start over" keeps the old chat in the library instead of deleting it.
+export function archiveChat(scenarioId) {
+  const chat = state.chats[scenarioId];
+  if (chat?.messages?.some((m) => m.role === 'user')) {
+    state.conversations ||= [];
+    state.conversations.unshift({
+      id: chat.id || `chat.${Date.now().toString(36)}`,
+      scenario: scenarioId,
+      startedAt: chat.startedAt || Date.now(),
+      endedAt: Date.now(),
+      messages: chat.messages,
+      xp: chat.xp || 0,
+      done: !!chat.done,
+    });
+    state.conversations = state.conversations.slice(0, 60);
+  }
+  delete state.chats[scenarioId];
   save();
 }
 

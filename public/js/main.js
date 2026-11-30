@@ -16,6 +16,7 @@ import { renderPractice, renderSession } from './views/practice.js';
 import { renderCoach, renderChat, renderSay, renderSpot, renderPrompts, renderPrompt } from './views/coach.js';
 import { renderSprint, nextScene } from './views/sprint.js';
 import { renderPlacement } from './views/placement.js';
+import { conversationsHtml, bindConversations, renderConversation } from './views/conversations.js';
 import { SCENES } from './data/scenes.js';
 import { enter, transition, countUp } from './anim.js';
 
@@ -224,6 +225,7 @@ function renderToday() {
 
 const LIB_TABS = [
   { id: 'scenes', label: 'Scenes' },
+  { id: 'conversations', label: 'Conversations' },
   { id: 'moves', label: 'Moves' },
   { id: 'upgrades', label: 'Say it better' },
   { id: 'spoken', label: 'Spoken French' },
@@ -557,6 +559,7 @@ export function route() {
     else if (tab === 'upgrades') html = renderUpgrades();
     else if (tab === 'spoken') html = renderSpoken();
     else if (tab === 'words') html = renderWords();
+    else if (tab === 'conversations') [html, bind] = [`<h1>Library</h1>${libTabs('conversations')}${conversationsHtml()}`, bindConversations];
     else if (tab === 'notebook') [html, bind] = [renderNotebook(), bindNotebook];
     else if (tab === 'resources') html = renderResources();
     else html = notFound();
@@ -576,7 +579,8 @@ export function route() {
     else if (b === 'prompts') ({ html, bind } = renderPrompts());
     else if (b === 'prompt') ({ html, bind } = renderPrompt(parts[2]));
     else html = notFound();
-  } else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'coach');
+  } else if (a === 'conversation') ({ html, bind } = renderConversation(b)), (active = 'library');
+  else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'coach');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else html = notFound();
 
@@ -587,6 +591,7 @@ export function route() {
     bind?.(main, query);
     window.scrollTo(0, 0);
     document.title = titleFor(a);
+    main.querySelector('.tabs.scroll .tab.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     const page = main.querySelector('.page');
     if (page) enter(page, { y: 18, gap: 0.045 });
     main.querySelectorAll('[data-count]').forEach((el) => countUp(el, Number(el.dataset.count)));
@@ -598,7 +603,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings' };
+const TITLES = { conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 window.addEventListener('hashchange', route);

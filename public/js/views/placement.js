@@ -4,7 +4,8 @@
 // time is up, the conversation is assessed and you get a CEFR placement.
 
 import { FN_BY_ID } from '../data/functions.js';
-import { state, save, addXp } from '../store.js';
+import { state, save, addChatXp, chatXpToday } from '../store.js';
+import { messageXp, placementFinishXp } from '../xp.js';
 import { aiStatus, post } from '../api.js';
 import { canListen, listen } from '../speech.js';
 import { enter, pop } from '../anim.js';
@@ -112,7 +113,7 @@ async function statusBanner(root) {
 
 // --- Live conversation ------------------------------------------------------------------
 
-function bubble(m) {
+export function bubble(m) {
   if (m.role === 'user') return `<div class="msg b"><div class="bubble"><div class="fr-line">${fr(m.text)}</div></div></div>`;
   const parts = m.segments
     .map((p) => (p.lang === 'native' ? `<div class="native-line" lang="und"><span class="mono">${esc(m.native || 'Translation')}</span>${esc(p.text)}</div>` : `<div class="fr-line">${fr(p.text)}</div>`))
@@ -221,6 +222,13 @@ function startLive(root, { topic, minutes, native }) {
     const lastSupport = [...session.messages].reverse().find((m) => m.role === 'assistant')?.support || 'none';
     try {
       const res = await post('/api/placement/turn', { topic, minutes, native, elapsed: elapsed(), lastSupport, messages: session.messages });
+      // XP is earned quietly: no verdicts during a test, so effort is what counts.
+      const mine = session.messages[session.messages.length - 1];
+      const score = messageXp({ text, previous: session.messages.slice(0, -1).filter((m) => m.role === 'user').map((m) => m.text), earnedToday: chatXpToday() });
+      mine.xp = score.xp;
+      mine.xpWhy = score.reasons;
+      session.xp = (session.xp || 0) + score.xp;
+      addChatXp(score.xp);
       session.messages.push({ role: 'assistant', segments: res.reply, support: res.support, signal: res.signal, native });
       render();
     } catch (err) {
@@ -255,7 +263,9 @@ function startLive(root, { topic, minutes, native }) {
     try {
       session.report = await post('/api/placement/report', { topic, minutes, native, elapsed: session.elapsed, messages: session.messages });
       applyLevel(session.report);
-      addXp(10);
+      const bonus = placementFinishXp(session.elapsed, minutes);
+      session.xp = (session.xp || 0) + bonus;
+      addChatXp(bonus);
       save();
       location.hash = `#/placement/${session.id}`;
     } catch (err) {
@@ -322,7 +332,7 @@ function renderReportPage(id) {
     </div>
     <div class="pl-meta">
       <p class="lede">${esc(r.summary)}</p>
-      <p class="mono muted">${esc(p.topic)} · ${clock(p.elapsed)} · ${plural(stats.turns, 'message')} · ${stats.words} words · simplified ${stats.simplified}× · translated ${stats.translated}×</p>
+      <p class="mono muted">${p.xp ? `+${p.xp} xp · ` : ''}${esc(p.topic)} · ${clock(p.elapsed)} · ${plural(stats.turns, 'message')} · ${stats.words} words · simplified ${stats.simplified}× · translated ${stats.translated}×</p>
       <p class="note">Your coach and chat partners now speak to you at <strong>${esc(appLevel(r.level))}</strong>. You can change this in Settings.</p>
     </div>
   </section>
