@@ -37,6 +37,9 @@ export async function claudeJson(env, { model, system, messages, schema, effort 
     throw err;
   }
 
+  // Record what this call used so the Worker can bill it to whoever made the request.
+  env.meter?.push({ model: response.model || model, usage: response.usage });
+
   if (response.stop_reason === 'refusal') throw new HttpError(422, 'refused');
   const text = response.content.find((b) => b.type === 'text')?.text;
   try {

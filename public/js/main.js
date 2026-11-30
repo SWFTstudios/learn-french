@@ -7,7 +7,7 @@ import { SPOKEN_RULES } from './data/spoken.js';
 import { DIALOGUES, dialogueSpans } from './data/dialogues.js';
 import { RESOURCE_GROUPS, METHOD, WEEK } from './data/resources.js';
 import { SPEAKING_PROMPTS } from './data/prompts.js';
-import { state, save, onChange, streak, lastDays, today, dueCount, learnedCount, masteredCount, addToNotebook, removeFromNotebook, exportData, importData, resetAll } from './store.js';
+import { state, save, onChange, streak, lastDays, today, dueCount, learnedCount, masteredCount, addToNotebook, removeFromNotebook, exportData, importData, touchSettings } from './store.js';
 import { newCard } from './srs.js';
 import { speak, stop, canSpeak, frenchVoices } from './speech.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, plural } from './ui.js';
@@ -19,6 +19,11 @@ import { renderPlacement } from './views/placement.js';
 import { conversationsHtml, bindConversations, renderConversation } from './views/conversations.js';
 import { structuresHtml, legendHtml, bindAnatomyPopover } from './views/structures.js';
 import { startOnboarding, shouldOnboard } from './views/onboarding.js';
+import { account, loadAccount, resetEverything } from './account.js';
+import { startConnectivity } from './connectivity.js';
+import { mountNetIndicator } from './views/netbar.js';
+import { renderAccount } from './views/account.js';
+import { exportVocabulary, importFromFile } from './data-tools.js';
 import { SCENES } from './data/scenes.js';
 import { enter, transition, countUp } from './anim.js';
 
@@ -50,6 +55,7 @@ function shell(active, content, { wide = false, bare = false } = {}) {
     <div class="side-foot">
       <a href="#/library/notebook" class="nav-item small${active === 'notebook' ? ' active' : ''}">${icon('bookmark')}<span>Notebook</span></a>
       <a href="#/library/resources" class="nav-item small${active === 'resources' ? ' active' : ''}">${icon('globe')}<span>Resources</span></a>
+      <a href="#/account" class="nav-item small${active === 'account' ? ' active' : ''}">${icon('user')}<span>Account</span></a>
       <button type="button" class="nav-item small" data-act="tour">${icon('help')}<span>How it works</span></button>
       <a href="#/settings" class="nav-item small${active === 'settings' ? ' active' : ''}">${icon('settings')}<span>Settings</span></a>
     </div>
@@ -59,6 +65,7 @@ function shell(active, content, { wide = false, bare = false } = {}) {
     <div class="topbar-right">
       <span class="streak" title="Day streak">${icon('flame')}${s}</span>
       <button class="icon-btn" type="button" data-act="tour" aria-label="How Parlons works">${icon('help')}</button>
+      <a href="#/account" class="icon-btn" aria-label="Account">${icon('user')}</a>
       <a href="#/settings" class="icon-btn" aria-label="Settings">${icon('settings')}</a>
     </div>
   </header>
@@ -466,6 +473,7 @@ function renderSettings() {
   const voices = frenchVoices();
   return `
   <h1>Settings</h1>
+  <a class="card acct-link" href="#/account">${icon('user')}<span><strong>${account.user ? esc(account.user.email) : 'Create an account'}</strong><small>${account.user ? 'Your plan, sync and vocabulary' : 'Save your progress, sync devices and unlock the AI coach free for a few days'}</small></span>${icon('next')}</a>
   <form class="card settings" id="settings">
     <label>Your level
       <select name="level">${['A2', 'B1', 'B2', 'C1'].map((l) => `<option${s.level === l ? ' selected' : ''}>${l}</option>`).join('')}</select>
@@ -501,6 +509,8 @@ function renderSettings() {
     <div class="row-actions">
       <button class="btn" data-act="export">Export backup</button>
       <label class="btn">Import backup<input type="file" accept="application/json" id="importFile" hidden></label>
+      <button class="btn" data-act="export-vocab">Export vocabulary (CSV)</button>
+      <label class="btn">Import a word list<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" id="wordFile" hidden></label>
       <button class="btn danger" data-act="reset">Reset everything</button>
     </div>
   </section>`;
@@ -511,12 +521,14 @@ function bindSettings(root) {
   form.addEventListener('change', () => {
     const f = new FormData(form);
     Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim(), anatomy: f.get('anatomy') !== 'off', theme: f.get('theme') || 'auto' });
+    touchSettings();
     applyTheme();
     save();
     toast('Saved.');
   });
   on(root, 'click', '[data-act]', (el) => {
     const act = el.dataset.act;
+    if (act === 'export-vocab') exportVocabulary();
     if (act === 'test-voice') speak('Bonjour ! Alors, on parle un peu français aujourd\'hui ?');
     if (act === 'export') {
       const blob = new Blob([exportData()], { type: 'application/json' });
@@ -527,15 +539,24 @@ function bindSettings(root) {
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
     if (act === 'reset') {
-      sheet(`<h3>Reset everything?</h3><p>This deletes your reviews, notebook, chats and settings on this device.</p><div class="row-actions"><button class="btn danger" data-confirm>Yes, reset</button><button class="btn" data-close>Cancel</button></div>`, {
+      sheet(`<h3>Reset everything?</h3><p>This deletes your reviews, notebook, chats, vocabulary and settings${account.user ? ' on this device and in your account' : ' on this device'}.</p><div class="row-actions"><button class="btn danger" data-confirm>Yes, reset</button><button class="btn" data-close>Cancel</button></div>`, {
         onMount: (el, close) =>
-          el.querySelector('[data-confirm]').addEventListener('click', () => {
-            resetAll();
+          el.querySelector('[data-confirm]').addEventListener('click', async () => {
+            try {
+              await resetEverything();
+            } catch {
+              return toast('Go online to reset your account’s saved progress.');
+            }
             close();
             route();
           }),
       });
     }
+  });
+  root.querySelector('#wordFile').addEventListener('change', async (e) => {
+    await importFromFile(e.target.files[0]);
+    e.target.value = '';
+    route();
   });
   root.querySelector('#importFile').addEventListener('change', async (e) => {
     try {
@@ -601,6 +622,7 @@ export function route() {
     else html = notFound();
   } else if (a === 'conversation') ({ html, bind } = renderConversation(b)), (active = 'library');
   else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'coach');
+  else if (a === 'account') ({ html, bind } = renderAccount()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else html = notFound();
 
@@ -623,7 +645,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings' };
+const TITLES = { conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings', account: 'Account' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 // Light / Dark / Auto. Auto leaves data-theme unset so the CSS follows the device.
@@ -662,6 +684,23 @@ onChange(() => {
   if (s) s.innerHTML = `${icon('flame')}${streak()}`;
 });
 route();
+
+// Offline indicator, connection tracking and the learner's account (sync starts once signed in).
+startConnectivity();
+mountNetIndicator();
+loadAccount();
+
+// An AI request was refused for an account reason: say why, and what to do.
+const GATES = {
+  login: ['Create a free account to use the AI coach', 'The AI coach is free to try for a few days once you have an account. It takes a minute, and your progress is saved.', '<a class="btn primary" href="#/account" data-close>Create account</a>'],
+  'trial-ended': ['Your free AI trial has ended', 'The AI coach is paused. Lessons, reviews, dialogues and all your progress keep working and stay free. Paid plans are coming soon.', '<button class="btn" data-close>Got it</button>'],
+  'daily-limit': ['That’s today’s limit for the free trial', 'Your AI messages reset tomorrow. Everything else in the app is still available.', '<button class="btn" data-close>Got it</button>'],
+  budget: ['The AI coach is resting for today', 'It has reached its daily limit. Please try again tomorrow. Everything else in the app still works.', '<button class="btn" data-close>Got it</button>'],
+};
+window.addEventListener('parlons:gate', (e) => {
+  const g = GATES[e.detail];
+  if (g) sheet(`<h3>${g[0]}</h3><p>${g[1]}</p><div class="row-actions">${g[2]}</div>`);
+});
 
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
   navigator.serviceWorker.register('/sw.js').catch(() => {});

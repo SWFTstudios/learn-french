@@ -16,9 +16,30 @@
     // Only API calls run the Worker; everything else is served straight from the edge cache.
     "run_worker_first": ["/api/*"]
   },
+  // Accounts and progress: D1 holds users, sessions and AI usage; R2 holds each learner's progress document.
+  // Create the schema with: npx wrangler d1 migrations apply parlons-db --remote
+  "d1_databases": [{ "binding": "DB", "database_name": "parlons-db", "database_id": "8f57f889-f7ad-42ae-a2fc-836fe25e5502", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "PROGRESS", "bucket_name": "parlons-data" }],
+  // Verification and password-reset emails (Cloudflare Email Service, sent from MAIL_FROM below).
+  "send_email": [{ "name": "EMAIL" }],
+  "vars": {
+    "MAIL_FROM": "no-reply@swftstudios.com",
+    // Free AI trial, in days from the moment the email is verified. Everything else in the app stays free.
+    "TRIAL_DAYS": "3",
+    // During the trial, how many AI messages a learner can send per day.
+    "TRIAL_DAILY_AI_CALLS": "40",
+    // Hard stop: if the whole app's AI spend reaches this many US dollars in a day, AI pauses until tomorrow.
+    "DAILY_BUDGET_USD": "5",
+    // Prepaid credit is drawn down at this multiple of our cost (for later paid plans).
+    "CREDIT_MARKUP": "2"
+  },
   "ratelimits": [
-    // AI coach calls per IP (each one is a Claude API call).
-    { "name": "AI_LIMITER", "namespace_id": "5101", "simple": { "limit": 12, "period": 60 } }
+    // AI coach calls per learner (or per IP when signed out); each one is a Claude API call.
+    { "name": "AI_LIMITER", "namespace_id": "5101", "simple": { "limit": 12, "period": 60 } },
+    // Sign-up, login and code requests per IP.
+    { "name": "AUTH_LIMITER", "namespace_id": "5102", "simple": { "limit": 10, "period": 60 } },
+    // Progress syncs per learner.
+    { "name": "SYNC_LIMITER", "namespace_id": "5103", "simple": { "limit": 30, "period": 60 } }
   ],
   // The AI coach needs a Claude API key: `npx wrangler secret put ANTHROPIC_API_KEY`.
   // Protect it with an access code so only you can use it: `npx wrangler secret put ACCESS_CODE`.

@@ -1,0 +1,36 @@
+// Verification and password-reset emails, sent through Cloudflare Email Service
+// (the `send_email` binding named EMAIL; no API key needed).
+
+import { HttpError } from './http.js';
+
+export const MAIL_FROM = { email: 'no-reply@swftstudios.com', name: 'Parlons' };
+
+const COPY = {
+  verify: { subject: (c) => `${c} is your Parlons verification code`, lead: 'Welcome to Parlons! Enter this code to confirm your email and finish creating your account.' },
+  reset: { subject: (c) => `${c} is your Parlons password reset code`, lead: 'Enter this code to choose a new password for your Parlons account.' },
+};
+
+export function codeMessage(purpose, code) {
+  const { subject, lead } = COPY[purpose];
+  const text = `${lead}\n\nYour code: ${code}\n\nIt expires in 10 minutes. If you didn't ask for this, you can ignore this email.\n\n— Parlons`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f2f0ea;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0e0f14">
+<div style="max-width:440px;margin:0 auto;padding:32px 24px">
+<p style="font-weight:700;font-size:18px;margin:0 0 24px">parlons</p>
+<p style="font-size:16px;line-height:1.5;margin:0 0 20px">${lead}</p>
+<p style="font-size:36px;letter-spacing:10px;font-weight:700;margin:0 0 20px;padding:16px 0;text-align:center;background:#fbfaf7;border-radius:14px">${code}</p>
+<p style="font-size:14px;line-height:1.5;color:#72737d;margin:0">It expires in 10 minutes. If you didn't ask for this, you can ignore this email.</p>
+</div></body></html>`;
+  return { subject: subject(code), text, html };
+}
+
+export async function sendCodeEmail(env, to, purpose, code) {
+  if (!env.EMAIL) throw new HttpError(503, 'mail');
+  const from = env.MAIL_FROM ? { email: env.MAIL_FROM, name: 'Parlons' } : MAIL_FROM;
+  try {
+    await env.EMAIL.send({ from, to, ...codeMessage(purpose, code) });
+  } catch (err) {
+    // Never log the code or the address: just that sending failed, and why.
+    console.error('Email send failed', err?.code || '', err?.message || err);
+    throw new HttpError(502, 'mail');
+  }
+}

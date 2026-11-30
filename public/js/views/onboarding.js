@@ -8,6 +8,7 @@ import { annotate, analyse, explain } from '../anatomy.js';
 import { esc, icon } from '../ui.js';
 import { legendHtml } from './structures.js';
 import { enter, reduced } from '../anim.js';
+import { account } from '../account.js';
 
 const LOGO = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" class="logo-bg"/><rect x="8" y="10.5" width="16" height="4.5" rx="2.25" fill="#fff"/><rect x="5.5" y="17.5" width="21" height="4.5" rx="2.25" class="logo-sub"/></svg>`;
 
@@ -59,7 +60,7 @@ const STEPS = [
         <span class="xp-chip">+4 xp</span>
         <div class="fb-card ok"><div class="fb-row"><span class="fb-verdict">${icon('sparkle')}More natural:</span><span class="fb-natural">${annotate('Je bosse dans une start-up, c’est top.')}</span></div></div>
       </div>
-      <p class="ob-note">${icon('target')}<span><strong>Placement conversation:</strong> chat about anything for a few minutes and get your CEFR level. No corrections during the test.</span></p>`,
+      <p class="ob-note">${icon('target')}<span><strong>Placement conversation:</strong> chat about anything for a few minutes and get your CEFR level. No corrections during the test. The AI features are free to try for a few days with a free account.</span></p>`,
   },
   {
     id: 'library',
@@ -79,7 +80,8 @@ const STEPS = [
     title: 'Where do you want to start?',
     body: 'You can replay this tour any time from Settings.',
     visual: () => `<div class="ob-choices">
-        <a class="ob-choice primary" href="#/placement" data-finish>${icon('target')}<span><strong>Find my level</strong><small>A short conversation on any topic</small></span>${icon('next')}</a>
+        ${account.user ? '' : `<a class="ob-choice primary" href="#/account" data-finish>${icon('user')}<span><strong>Create a free account</strong><small>Save your progress, sync devices, and try the AI coach free for a few days</small></span>${icon('next')}</a>`}
+        <a class="ob-choice${account.user ? ' primary' : ''}" href="#/placement" data-finish>${icon('target')}<span><strong>Find my level</strong><small>A short conversation on any topic${account.user ? '' : ' (needs an account)'}</small></span>${icon('next')}</a>
         <a class="ob-choice" href="#/sprint" data-finish>${icon('go')}<span><strong>Start today’s Sprint</strong><small>About 7 minutes</small></span>${icon('next')}</a>
         <button class="ob-choice" type="button" data-finish>${icon('home')}<span><strong>Look around first</strong><small>Go to Today</small></span>${icon('next')}</button>
       </div>`,
