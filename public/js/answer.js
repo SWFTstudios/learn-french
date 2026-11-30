@@ -66,3 +66,11 @@ export function core(fr) {
     .replace(/[\s…,.!?:;]+$/g, '')
     .trim();
 }
+
+// 0–1: how close a spoken or typed attempt is to the model sentence.
+export function similarity(a, b) {
+  const x = normalize(a);
+  const y = normalize(b);
+  if (!x || !y) return 0;
+  return Math.max(0, 1 - levenshtein(x, y) / Math.max(x.length, y.length));
+}

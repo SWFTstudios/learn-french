@@ -14,6 +14,7 @@ const defaults = () => ({
   notebook: [],
   chats: {}, // scenario id → [{ role, text, data? }]
   dialogues: {}, // id → { spotted: best fraction 0–1, read: true }
+  scenes: {}, // id → { at, score, runs }
   settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue' },
   coachHistory: [],
 });
@@ -84,7 +85,7 @@ export function grade(id, g, now = Date.now()) {
 }
 
 export const dueCount = (now = Date.now()) => Object.values(state.cards).filter((c) => isDue(c, now)).length;
-export const learnedCount = () => Object.keys(state.cards).length;
+export const learnedCount = () => Object.values(state.cards).filter((c) => c.last != null).length;
 export const masteredCount = () => Object.values(state.cards).filter(isMastered).length;
 
 export function addToNotebook({ fr, en = '', fn = '', context = '', note = '', source = '' }) {

@@ -48,8 +48,17 @@ export function speak(text, { alt = false, rate } = {}) {
     u.rate = rate ?? state.settings.rate ?? 0.95;
     // A second speaker without a second voice: shift the pitch.
     if (alt && v === pickVoice(false)) u.pitch = 0.8;
-    u.onend = () => resolve(true);
-    u.onerror = () => resolve(false);
+    // Some browsers never fire onend (no voice installed, tab in background): don't hang.
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(guard);
+      resolve(ok);
+    };
+    const guard = setTimeout(() => finish(false), 1500 + String(text).length * 110);
+    u.onend = () => finish(true);
+    u.onerror = () => finish(false);
     synth.speak(u);
   });
 }

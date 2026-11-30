@@ -14,8 +14,15 @@ import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, p
 import { renderDialogues, renderDialogue } from './views/dialogue.js';
 import { renderPractice, renderSession } from './views/practice.js';
 import { renderCoach, renderChat, renderSay, renderSpot, renderPrompts, renderPrompt } from './views/coach.js';
+import { renderSprint, nextScene } from './views/sprint.js';
+import { SCENES } from './data/scenes.js';
+import { enter, transition, countUp } from './anim.js';
 
 const app = document.getElementById('app');
+
+// Two lines of subtitles: the brand mark.
+export const LOGO = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" class="logo-bg"/><rect x="8" y="10.5" width="16" height="4.5" rx="2.25" fill="#fff"/><rect x="5.5" y="17.5" width="21" height="4.5" rx="2.25" class="logo-sub"/></svg>`;
+const BRAND = `<a href="#/" class="brand" aria-label="Parlons, home">${LOGO}<span>parlons</span></a>`;
 
 const NAV = [
   { id: 'today', href: '#/', label: 'Today', icon: 'home' },
@@ -33,7 +40,8 @@ function shell(active, content, { wide = false, bare = false } = {}) {
   const s = streak();
   return `
   <aside class="sidebar">
-    <a href="#/" class="brand">Parlons<span>.</span></a>
+    ${BRAND}
+    <a href="#/sprint" class="side-sprint">${icon('go')}<span>Today's sprint</span></a>
     <nav class="side-nav">${nav}</nav>
     <div class="side-foot">
       <a href="#/library/notebook" class="nav-item small${active === 'notebook' ? ' active' : ''}">${icon('bookmark')}<span>Notebook</span></a>
@@ -42,7 +50,7 @@ function shell(active, content, { wide = false, bare = false } = {}) {
     </div>
   </aside>
   <header class="topbar">
-    <a href="#/" class="brand">Parlons<span>.</span></a>
+    ${BRAND}
     <div class="topbar-right">
       <span class="streak" title="Day streak">${icon('flame')}${s}</span>
       <a href="#/settings" class="icon-btn" aria-label="Settings">${icon('settings')}</a>
@@ -111,13 +119,6 @@ function dayIndex(n) {
   return Math.floor(d.getTime() / 86_400_000) % n;
 }
 
-function ring(value, goal) {
-  const pct = Math.min(1, value / goal);
-  const r = 34;
-  const c = 2 * Math.PI * r;
-  return `<svg class="ring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="${r}" class="ring-bg"/><circle cx="40" cy="40" r="${r}" class="ring-fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}"/></svg>`;
-}
-
 function renderToday() {
   const due = dueCount();
   const xp = state.days[today()] || 0;
@@ -126,72 +127,86 @@ function renderToday() {
   const fn = FN_BY_ID.get(move.fn);
   const dlg = DIALOGUES[dayIndex(DIALOGUES.length)];
   const prompt = SPEAKING_PROMPTS[dayIndex(SPEAKING_PROMPTS.length)];
+  const scene = nextScene();
+  const scenesDone = Object.keys(state.scenes || {}).length;
   const week = lastDays(7);
   const max = Math.max(goal, ...week.map((d) => d.xp));
-  const hour = new Date().getHours();
+  const now = new Date();
+  const hour = now.getHours();
   const hello = hour >= 5 && hour < 18 ? 'Bonjour' : 'Bonsoir';
+  const dateline = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const warm = Math.min(due, 4);
+  const mins = 5 + Math.ceil(warm / 2);
+  const pct = Math.min(100, Math.round((xp / goal) * 100));
 
   return `
-  <section class="hero">
+  <section class="today-head">
     <div>
-      <p class="eyebrow">${new Date().toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      <h1>${hello} !</h1>
-      <p class="lede">Learn how French conversations are built, so you can hear the patterns and use them yourself.</p>
+      <p class="eyebrow mono">${esc(dateline)}</p>
+      <h1 class="display">${hello}<span class="dot">.</span></h1>
     </div>
-    <div class="goal">
-      ${ring(xp, goal)}
-      <div class="goal-num"><strong>${xp}</strong><span>/ ${goal} xp</span></div>
+    <div class="today-stats">
+      <div class="stat"><span class="stat-n" data-count="${streak()}">${streak()}</span><span class="stat-l">${icon('flame')}day streak</span></div>
+      <div class="stat"><span class="stat-n"><span data-count="${xp}">${xp}</span><small>/${goal}</small></span><span class="stat-l">xp today</span><span class="goal-line"><i style="width:${pct}%"></i></span></div>
+      <div class="stat"><span class="stat-n" data-count="${due}">${due}</span><span class="stat-l">due</span></div>
     </div>
   </section>
 
-  <section class="grid-2">
-    <a href="#/practice/go" class="card cta ${due ? '' : 'calm'}">
-      <div class="cta-icon">${icon('practice')}</div>
-      <div>
-        <h3>${due ? `${plural(due, 'review')} due` : 'Reviews: all caught up'}</h3>
-        <p>${due ? 'A few minutes now keeps them in long-term memory.' : 'Learn some new moves in Practice.'}</p>
-      </div>
-      ${icon('next', 'chev')}
-    </a>
-    <a href="#/coach" class="card cta">
-      <div class="cta-icon alt">${icon('coach')}</div>
-      <div><h3>Talk with the coach</h3><p>Chat in French with a mission, get natural rewrites, or analyse any transcript.</p></div>
-      ${icon('next', 'chev')}
-    </a>
-  </section>
+  <a href="#/sprint" class="sprint-card">
+    <div class="sprint-top"><span class="mono">Today's sprint · scene ${SCENES.indexOf(scene) + 1}/${SCENES.length}</span><span class="mono">~${mins} min</span></div>
+    <p class="sprint-situation">${esc(scene.situation)}</p>
+    <div class="caption">“${esc(scene.say.en)}”<span class="caret" aria-hidden="true"></span></div>
+    <ol class="sprint-steps">
+      <li class="${warm ? '' : 'off'}"><b class="mono">01</b>Warm-up<span>${warm ? plural(warm, 'review') : 'nothing due'}</span></li>
+      <li><b class="mono">02</b>The scene<span>${esc(scene.en)}</span></li>
+      <li><b class="mono">03</b>Your ear<span>3 lines, no text</span></li>
+      <li><b class="mono">04</b>Use it<span>Chat with Joey</span></li>
+    </ol>
+    <span class="go-btn big">${icon('go')}<span>Start</span></span>
+  </a>
 
-  <section class="card motd" style="${hueStyle(fn.hue)}">
-    <div class="card-head"><span class="eyebrow">Move of the day</span>${fnChip(move.fn)}</div>
-    <div class="motd-fr">${fr(move.fr)} ${playBtn(move.fr)}</div>
-    <div class="motd-en">${esc(move.en)}</div>
-    <div class="ex"><div class="ex-fr">${fr(move.ex.fr)} ${playBtn(move.ex.fr)}</div><div class="ex-en">${esc(move.ex.en)}</div></div>
-    ${move.note ? `<p class="note">${esc(move.note)}</p>` : ''}
-    <a class="link" href="#/move/${fn.id}">All "${esc(fn.name)}" moves ${icon('next')}</a>
-  </section>
-
-  <h2 class="section-title">Today's routine</h2>
-  <ol class="routine">
-    <li><a href="#/practice/go"><span class="step">1</span><div><strong>Review</strong><span>${due ? plural(due, 'card') + ' due' : 'Nothing due: learn 5 new moves'}</span></div>${icon('next', 'chev')}</a></li>
-    <li><a href="#/dialogue/${dlg.id}?mode=spot"><span class="step">2</span><div><strong>Spot the moves</strong><span>${esc(dlg.title)}: ${esc(dlg.en)}</span></div>${icon('next', 'chev')}</a></li>
-    <li><a href="#/coach/prompt/${prompt.id}"><span class="step">3</span><div><strong>Speak for 2 minutes</strong><span>${fr(prompt.fr)}</span></div>${icon('next', 'chev')}</a></li>
-    <li><a href="#/coach"><span class="step">4</span><div><strong>Have a conversation</strong><span>Use today's move in a coach chat</span></div>${icon('next', 'chev')}</a></li>
-  </ol>
+  <h2 class="section-title">Keep going</h2>
+  <div class="rail">
+    <a class="rail-card" href="#/dialogue/${dlg.id}?mode=spot">
+      <span class="eyebrow mono">Spot the moves</span>
+      <h3>${esc(dlg.title)}</h3>
+      <p>${esc(dlg.en)} · ${dlg.level}</p>
+      <span class="rail-ic">${icon('target')}</span>
+    </a>
+    <a class="rail-card tinted" href="#/move/${fn.id}" style="${hueStyle(fn.hue)}">
+      <span class="eyebrow mono">Move of the day</span>
+      <h3 class="voice">${fr(move.fr)}</h3>
+      <p>${esc(move.en)}</p>
+      <span class="rail-ic">${icon('sparkle')}</span>
+    </a>
+    <a class="rail-card" href="#/coach/prompt/${prompt.id}">
+      <span class="eyebrow mono">Speak for 2 minutes</span>
+      <h3 class="voice">${fr(prompt.fr)}</h3>
+      <p>${esc(prompt.en)}</p>
+      <span class="rail-ic">${icon('mic')}</span>
+    </a>
+    <a class="rail-card" href="#/library/scenes">
+      <span class="eyebrow mono">Scenes</span>
+      <h3>${scenesDone} / ${SCENES.length} done</h3>
+      <p>Intentions, plans, regrets, near misses: the grammar that changes meaning.</p>
+      <span class="rail-ic">${icon('dialogue')}</span>
+    </a>
+  </div>
 
   <section class="grid-2">
     <div class="card">
-      <div class="card-head"><h3>This week</h3><span class="streak big">${icon('flame')}${plural(streak(), 'day')}</span></div>
-      <div class="bars">${week.map((d) => `<div class="bar${d.date === today() ? ' now' : ''}"><div class="bar-fill" style="height:${Math.round((d.xp / max) * 100)}%"></div><span>${d.label}</span></div>`).join('')}</div>
-      <div class="stats"><div><strong>${learnedCount()}</strong><span>learning</span></div><div><strong>${masteredCount()}</strong><span>mastered</span></div><div><strong>${state.notebook.length}</strong><span>in notebook</span></div></div>
+      <div class="card-head"><h3>This week</h3><span class="mono muted">${learnedCount()} learning · ${masteredCount()} mastered</span></div>
+      <div class="bars">${week.map((d) => `<div class="bar${d.date === today() ? ' now' : ''}"><div class="bar-fill" style="--v:${Math.round((d.xp / max) * 100)}%"></div><span class="mono">${d.label}</span></div>`).join('')}</div>
     </div>
     <div class="card">
-      <h3>Explore</h3>
+      <h3>Library</h3>
       <div class="tiles">
         <a href="#/library" class="tile">${icon('library')}<span>Conversation moves</span></a>
         <a href="#/library/upgrades" class="tile">${icon('sparkle')}<span>Say it better</span></a>
         <a href="#/library/spoken" class="tile">${icon('wave')}<span>Real spoken French</span></a>
-        <a href="#/library/words" class="tile">${icon('book')}<span>Advanced vocabulary</span></a>
+        <a href="#/library/words" class="tile">${icon('book')}<span>Vocabulary</span></a>
         <a href="#/library/resources" class="tile">${icon('globe')}<span>Resources</span></a>
-        <a href="#/library/notebook" class="tile">${icon('bookmark')}<span>My notebook</span></a>
+        <a href="#/library/notebook" class="tile">${icon('bookmark')}<span>Notebook</span></a>
       </div>
     </div>
   </section>`;
@@ -200,6 +215,7 @@ function renderToday() {
 // --- Library -------------------------------------------------------------------------
 
 const LIB_TABS = [
+  { id: 'scenes', label: 'Scenes' },
   { id: 'moves', label: 'Moves' },
   { id: 'upgrades', label: 'Say it better' },
   { id: 'spoken', label: 'Spoken French' },
@@ -210,13 +226,31 @@ const LIB_TABS = [
 
 const libTabs = (active) => `<div class="tabs scroll" role="tablist">${LIB_TABS.map((t) => `<a href="#/library/${t.id}" class="tab${t.id === active ? ' active' : ''}" role="tab"${t.id === active ? ' aria-selected="true"' : ''}>${t.label}</a>`).join('')}</div>`;
 
+function renderScenes() {
+  return `
+  <h1>Library</h1>
+  ${libTabs('scenes')}
+  <p class="lede">Learn the thought, not just the translation. Each scene starts with something you want to say, then shows the natural French and the near-alternatives that would change the meaning.</p>
+  <div class="scene-grid">
+    ${SCENES.map((sc, n) => {
+      const done = state.scenes?.[sc.id];
+      return `<a class="scene-card${done ? ' done' : ''}" href="#/sprint?scene=${sc.id}">
+        <span class="mono muted">${String(n + 1).padStart(2, '0')}${done ? ` · ${icon('check')} done` : ''}</span>
+        <h3 class="voice">${fr(sc.title)}</h3>
+        <p>${esc(sc.en)}</p>
+        <div class="caption sm">“${esc(sc.say.en)}”</div>
+      </a>`;
+    }).join('')}
+  </div>`;
+}
+
 function renderMoves() {
   const counts = new Map();
   for (const d of DIALOGUES) for (const s of dialogueSpans(d)) counts.set(s.fn, (counts.get(s.fn) || 0) + 1);
   return `
   <h1>Library</h1>
   ${libTabs('moves')}
-  <p class="lede">Every phrase here is grouped by the <strong>job it does</strong> in a conversation. Once you know the 15 jobs, you start hearing them everywhere, and you always have a phrase ready for each one.</p>
+  <p class="lede">Every phrase here is grouped by the <strong>job it does</strong> in a conversation. Once you know the ${FUNCTIONS.length} jobs, you start hearing them everywhere, and you always have a phrase ready for each one.</p>
   <div class="search"><span>${icon('search')}</span><input type="search" id="q" placeholder="Search ${PATTERNS.length} phrases in French or English" autocomplete="off"></div>
   <div id="results"></div>
   <div class="fn-grid" id="fngrid">
@@ -508,9 +542,10 @@ export function route() {
 
   if (!a) [active, html] = ['today', renderToday()];
   else if (a === 'library') {
-    const tab = b || 'moves';
+    const tab = b || 'scenes';
     active = tab === 'notebook' ? 'notebook' : tab === 'resources' ? 'resources' : 'library';
-    if (tab === 'moves') [html, bind] = [renderMoves(), bindMoves];
+    if (tab === 'scenes') html = renderScenes();
+    else if (tab === 'moves') [html, bind] = [renderMoves(), bindMoves];
     else if (tab === 'upgrades') html = renderUpgrades();
     else if (tab === 'spoken') html = renderSpoken();
     else if (tab === 'words') html = renderWords();
@@ -521,6 +556,7 @@ export function route() {
   else if (a === 'words') [active, html, bind] = ['library', renderWordSet(b), bindPhrases];
   else if (a === 'dialogues') ({ html, bind } = renderDialogues()), (active = 'dialogues');
   else if (a === 'dialogue') ({ html, bind } = renderDialogue(b, query)), (active = 'dialogues');
+  else if (a === 'sprint') ({ html, bind } = renderSprint(query)), (opts = { bare: true });
   else if (a === 'practice' && b === 'go') ({ html, bind } = renderSession(query)), (opts = { bare: true });
   else if (a === 'practice') ({ html, bind } = renderPractice()), (active = 'practice');
   else if (a === 'coach') {
@@ -536,14 +572,24 @@ export function route() {
   else html = notFound();
 
   if (!html) html = notFound();
-  app.innerHTML = shell(active, html, opts);
-  const main = app.querySelector('main');
-  bind?.(main, query);
-  if (!opts.keepScroll) window.scrollTo(0, 0);
-  document.title = titleFor(a);
+  const swap = () => {
+    app.innerHTML = shell(active, html, opts);
+    const main = app.querySelector('main');
+    bind?.(main, query);
+    window.scrollTo(0, 0);
+    document.title = titleFor(a);
+    const page = main.querySelector('.page');
+    if (page) enter(page, { y: 18, gap: 0.045 });
+    main.querySelectorAll('[data-count]').forEach((el) => countUp(el, Number(el.dataset.count)));
+  };
+  if (firstRender) {
+    firstRender = false;
+    swap();
+  } else transition(swap);
 }
+let firstRender = true;
 
-const TITLES = { library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings' };
+const TITLES = { sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 window.addEventListener('hashchange', route);
