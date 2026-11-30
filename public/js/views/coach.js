@@ -5,7 +5,8 @@ import { recordEvidence, priorityIds } from '../adaptive.js';
 import { SCENARIOS, SCENARIO_BY_ID } from '../data/scenarios.js';
 import { SPEAKING_PROMPTS } from '../data/prompts.js';
 import { FN_BY_ID, REGISTERS } from '../data/functions.js';
-import { state, save, addXp, addToNotebook } from '../store.js';
+import { state, save, addXp, addToNotebook, addChatXp, chatXpToday, archiveChat } from '../store.js';
+import { messageXp, movesOf } from '../xp.js';
 import { aiStatus, post } from '../api.js';
 import { speak, canListen, listen } from '../speech.js';
 import { normalize } from '../answer.js';
@@ -71,7 +72,11 @@ export function renderCoach() {
 
 function chatOf(s) {
   if (!state.chats[s.id]?.messages?.length) state.chats[s.id] = { messages: [{ role: 'assistant', text: s.opener.fr, en: s.opener.en }], done: false };
-  return state.chats[s.id];
+  const chat = state.chats[s.id];
+  chat.id ||= `chat.${Date.now().toString(36)}`;
+  chat.startedAt ||= Date.now();
+  chat.xp ||= 0;
+  return chat;
 }
 
 function feedbackHtml(fb) {
@@ -86,12 +91,14 @@ function feedbackHtml(fb) {
   </details>`;
 }
 
-function messagesHtml(s, chat) {
+export const xpChip = (m) => (m.xp != null ? `<span class="xp-chip${m.xp ? '' : ' zero'}" title="${esc((m.xpWhy || []).join(' · '))}">${m.xp ? `+${m.xp} xp` : '0 xp'}<span class="xp-why">${esc((m.xpWhy || []).join(' · '))}</span></span>` : '');
+
+export function messagesHtml(s, chat) {
   return chat.messages
     .map((m) =>
       m.role === 'assistant'
         ? `<div class="msg a"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble" data-act="en"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
-        : `<div class="msg b"><div class="bubble"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div></div></div>${feedbackHtml(m.fb)}`,
+        : `<div class="msg b"><div class="bubble"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div></div></div>${xpChip(m)}${feedbackHtml(m.fb)}`,
     )
     .join('');
 }
@@ -175,17 +182,35 @@ export function renderChat(id) {
         mine.fb = { feedback: res.feedback, moves_used: res.moves_used, upgrade: res.upgrade };
         mine.suggestions = res.suggestions;
         const evidence = res.evidence || [];
+        const mineIdx = chat.messages.length - 1;
+        const earlier = chat.messages.slice(0, mineIdx);
+        const offered = [...earlier].reverse().find((m) => m.role === 'user' && m.suggestions)?.suggestions?.map((x) => x.fr) || [];
+        const score = messageXp({
+          text,
+          previous: earlier.filter((m) => m.role === 'user').map((m) => m.text),
+          feedback: res.feedback,
+          moves: (res.moves_used || []).map((x) => x.fn),
+          movesSoFar: movesOf(earlier),
+          evidence: usedHint ? [] : evidence,
+          suggestions: offered,
+          earnedToday: chatXpToday(),
+        });
+        mine.xp = score.xp;
+        mine.xpWhy = score.reasons;
         for(const e of evidence) recordEvidence(state,e.id,e.kind==='independent' && usedHint?'help':e.kind);
-        if(chat.challenge?.accepted && evidence.some(e=>e.id===chat.challenge.id && e.kind==='independent') && !usedHint){addXp(10);toast('Challenge complete! +10 XP');delete chat.challenge;}
+        if(chat.challenge?.accepted && evidence.some(e=>e.id===chat.challenge.id && e.kind==='independent') && !usedHint){addChatXp(10);chat.xp+=10;toast('Challenge complete! +10 XP');delete chat.challenge;}
         chat.turns=(chat.turns||0)+1;
         if(!chat.challenge && res.challenge && chat.turns%3===1) chat.challenge={...res.challenge,accepted:false};
         usedHint=false;
         challengeBox.innerHTML=challengeHtml(chat);
         chat.messages.push({ role: 'assistant', text: res.reply, en: res.translation });
-        addXp(2);
+        addChatXp(score.xp);
+        chat.xp += score.xp;
+        chat.updatedAt = Date.now();
         if (res.mission_complete && !chat.done) {
           chat.done = true;
-          addXp(10);
+          addChatXp(10);
+          chat.xp += 10;
           toast('Mission complete! +10 xp');
           const m = root.querySelector('#mission');
           if (m) {
@@ -216,8 +241,8 @@ export function renderChat(id) {
       if(act==='challenge-dismiss'){delete chat.challenge;save();challengeBox.innerHTML='';}
       if(act==='challenge-help' && chat.challenge){usedHint=true;recordEvidence(state,chat.challenge.id,'help');save();challengeBox.querySelector('.challenge-help').hidden=false;}
       if (act === 'restart') {
-        delete state.chats[s.id];
-        save();
+        archiveChat(s.id);
+        toast('Saved to Library → Conversations');
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       }
       if (act === 'use') {
