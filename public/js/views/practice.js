@@ -4,6 +4,8 @@
 import { priorityIds, statusOf } from '../adaptive.js';
 import { TRACKS, itemLabel, notebookItem } from '../content.js';
 import { FN_BY_ID } from '../data/functions.js';
+import { FRAME_BY_ID, SLOTS } from '../data/frames.js';
+import { similarity } from '../answer.js';
 import { buildSession, makeQuestion, TYPE_LABEL } from '../session.js';
 import { state, grade, addXp, dueCount } from '../store.js';
 import { checkTyped } from '../answer.js';
@@ -35,7 +37,7 @@ export function renderPractice() {
   ${groups
     .map(
       (g) => `<h2 class="section-title">${esc(g)}</h2>
-    <div class="list">${TRACKS.filter((t) => t.group === g)
+    <div class="list">${TRACKS.filter((t) => t.group === g && !t.hidden)
       .map((t) => {
         const learned = t.ids.filter((id) => state.cards[id]?.reps > 0).length;
         const met = t.ids.filter((id) => state.skillEvidence?.[id]?.seen || state.skillEvidence?.[id]?.independent || state.skillEvidence?.[id]?.help).length;
@@ -313,6 +315,42 @@ const BUILT_IN = {
 
   speak: selfGraded,
   upgrade: selfGraded,
+
+  // Fill the frame: the fixed words are given, you supply the slot.
+  fill(step, ctx) {
+    const it = step.item;
+    const f = FRAME_BY_ID.get(it.frame);
+    const [a, b] = f.frame.split('[]');
+    ctx.stage.innerHTML = `${header(step)}<div class="q-card">
+        <p class="q-ask">Keep the frame. Fill the slot.</p>
+        <div class="q-en big">“${esc(it.en)}”</div>
+        <div class="fill-line"><span class="an an-frame">${esc(a.trim())}</span><input class="typed slot-input" id="typed" autocomplete="off" autocapitalize="off" spellcheck="false" lang="fr" placeholder="${esc(SLOTS[f.slot].label)}">${b.trim() ? `<span class="an an-frame">${esc(b.trim())}</span>` : ''}</div>
+        <p class="hint"><span class="an an-slot">${esc(SLOTS[f.slot].label)}</span> ${esc(SLOTS[f.slot].hint)}</p>
+      </div>`;
+    ctx.bar.innerHTML = `<button class="btn" data-k="dunno">Show me</button><button class="btn primary" data-k="check">Check</button>`;
+    const input = ctx.stage.querySelector('#typed');
+    input.focus({ preventScroll: true });
+    const check = (giveUp) => {
+      const v = input.value.trim();
+      if (!giveUp && !v) return input.focus();
+      let res = giveUp ? 'wrong' : checkTyped(v, [it.fill]);
+      if (res === 'wrong' && !giveUp) res = checkTyped(v, [it.fr]);
+      if (res === 'wrong' && !giveUp && Math.max(similarity(v, it.fill), similarity(v, it.fr)) >= 0.8) res = 'typo';
+      input.disabled = true;
+      input.classList.add(res === 'wrong' ? 'bad' : 'good');
+      ctx.record(step, res === 'correct' ? 2 : res === 'typo' ? 1 : 0);
+      const elided = /\b(de|que)$/i.test(a.trim()) && /\b[dq]u?'/.test(it.fr.slice(a.trim().length - 4, a.trim().length + 3));
+      ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, {
+        fr: it.fr,
+        en: it.en,
+        extra: elided ? '<p>Before a vowel, <strong>de</strong> becomes <strong>d\'</strong> and <strong>que</strong> becomes <strong>qu\'</strong>.</p>' : '',
+      });
+    };
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && !input.disabled && (e.preventDefault(), check()));
+    input.addEventListener('attempt', () => check());
+    ctx.bar.querySelector('[data-k="check"]').addEventListener('click', () => check());
+    ctx.bar.querySelector('[data-k="dunno"]').addEventListener('click', () => check(true));
+  },
 };
 
 function mc(step, ctx, prompt, label, extra = '') {

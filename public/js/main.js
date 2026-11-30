@@ -17,6 +17,7 @@ import { renderCoach, renderChat, renderSay, renderSpot, renderPrompts, renderPr
 import { renderSprint, nextScene } from './views/sprint.js';
 import { renderPlacement } from './views/placement.js';
 import { conversationsHtml, bindConversations, renderConversation } from './views/conversations.js';
+import { structuresHtml, legendHtml, bindAnatomyPopover } from './views/structures.js';
 import { SCENES } from './data/scenes.js';
 import { enter, transition, countUp } from './anim.js';
 
@@ -168,6 +169,12 @@ function renderToday() {
     <span class="go-btn big">${icon('go')}<span>Start</span></span>
   </a>
 
+  ${state.settings.anatomy !== false && !state.settings.seenLegend ? `<section class="card legend-card" id="legendCard">
+    <div class="card-head"><h3>New: see every sentence as frame + slot</h3><button class="icon-btn" data-act="hide-legend" aria-label="Hide">${icon('x')}</button></div>
+    ${legendHtml()}
+    <p class="hint">Tap any marked word in the app to see what it is and what you could swap in. <a class="link" href="#/library/structures">Sentence frames & slang decoder</a></p>
+  </section>` : ''}
+
   <h2 class="section-title">Keep going</h2>
   <div class="rail">
     <a class="rail-card stage-rail" href="#/placement">
@@ -225,6 +232,7 @@ function renderToday() {
 
 const LIB_TABS = [
   { id: 'scenes', label: 'Scenes' },
+  { id: 'structures', label: 'Structures' },
   { id: 'conversations', label: 'Conversations' },
   { id: 'moves', label: 'Moves' },
   { id: 'upgrades', label: 'Say it better' },
@@ -471,6 +479,10 @@ function renderSettings() {
       <input type="range" name="rate" min="0.6" max="1.2" step="0.05" value="${s.rate}">
       <small>Slower for shadowing, faster to train your ear.</small>
     </label>
+    <label>Sentence anatomy
+      <select name="anatomy"><option value="on"${s.anatomy !== false ? ' selected' : ''}>On: highlight frames, slots, slang and verb forms</option><option value="off"${s.anatomy === false ? ' selected' : ''}>Off: plain text</option></select>
+      <small>Marks French everywhere in the app so you see each sentence as a frame plus a slot. <a class="link" href="#/library/structures">How to read them</a></small>
+    </label>
     <label>Coach access code
       <input name="accessCode" type="password" value="${esc(s.accessCode)}" autocomplete="off">
       <small>Only needed if the Worker has an ACCESS_CODE set.</small>
@@ -492,7 +504,7 @@ function bindSettings(root) {
   const form = root.querySelector('#settings');
   form.addEventListener('change', () => {
     const f = new FormData(form);
-    Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim() });
+    Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim(), anatomy: f.get('anatomy') !== 'off' });
     save();
     toast('Saved.');
   });
@@ -559,6 +571,7 @@ export function route() {
     else if (tab === 'upgrades') html = renderUpgrades();
     else if (tab === 'spoken') html = renderSpoken();
     else if (tab === 'words') html = renderWords();
+    else if (tab === 'structures') html = `<h1>Library</h1>${libTabs('structures')}${structuresHtml()}`;
     else if (tab === 'conversations') [html, bind] = [`<h1>Library</h1>${libTabs('conversations')}${conversationsHtml()}`, bindConversations];
     else if (tab === 'notebook') [html, bind] = [renderNotebook(), bindNotebook];
     else if (tab === 'resources') html = renderResources();
@@ -607,11 +620,17 @@ const TITLES = { conversation: 'Conversation', placement: 'Placement', sprint: '
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 window.addEventListener('hashchange', route);
+bindAnatomyPopover();
+on(document, 'click', '[data-act="hide-legend"]', () => {
+  state.settings.seenLegend = true;
+  save();
+  document.getElementById('legendCard')?.remove();
+});
 
 // While typing on a phone, the floating tab bar would sit on top of the keyboard.
 const isField = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'file'].includes(el.type)));
-document.addEventListener('focusin', (e) => isField(e.target) && document.documentElement.classList.add('typing'));
-document.addEventListener('focusout', (e) => isField(e.target) && setTimeout(() => !isField(document.activeElement) && document.documentElement.classList.remove('typing'), 50));
+document.addEventListener('focusin', (e) => isField(e.target) && document.documentElement.classList.add('kb-open'));
+document.addEventListener('focusout', (e) => isField(e.target) && setTimeout(() => !isField(document.activeElement) && document.documentElement.classList.remove('kb-open'), 50));
 onChange(() => {
   const s = document.querySelector('.topbar .streak');
   if (s) s.innerHTML = `${icon('flame')}${streak()}`;

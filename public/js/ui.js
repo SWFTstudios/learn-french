@@ -1,13 +1,19 @@
 // Small rendering helpers shared by every view.
 
 import { FN_BY_ID, REGISTERS } from './data/functions.js';
+import { annotate, typography } from './anatomy.js';
+import { state } from './store.js';
 
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
 // French typography: a narrow no-break space before ? ! : ; and inside « ».
-export const fr = (s) => esc(s).replace(/ ([?!:;»])/g, ' $1').replace(/« /g, '« ');
+export const frPlain = (s) => esc(typography(s));
+
+// Every French phrase in the app goes through fr(): with sentence anatomy on,
+// frames, slots, slang, verb forms and spoken shortcuts are marked.
+export const fr = (s) => (state.settings?.anatomy === false ? frPlain(s) : annotate(s));
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

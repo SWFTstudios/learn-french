@@ -9,7 +9,7 @@ import { messageXp, placementFinishXp } from '../xp.js';
 import { aiStatus, post } from '../api.js';
 import { canListen, listen } from '../speech.js';
 import { enter, pop } from '../anim.js';
-import { esc, fr, on, icon, hueStyle, toast, plural } from '../ui.js';
+import { esc, fr, frPlain, on, icon, hueStyle, toast, plural } from '../ui.js';
 
 export const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const CEFR_NAME = { A1: 'Beginner', A2: 'Elementary', B1: 'Intermediate', B2: 'Upper intermediate', C1: 'Advanced', C2: 'Mastery' };
@@ -113,10 +113,11 @@ async function statusBanner(root) {
 
 // --- Live conversation ------------------------------------------------------------------
 
-export function bubble(m) {
-  if (m.role === 'user') return `<div class="msg b"><div class="bubble"><div class="fr-line">${fr(m.text)}</div></div></div>`;
+export function bubble(m, { plain = false } = {}) {
+  const f = plain ? frPlain : fr;
+  if (m.role === 'user') return `<div class="msg b"><div class="bubble"><div class="fr-line">${f(m.text)}</div></div></div>`;
   const parts = m.segments
-    .map((p) => (p.lang === 'native' ? `<div class="native-line" lang="und"><span class="mono">${esc(m.native || 'Translation')}</span>${esc(p.text)}</div>` : `<div class="fr-line">${fr(p.text)}</div>`))
+    .map((p) => (p.lang === 'native' ? `<div class="native-line" lang="und"><span class="mono">${esc(m.native || 'Translation')}</span>${esc(p.text)}</div>` : `<div class="fr-line">${f(p.text)}</div>`))
     .join('');
   const frText = m.segments.filter((p) => p.lang === 'fr').map((p) => p.text).join(' ');
   return `<div class="msg a${m.support === 'translated' ? ' translated' : ''}"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble">${parts}</div><button class="icon-btn play" data-say="${esc(frText)}" aria-label="Listen">${icon('play')}</button></div>`;
@@ -155,7 +156,7 @@ function startLive(root, { topic, minutes, native }) {
   const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
   const render = (typing = false) => {
     const empty = !session.messages.length && !typing;
-    msgs.innerHTML = (empty ? hint : '') + session.messages.map(bubble).join('') + (typing ? `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '');
+    msgs.innerHTML = (empty ? hint : '') + session.messages.map((m) => bubble(m, { plain: true })).join('') + (typing ? `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '');
     scroll();
   };
   const elapsed = () => (startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0);
