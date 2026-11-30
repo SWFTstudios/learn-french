@@ -8,6 +8,7 @@ import { state, save, addChatXp, chatXpToday } from '../store.js';
 import { messageXp, placementFinishXp } from '../xp.js';
 import { aiStatus, post } from '../api.js';
 import { canListen, listen } from '../speech.js';
+import { recordVocab } from '../vocab.js';
 import { enter, pop } from '../anim.js';
 import { esc, fr, frPlain, on, icon, hueStyle, toast, plural } from '../ui.js';
 
@@ -219,6 +220,7 @@ function startLive(root, { topic, minutes, native }) {
     input.value = '';
     input.style.height = 'auto';
     session.messages.push({ role: 'user', text });
+    recordVocab(text, 'u');
     render(true);
     const lastSupport = [...session.messages].reverse().find((m) => m.role === 'assistant')?.support || 'none';
     try {

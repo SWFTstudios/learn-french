@@ -1,9 +1,10 @@
 // Small HTTP helpers shared by the API routes.
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extra) {
     super(message);
     this.status = status;
+    this.extra = extra; // optional fields sent alongside the error code, e.g. { retryAfter }
   }
 }
 

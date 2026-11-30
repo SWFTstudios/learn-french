@@ -1,10 +1,15 @@
 // Calls to the AI coach endpoints on the Worker.
 
 import { state } from './store.js';
+import { reportFailure } from './connectivity.js';
 
 const MESSAGES = {
   off: "The AI coach isn't switched on yet. Add an Anthropic API key to the Worker (see the README).",
   code: 'This coach needs an access code. Add it in Settings.',
+  login: 'Create a free account to use the AI coach.',
+  'trial-ended': 'Your free AI trial has ended. Everything else in the app still works.',
+  'daily-limit': 'You’ve reached today’s limit for the free trial. It resets tomorrow.',
+  budget: 'The AI coach is resting for today. Please try again tomorrow.',
   busy: 'The coach is busy right now. Try again in a minute.',
   refused: "The coach couldn't answer that one. Try rephrasing.",
   muddled: 'The coach got muddled. Please try again.',
@@ -29,13 +34,19 @@ export async function post(path, body) {
   try {
     res = await fetch(path, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Access-Code': state.settings.accessCode || '' },
       body: JSON.stringify({ ...body, level: state.settings.level }),
     });
   } catch {
+    reportFailure();
     throw new Error(errorText('connection'));
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(errorText(data.error));
+  if (!res.ok) {
+    // Account reasons (not signed in, trial over, daily limit) open a friendly sheet from main.js.
+    if (['login', 'trial-ended', 'daily-limit', 'budget'].includes(data.error)) window.dispatchEvent(new CustomEvent('parlons:gate', { detail: data.error }));
+    throw new Error(errorText(data.error));
+  }
   return data;
 }

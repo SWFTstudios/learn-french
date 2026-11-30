@@ -9,6 +9,7 @@ import { state, save, addXp, addToNotebook, addChatXp, chatXpToday, archiveChat 
 import { messageXp, movesOf } from '../xp.js';
 import { aiStatus, post } from '../api.js';
 import { speak, canListen, listen } from '../speech.js';
+import { recordVocab } from '../vocab.js';
 import { normalize } from '../answer.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, plural } from '../ui.js';
 
@@ -172,6 +173,7 @@ export function renderChat(id) {
       input.value = '';
       input.style.height = 'auto';
       chat.messages.push({ role: 'user', text });
+      recordVocab(text, 'u', Date.now(), { saveNow: false });
       save();
       msgs.innerHTML = messagesHtml(s, chat) + `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
       root.querySelector('#suggest').innerHTML = '';

@@ -1,4 +1,5 @@
-// Local state: everything is saved on this device (no account needed).
+// Local state: everything is saved on this device first, so the app works offline and
+// without an account. When signed in, account.js syncs it to the server in the background.
 // Use Settings → Export to back it up or move it to another device.
 
 import { newCard, schedule, isDue, isMastered } from './srs.js';
@@ -20,6 +21,9 @@ const defaults = () => ({
   chatXp: {}, // 'YYYY-MM-DD' → XP earned by texting (for the daily half-rate)
   placements: [], // [{ id, at, topic, minutes, native, elapsed, messages, report }]
   coachHistory: [],
+  vocab: {}, // word → [times used, last used, first seen, source]; see vocab.js
+  removed: {}, // notebook id → when it was deleted, so a deletion survives syncing
+  owner: null, // id of the account this device's data belongs to (never synced)
 });
 
 function load() {
@@ -134,6 +138,8 @@ export function addToNotebook({ fr, en = '', fn = '', context = '', note = '', s
 
 export function removeFromNotebook(id) {
   state.notebook = state.notebook.filter((n) => n.id !== id);
+  state.removed ||= {};
+  state.removed[id] = Date.now();
   delete state.cards[id];
   save();
 }
@@ -156,3 +162,24 @@ export function resetAll() {
   for (const k of Object.keys(d)) state[k] = d[k];
   save();
 }
+
+// Record that settings were just changed, so the newest choice wins when devices sync.
+export function touchSettings() {
+  state.settings.settingsAt = Date.now();
+}
+
+// Swap in a merged copy from the server (or another account's data) without losing
+// the device-only parts of the state.
+export function replaceState(next, { owner } = {}) {
+  const d = defaults();
+  const keepOwner = owner === undefined ? state.owner : owner;
+  const localOnly = { accessCode: state.settings.accessCode, voice: state.settings.voice };
+  for (const k of Object.keys(state)) delete state[k];
+  Object.assign(state, d, next);
+  state.settings = { ...d.settings, ...(next.settings || {}), ...localOnly };
+  state.owner = keepOwner ?? null;
+  save();
+}
+
+// The saved state, as the string localStorage holds. Used to tell whether anything changed.
+export const snapshot = () => JSON.stringify(state);

@@ -81,7 +81,9 @@ Audio uses the browser's built-in French voices (free and offline). Pick a voice
 
 ## Your data
 
-There's no account. Progress, notebook and chats are saved in the browser on your device. Use **Settings → Export backup** to keep a copy or move to another device. The app is an installable PWA and works offline, except the AI coach.
+Progress, notebook, chats and vocabulary are saved on your device first, so the app is an installable PWA that works offline (except the AI features). Use **Settings → Export backup** to keep a copy.
+
+**Accounts are optional.** Create one (email, password and an emailed code) to sync your progress across devices and to use the AI features free for a short trial. After the trial the AI pauses and everything else, including your saved progress, stays free. Your vocabulary can be exported as a CSV, and you can import a word list from elsewhere. See [`docs/accounts.md`](docs/accounts.md) for how it works and [`docs/pricing.md`](docs/pricing.md) for costs and limits.
 
 ## Architecture
 
@@ -102,8 +104,13 @@ public/              Static app (no build step), served from Cloudflare's edge
   js/srs.js          Spaced-repetition scheduler
   js/answer.js       Forgiving answer checking for typed French
   js/store.js        Local storage, streaks, XP, notebook, backup
+  js/account.js      Signed-in state and background sync (merge.js holds the merge rules)
+  js/vocab.js        Vocabulary tracking, CSV import and export
   js/speech.js       Text-to-speech and speech recognition
-src/worker.js        API Worker: /api/chat, /api/upgrade, /api/analyze, /api/status
+src/worker.js        API Worker: the AI routes, /api/auth/*, /api/me, /api/sync, /api/status
+src/auth.js          Accounts: sign-up, email code, login, reset, delete (sessions in session.js)
+src/sync.js          Progress sync to R2; usage.js, gate.js, entitlement.js: AI trial, limits, cost records
+migrations/          D1 schema (users, sessions, profiles, AI usage)
 src/coach.js         Prompts and JSON schemas for the coach features
 src/placement.js     Placement conversation: per-turn partner and the final CEFR report
 src/claude.js        Shared Claude API call (structured output, refusal fallbacks, errors)
@@ -132,11 +139,16 @@ npx wrangler deploy
 
 Or connect the repository in the Cloudflare dashboard (**Workers & Pages → Create → Import a repository**) so every push to `main` deploys, as with `learn-lingala`.
 
+### Accounts
+
+The Worker needs a D1 database (`DB`), an R2 bucket (`PROGRESS`) and the Email Service binding (`EMAIL`); all three are declared in `wrangler.jsonc`. Create the tables with `npx wrangler d1 migrations apply parlons-db --remote`. The free trial length and spending limits are `vars` in the same file. Full details: [`docs/accounts.md`](docs/accounts.md).
+
 ### Turn on the AI coach
 
 1. Create an API key in the [Claude Console](https://platform.claude.com/) and set a monthly spend limit there.
 2. `npx wrangler secret put ANTHROPIC_API_KEY`
-3. **Recommended:** `npx wrangler secret put ACCESS_CODE` with a passphrase, then enter the same passphrase in the app under **Settings → Coach access code**. Without it, anyone who finds the URL can use your API credit. The coach is also rate-limited to 12 calls a minute per IP.
+3. AI features are available to signed-in learners during their free trial (and to paid or prepaid accounts afterwards). Every call is rate-limited per learner, counted per day, and recorded with its cost; a daily spending cap (`DAILY_BUDGET_USD`) pauses the AI for everyone if reached. See [`docs/pricing.md`](docs/pricing.md).
+4. **Optional:** `npx wrangler secret put ACCESS_CODE` with a passphrase, then enter it in the app under **Settings → Coach access code**. It lets you (the owner) use the coach without an account, unmetered, for testing.
 
 Until the key is set, the coach shows a notice and everything else works.
 
@@ -147,7 +159,8 @@ Until the key is set, the coach shows a notice and everything else works.
 - Native-speaker recordings for the dialogues (stored in R2) instead of browser voices
 - More dialogues at C1 (arguments, humour, irony) and regional varieties (Québec, Belgium, Africa)
 - Listening drills: hear a clip, name the move
-- Sync across devices with an account (like learn-lingala)
+- Offline conversation practice from your saved vocabulary (no AI), handing back to the AI when you're online
+- Payments: prepaid AI credit packs and a subscription (see `docs/pricing.md`), then Google sign-in
 
 ## Adaptive chat (experimental)
 Choose blue or green original bubble themes in chat. Joey is a fictional cousin. Optional challenges appear periodically; accepting a challenge does not reveal its example. Select any word/phrase in a message and choose Explain selected text (or double-click a word). Explanations use the existing server-side Claude credential. Conversation observations are mapped to stable course pattern IDs. Exposure and help add due cards, not mastery; independent use is recorded separately. Practice offers a personalized queue and shows chat exposure across existing tracks. The existing course is track-based, not a numbered unlock path. All progress is local and included in backups. No API credential is exposed in the browser.
