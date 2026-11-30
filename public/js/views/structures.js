@@ -79,7 +79,7 @@ export function bindAnatomyPopover() {
     'click',
     (e) => {
       const el = e.target.closest('.an[data-an]');
-      if (!el || el.closest('button, a, label, .option, .tok, textarea, input, .an-legend')) return;
+      if (!el || el.closest('button, a, label, .option, .tok, textarea, input, .an-legend, .onboard')) return;
       if (window.getSelection()?.toString()) return; // selecting text to explain it
       e.stopPropagation();
       e.preventDefault();
