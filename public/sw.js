@@ -1,24 +1,30 @@
 // Offline support. Network-first so a new deploy is picked up immediately;
 // the cache is the fallback when there's no connection. API calls are never cached.
 
-const CACHE = 'parlons-v8-conversations';
+const CACHE = 'parlons-v11-themes';
 const SHELL = [
   '/',
   '/app.css',
+  '/theme.js',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/fonts/atkinson-next.woff2',
   '/fonts/atkinson-next-italic.woff2',
   '/fonts/atkinson-next-ext.woff2',
   '/fonts/atkinson-mono.woff2',
-  '/fonts/syne.woff2',
-  '/fonts/syne-ext.woff2',
+  '/fonts/instrument-sans.woff2',
+  '/fonts/instrument-sans-ext.woff2',
   '/vendor/motion.js',
   '/js/anim.js',
   '/js/views/sprint.js',
   '/js/views/placement.js',
   '/js/views/conversations.js',
   '/js/xp.js',
+  '/js/anatomy.js',
+  '/js/views/structures.js',
+  '/js/views/onboarding.js',
+  '/js/data/frames.js',
+  '/js/data/slang.js',
   '/js/data/scenes.js',
   '/js/main.js',
   '/js/ui.js',

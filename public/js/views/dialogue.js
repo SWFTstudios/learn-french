@@ -6,7 +6,7 @@ import { FN_BY_ID, PATTERNS, REGISTERS } from '../data/functions.js';
 import { state, save, addXp, addToNotebook } from '../store.js';
 import { speak, stop, canListen, listen } from '../speech.js';
 import { normalize, core, similarity } from '../answer.js';
-import { esc, fr, on, icon, fnChip, playBtn, hueStyle, toast, sheet, plural } from '../ui.js';
+import { esc, fr, frPlain, on, icon, fnChip, playBtn, hueStyle, toast, sheet, plural } from '../ui.js';
 
 export function renderDialogues() {
   const html = `
@@ -104,7 +104,7 @@ function readView(d, head) {
     ${d.lines
       .map(([who, text, en], i) => {
         const segs = parseLine(text)
-          .map((s) => (s.fn ? `<mark class="mv${s.fn === 'spoken' ? ' spoken' : ''}" style="${hueStyle(FN_BY_ID.get(s.fn).hue)}" data-k="${k++}" tabindex="0">${fr(s.text)}</mark>` : fr(s.text)))
+          .map((s) => (s.fn ? `<mark class="mv${s.fn === 'spoken' ? ' spoken' : ''}" style="${hueStyle(FN_BY_ID.get(s.fn).hue)}" data-k="${k++}" tabindex="0">${frPlain(s.text)}</mark>` : fr(s.text)))
           .join('');
         return `<div class="msg ${who === 'A' ? 'a' : 'b'}" data-i="${i}"><div class="who">${esc(d.speakers[who])}</div><div class="bubble"><div class="fr-line">${segs}</div><div class="en-line">${esc(en)}</div></div>${playBtn(plainText(text), { alt: who === 'B' })}</div>`;
       })
@@ -168,7 +168,7 @@ function spotView(d, head, fnParam) {
           // Split into words, keeping the spaces and punctuation attached.
           return s.text
             .split(/(\s+)/)
-            .map((w) => (/^\s+$/.test(w) || !w ? w : `<span class="tok" data-k="${idx}">${fr(w)}</span>`))
+            .map((w) => (/^\s+$/.test(w) || !w ? w : `<span class="tok" data-k="${idx}">${frPlain(w)}</span>`))
             .join('');
         })
         .join('');

@@ -52,6 +52,8 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
     const others = pool.filter((o) => o.id !== item.id && o.kind === item.kind && (o.fn || o.set) !== (item.fn || item.set));
     q.options = shuffle([q.cloze.answer, ...sample(others, 3, rand).map((o) => core(o.fr))], rand);
     q.answer = q.cloze.answer;
+  } else if (type === 'fill') {
+    q.answer = item.fill;
   } else if (type === 'produce') {
     q.answer = item.fr;
   }
@@ -61,6 +63,7 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
 // Which exercise to give a card, from how well it's known.
 export function pickType(item, card, rand = Math.random) {
   if (item.kind === 'upgrade') return 'upgrade';
+  if (item.kind === 'frame') return 'fill';
   const reps = card?.reps ?? 0;
   const canCloze = !!clozeOf(item);
   if (item.kind === 'mine') return reps >= 1 && item.en ? 'produce' : item.en ? 'meaning' : 'speak';
@@ -134,4 +137,5 @@ export const TYPE_LABEL = {
   produce: 'Say it in French',
   speak: 'Say it out loud',
   upgrade: 'Say it better',
+  fill: 'Fill the frame',
 };

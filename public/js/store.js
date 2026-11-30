@@ -15,7 +15,7 @@ const defaults = () => ({
   chats: {}, // scenario id → [{ role, text, data? }]
   dialogues: {}, // id → { spotted: best fraction 0–1, read: true }
   scenes: {}, // id → { at, score, runs }
-  settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue', nativeLanguage: 'English' },
+  settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue', nativeLanguage: 'English', anatomy: true, theme: 'auto' },
   conversations: [], // archived coach chats: [{ id, scenario, startedAt, endedAt, messages, xp, done }]
   chatXp: {}, // 'YYYY-MM-DD' → XP earned by texting (for the daily half-rate)
   placements: [], // [{ id, at, topic, minutes, native, elapsed, messages, report }]

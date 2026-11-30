@@ -43,5 +43,9 @@ export function countUp(el, to, { duration = 0.9 } = {}) {
 // Page changes: cross-fade with the View Transitions API where supported.
 export function transition(update) {
   if (!document.startViewTransition || reduced()) return update();
-  return document.startViewTransition(update);
+  const t = document.startViewTransition(update);
+  // A transition is skipped (not an error) if the window resizes or the phone rotates mid-way.
+  t.ready.catch(() => {});
+  t.finished.catch(() => {});
+  return t;
 }

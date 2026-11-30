@@ -31,7 +31,7 @@ The conversation runs on `claude-sonnet-5-5` for quick replies. The report uses 
 
 The brand is "conversation as subtitles": ink-black stages, subtitle-yellow captions for the French you're aiming for, and Yves Klein blue for actions.
 
-- **Type:** all reading text, every French phrase and the interface use [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), made by the Braille Institute for legibility: letters that are easy to confuse in most typefaces (l / I / 1, O / 0, rn / m) are drawn to be distinct. Labels and timecodes use Atkinson Hyperlegible Mono. [Syne](https://fonts.google.com/specimen/Syne) (from Bonjour Monde, a Paris foundry) is kept only for big display headlines. All are self-hosted from `public/fonts/` under the SIL Open Font License; the license files sit next to them.
+- **Type:** all reading text, every French phrase and the interface use [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), made by the Braille Institute for legibility: letters that are easy to confuse in most typefaces (l / I / 1, O / 0, rn / m) are drawn to be distinct. Labels and timecodes use Atkinson Hyperlegible Mono. Headlines use [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans), set semi-condensed and semibold. All are self-hosted from `public/fonts/` under the SIL Open Font License; the license files sit next to them.
 - **Motion:** [Motion](https://motion.dev) (vendored in `public/vendor/motion.js`, MIT) for springy, staggered entrances and answer feedback, plus the browser's View Transitions API for page changes. Everything respects *reduced motion*.
 - Light and dark themes follow the system. Phones get a floating tab bar; desktop gets a sidebar with a one-tap Sprint button.
 

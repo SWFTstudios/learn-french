@@ -17,6 +17,8 @@ import { renderCoach, renderChat, renderSay, renderSpot, renderPrompts, renderPr
 import { renderSprint, nextScene } from './views/sprint.js';
 import { renderPlacement } from './views/placement.js';
 import { conversationsHtml, bindConversations, renderConversation } from './views/conversations.js';
+import { structuresHtml, legendHtml, bindAnatomyPopover } from './views/structures.js';
+import { startOnboarding, shouldOnboard } from './views/onboarding.js';
 import { SCENES } from './data/scenes.js';
 import { enter, transition, countUp } from './anim.js';
 
@@ -48,6 +50,7 @@ function shell(active, content, { wide = false, bare = false } = {}) {
     <div class="side-foot">
       <a href="#/library/notebook" class="nav-item small${active === 'notebook' ? ' active' : ''}">${icon('bookmark')}<span>Notebook</span></a>
       <a href="#/library/resources" class="nav-item small${active === 'resources' ? ' active' : ''}">${icon('globe')}<span>Resources</span></a>
+      <button type="button" class="nav-item small" data-act="tour">${icon('help')}<span>How it works</span></button>
       <a href="#/settings" class="nav-item small${active === 'settings' ? ' active' : ''}">${icon('settings')}<span>Settings</span></a>
     </div>
   </aside>
@@ -55,6 +58,7 @@ function shell(active, content, { wide = false, bare = false } = {}) {
     ${BRAND}
     <div class="topbar-right">
       <span class="streak" title="Day streak">${icon('flame')}${s}</span>
+      <button class="icon-btn" type="button" data-act="tour" aria-label="How Parlons works">${icon('help')}</button>
       <a href="#/settings" class="icon-btn" aria-label="Settings">${icon('settings')}</a>
     </div>
   </header>
@@ -168,6 +172,12 @@ function renderToday() {
     <span class="go-btn big">${icon('go')}<span>Start</span></span>
   </a>
 
+  ${state.settings.anatomy !== false && !state.settings.seenLegend ? `<section class="card legend-card" id="legendCard">
+    <div class="card-head"><h3>New: see every sentence as frame + slot</h3><button class="icon-btn" data-act="hide-legend" aria-label="Hide">${icon('x')}</button></div>
+    ${legendHtml()}
+    <p class="hint">Tap any marked word in the app to see what it is and what you could swap in. <a class="link" href="#/library/structures">Sentence frames & slang decoder</a></p>
+  </section>` : ''}
+
   <h2 class="section-title">Keep going</h2>
   <div class="rail">
     <a class="rail-card stage-rail" href="#/placement">
@@ -225,6 +235,7 @@ function renderToday() {
 
 const LIB_TABS = [
   { id: 'scenes', label: 'Scenes' },
+  { id: 'structures', label: 'Structures' },
   { id: 'conversations', label: 'Conversations' },
   { id: 'moves', label: 'Moves' },
   { id: 'upgrades', label: 'Say it better' },
@@ -261,7 +272,7 @@ function renderMoves() {
   <h1>Library</h1>
   ${libTabs('moves')}
   <p class="lede">Every phrase here is grouped by the <strong>job it does</strong> in a conversation. Once you know the ${FUNCTIONS.length} jobs, you start hearing them everywhere, and you always have a phrase ready for each one.</p>
-  <div class="search"><span>${icon('search')}</span><input type="search" id="q" placeholder="Search ${PATTERNS.length} phrases in French or English" autocomplete="off"></div>
+  <div class="search"><span>${icon('search')}</span><input type="search" id="q" placeholder="Search ${PATTERNS.length} phrases" aria-label="Search phrases in French or English" autocomplete="off"></div>
   <div id="results"></div>
   <div class="fn-grid" id="fngrid">
     ${FUNCTIONS.map((f) => {
@@ -471,11 +482,18 @@ function renderSettings() {
       <input type="range" name="rate" min="0.6" max="1.2" step="0.05" value="${s.rate}">
       <small>Slower for shadowing, faster to train your ear.</small>
     </label>
+    <label>Appearance
+      <select name="theme">${[['auto', 'Auto: match this device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${(s.theme || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    </label>
+    <label>Sentence anatomy
+      <select name="anatomy"><option value="on"${s.anatomy !== false ? ' selected' : ''}>On: highlight frames, slots, slang and verb forms</option><option value="off"${s.anatomy === false ? ' selected' : ''}>Off: plain text</option></select>
+      <small>Marks French everywhere in the app so you see each sentence as a frame plus a slot. <a class="link" href="#/library/structures">How to read them</a></small>
+    </label>
     <label>Coach access code
       <input name="accessCode" type="password" value="${esc(s.accessCode)}" autocomplete="off">
       <small>Only needed if the Worker has an ACCESS_CODE set.</small>
     </label>
-    <div class="row-actions"><button type="button" class="btn" data-act="test-voice">${icon('play')}Test voice</button></div>
+    <div class="row-actions"><button type="button" class="btn" data-act="test-voice">${icon('play')}Test voice</button><button type="button" class="btn" data-act="tour">${icon('help')}Replay the tour</button></div>
   </form>
   <section class="card">
     <h3>Your data</h3>
@@ -492,7 +510,8 @@ function bindSettings(root) {
   const form = root.querySelector('#settings');
   form.addEventListener('change', () => {
     const f = new FormData(form);
-    Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim() });
+    Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim(), anatomy: f.get('anatomy') !== 'off', theme: f.get('theme') || 'auto' });
+    applyTheme();
     save();
     toast('Saved.');
   });
@@ -559,6 +578,7 @@ export function route() {
     else if (tab === 'upgrades') html = renderUpgrades();
     else if (tab === 'spoken') html = renderSpoken();
     else if (tab === 'words') html = renderWords();
+    else if (tab === 'structures') html = `<h1>Library</h1>${libTabs('structures')}${structuresHtml()}`;
     else if (tab === 'conversations') [html, bind] = [`<h1>Library</h1>${libTabs('conversations')}${conversationsHtml()}`, bindConversations];
     else if (tab === 'notebook') [html, bind] = [renderNotebook(), bindNotebook];
     else if (tab === 'resources') html = renderResources();
@@ -606,13 +626,38 @@ let firstRender = true;
 const TITLES = { conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
+// Light / Dark / Auto. Auto leaves data-theme unset so the CSS follows the device.
+function applyTheme() {
+  const t = state.settings.theme;
+  const root = document.documentElement;
+  if (t === 'light' || t === 'dark') root.dataset.theme = t;
+  else delete root.dataset.theme;
+  // Browser chrome (address bar, status bar) follows the chosen theme too.
+  const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    m.removeAttribute('media');
+    m.content = dark ? '#0b0c10' : '#f2f0ea';
+  });
+}
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
 window.addEventListener('hashchange', route);
+bindAnatomyPopover();
+on(document, 'click', '[data-act="tour"]', () => startOnboarding());
+if (shouldOnboard()) setTimeout(startOnboarding, 350);
+on(document, 'click', '[data-act="hide-legend"]', () => {
+  state.settings.seenLegend = true;
+  save();
+  document.getElementById('legendCard')?.remove();
+});
 
 // While typing on a phone, the floating tab bar would sit on top of the keyboard.
 const isField = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'file'].includes(el.type)));
-document.addEventListener('focusin', (e) => isField(e.target) && document.documentElement.classList.add('typing'));
-document.addEventListener('focusout', (e) => isField(e.target) && setTimeout(() => !isField(document.activeElement) && document.documentElement.classList.remove('typing'), 50));
+document.addEventListener('focusin', (e) => isField(e.target) && document.documentElement.classList.add('kb-open'));
+document.addEventListener('focusout', (e) => isField(e.target) && setTimeout(() => !isField(document.activeElement) && document.documentElement.classList.remove('kb-open'), 50));
 onChange(() => {
+  applyTheme(); // covers Import backup and Reset too
   const s = document.querySelector('.topbar .streak');
   if (s) s.innerHTML = `${icon('flame')}${streak()}`;
 });
