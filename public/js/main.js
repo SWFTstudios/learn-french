@@ -602,6 +602,11 @@ const TITLES = { placement: 'Placement', sprint: 'Sprint', library: 'Library', m
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 window.addEventListener('hashchange', route);
+
+// While typing on a phone, the floating tab bar would sit on top of the keyboard.
+const isField = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'file'].includes(el.type)));
+document.addEventListener('focusin', (e) => isField(e.target) && document.documentElement.classList.add('typing'));
+document.addEventListener('focusout', (e) => isField(e.target) && setTimeout(() => !isField(document.activeElement) && document.documentElement.classList.remove('typing'), 50));
 onChange(() => {
   const s = document.querySelector('.topbar .streak');
   if (s) s.innerHTML = `${icon('flame')}${streak()}`;

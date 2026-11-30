@@ -2,6 +2,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { HttpError } from './http.js';
+import { cleanKey, keyShape } from './key.js';
 
 // Chat replies need to come back in a few seconds, so they run on Sonnet.
 // Rewrites and transcript analysis need the most nuanced French, so they run on Opus.
@@ -9,7 +10,7 @@ export const CHAT_MODEL = 'claude-sonnet-5-5';
 export const COACH_MODEL = 'claude-opus-5-5';
 
 export async function claudeJson(env, { model, system, messages, schema, effort = 'low' }) {
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.ANTHROPIC_BASE_URL || undefined });
+  const client = new Anthropic({ apiKey: cleanKey(env.ANTHROPIC_API_KEY), baseURL: env.ANTHROPIC_BASE_URL || undefined });
   let response;
   try {
     response = await client.beta.messages.create({
@@ -26,7 +27,7 @@ export async function claudeJson(env, { model, system, messages, schema, effort 
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError) throw new HttpError(429, 'busy');
     if (err instanceof Anthropic.AuthenticationError) {
-      console.error('Anthropic API key rejected');
+      console.error('Anthropic API key rejected', JSON.stringify({ status: err.status, message: err.message, key: keyShape(env.ANTHROPIC_API_KEY) }));
       throw new HttpError(503, 'unavailable');
     }
     if (err instanceof Anthropic.APIError) {

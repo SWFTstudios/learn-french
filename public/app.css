@@ -825,3 +825,10 @@ mark.mv:hover { filter: brightness(0.96); }
 .next-step p { font-weight: 600; font-size: 1.05rem; }
 .transcript summary { cursor: pointer; font-weight: 650; }
 .transcript .convo { margin: 14px 0 0; }
+
+/* Typing on a phone: hide the floating tab bar and pin the composer just above the keyboard. */
+@media (max-width: 899px) {
+  .typing .tabbar { display: none; }
+  .typing .composer { bottom: 8px; }
+  .typing .main { padding-bottom: 24px; }
+}
