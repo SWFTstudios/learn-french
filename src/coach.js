@@ -8,6 +8,7 @@ import { HttpError } from './http.js';
 import { claudeJson, CHAT_MODEL, COACH_MODEL } from './claude.js';
 
 const LEVELS = {
+  A2: 'A2 (elementary): handles simple everyday exchanges; needs short, clear sentences and common words',
   B1: 'B1 (intermediate): understands everyday conversation, still building fluency',
   B2: 'B2 (upper intermediate): fluent on familiar topics, working on nuance and natural phrasing',
   C1: 'C1 (advanced): fluent, polishing idiomatic and refined expression',

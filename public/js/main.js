@@ -15,6 +15,7 @@ import { renderDialogues, renderDialogue } from './views/dialogue.js';
 import { renderPractice, renderSession } from './views/practice.js';
 import { renderCoach, renderChat, renderSay, renderSpot, renderPrompts, renderPrompt } from './views/coach.js';
 import { renderSprint, nextScene } from './views/sprint.js';
+import { renderPlacement } from './views/placement.js';
 import { SCENES } from './data/scenes.js';
 import { enter, transition, countUp } from './anim.js';
 
@@ -129,6 +130,7 @@ function renderToday() {
   const prompt = SPEAKING_PROMPTS[dayIndex(SPEAKING_PROMPTS.length)];
   const scene = nextScene();
   const scenesDone = Object.keys(state.scenes || {}).length;
+  const lastPl = (state.placements || []).find((p) => p.report);
   const week = lastDays(7);
   const max = Math.max(goal, ...week.map((d) => d.xp));
   const now = new Date();
@@ -167,6 +169,12 @@ function renderToday() {
 
   <h2 class="section-title">Keep going</h2>
   <div class="rail">
+    <a class="rail-card stage-rail" href="#/placement">
+      <span class="eyebrow mono">${lastPl?.report ? 'Your level' : 'Find your level'}</span>
+      <h3>${lastPl?.report ? esc(lastPl.report.level) + ' · retake anytime' : 'Placement conversation'}</h3>
+      <p>Talk about anything for a few minutes. No corrections, no hints. You get your CEFR level at the end.</p>
+      <span class="rail-ic">${icon('target')}</span>
+    </a>
     <a class="rail-card" href="#/dialogue/${dlg.id}?mode=spot">
       <span class="eyebrow mono">Spot the moves</span>
       <h3>${esc(dlg.title)}</h3>
@@ -447,7 +455,7 @@ function renderSettings() {
   <h1>Settings</h1>
   <form class="card settings" id="settings">
     <label>Your level
-      <select name="level">${['B1', 'B2', 'C1'].map((l) => `<option${s.level === l ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <select name="level">${['A2', 'B1', 'B2', 'C1'].map((l) => `<option${s.level === l ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <small>The coach pitches its French at this level.</small>
     </label>
     <label>Daily goal
@@ -568,7 +576,8 @@ export function route() {
     else if (b === 'prompts') ({ html, bind } = renderPrompts());
     else if (b === 'prompt') ({ html, bind } = renderPrompt(parts[2]));
     else html = notFound();
-  } else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
+  } else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'coach');
+  else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else html = notFound();
 
   if (!html) html = notFound();
@@ -589,7 +598,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings' };
+const TITLES = { placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 window.addEventListener('hashchange', route);

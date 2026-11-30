@@ -15,6 +15,18 @@ The home screen leads with a single continuous session, designed for fast progre
 
 There are 10 scenes (intentions, invitations, changed plans, asking what someone meant, polite follow-ups, talking about learning, regret, near misses, favours, gentle doubt), written from [`lessons/conversational-french.md`](lessons/conversational-french.md). Each follows the lesson template: setting, intention, natural French, alternatives with nuance, a grammar contrast, a dialogue and transfer prompts. All of them are also under **Library → Scenes**.
 
+## Placement conversation
+
+**Coach → Placement conversation** (also on the Today screen) is a level test that doesn't feel like one.
+
+- **You set it up:** any topic you like (or pick a suggestion), 3, 5, 10 or 15 minutes, and your own language.
+- **You text first, and that starts the clock.** Chloé, the partner, replies like a native speaker: natural French at normal complexity, on your topic, with real follow-up questions. Behind the scenes she runs it like an oral placement interview, inviting you to narrate the past, talk about plans, give opinions and imagine hypotheticals, and gently raising the difficulty when you cope.
+- **Help only when you really need it.** If you show you didn't understand ("pardon ?", "je comprends pas", an unrelated answer, a question in your own language), she re-says it in **simpler French**. Only if you're still lost does she give a short **translation into your language**, then carries straight on in French. Mistakes and short answers don't trigger help. There are no corrections and no hints during the test.
+- **Hidden assessment:** every reply carries an assessor note, a running CEFR estimate and whether you understood, which you never see. When time runs out (or you end early), a separate review of the whole transcript produces your **CEFR level (A1–C2)** with a confidence rating, a level for each skill (understanding, range, accuracy, fluency, interaction), strengths, priorities, corrections quoted from your own messages, and the conversation moves to learn first.
+- Your coach and chat partners then speak to you at the matching level (A2–C1). Past placements are kept on your device.
+
+The conversation runs on `claude-sonnet-5-5` for quick replies. The report uses `claude-opus-5-5` at medium effort (`src/placement.js`).
+
 ## Design
 
 The brand is "conversation as subtitles": ink-black stages, subtitle-yellow captions for the French you're aiming for, and Yves Klein blue for actions.
@@ -92,7 +104,8 @@ public/              Static app (no build step), served from Cloudflare's edge
   js/store.js        Local storage, streaks, XP, notebook, backup
   js/speech.js       Text-to-speech and speech recognition
 src/worker.js        API Worker: /api/chat, /api/upgrade, /api/analyze, /api/status
-src/coach.js         Prompts and JSON schemas for the three AI features
+src/coach.js         Prompts and JSON schemas for the coach features
+src/placement.js     Placement conversation: per-turn partner and the final CEFR report
 src/claude.js        Shared Claude API call (structured output, refusal fallbacks, errors)
 tests/               Content integrity, answer checking, scheduler, session builder
 ```

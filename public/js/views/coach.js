@@ -39,6 +39,14 @@ export function renderCoach() {
   <h1>Coach</h1>
   <p class="lede">Put the patterns to work. Every conversation partner gives you a <strong>mission</strong> that needs specific moves, and corrects each message with a more natural version.</p>
   ${statusBanner()}
+  <a href="#/placement" class="stage-card">
+    <div>
+      <p class="eyebrow on-stage">Placement conversation</p>
+      <h2 class="stage-title">Just talk. Get your level.</h2>
+      <p class="on-stage-muted">A timed chat on any topic with a native speaker. Assessed quietly in the background: no corrections, no hints.</p>
+    </div>
+    <span class="go-btn">${icon('go')}</span>
+  </a>
   <h2 class="section-title">Conversation partners</h2>
   <div class="partner-grid">
     ${SCENARIOS.map((s) => {
