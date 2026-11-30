@@ -1,18 +1,18 @@
 // Offline support. Network-first so a new deploy is picked up immediately;
 // the cache is the fallback when there's no connection. API calls are never cached.
 
-const CACHE = 'parlons-v4-sprint';
+const CACHE = 'parlons-v6-readable';
 const SHELL = [
   '/',
   '/app.css',
   '/manifest.webmanifest',
   '/icons/icon.svg',
-  '/fonts/geist.woff2',
-  '/fonts/geist-mono.woff2',
+  '/fonts/atkinson-next.woff2',
+  '/fonts/atkinson-next-italic.woff2',
+  '/fonts/atkinson-next-ext.woff2',
+  '/fonts/atkinson-mono.woff2',
   '/fonts/syne.woff2',
   '/fonts/syne-ext.woff2',
-  '/fonts/instrument-serif.woff2',
-  '/fonts/instrument-serif-italic.woff2',
   '/vendor/motion.js',
   '/js/anim.js',
   '/js/views/sprint.js',
