@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanSetup, cleanMessages, turnText, CEFR } from '../src/placement.js';
+import { cleanSetup, cleanMessages, turnText, CEFR } from '../src/placement-input.js';
 import { appLevel, chatStats, clock } from '../public/js/views/placement.js';
 
 test('setup is sanitised and clamped', () => {
