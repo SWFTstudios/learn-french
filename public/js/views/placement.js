@@ -148,11 +148,13 @@ function startLive(root, { topic, minutes, native }) {
   enter(root.querySelector('.placement-live'), { y: 12 });
 
   const msgs = root.querySelector('#msgs');
+  const hint = msgs.innerHTML;
   const input = root.querySelector('#input');
   const timerEl = root.querySelector('#timer');
   const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
   const render = (typing = false) => {
-    msgs.innerHTML = session.messages.map(bubble).join('') + (typing ? `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '');
+    const empty = !session.messages.length && !typing;
+    msgs.innerHTML = (empty ? hint : '') + session.messages.map(bubble).join('') + (typing ? `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '');
     scroll();
   };
   const elapsed = () => (startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0);

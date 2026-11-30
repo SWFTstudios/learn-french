@@ -46,3 +46,17 @@ test('chat stats count words and support', () => {
   ]);
   assert.deepEqual(s, { turns: 2, words: 5, simplified: 1, translated: 1 });
 });
+
+import { cleanKey, keyShape } from '../src/key.js';
+
+test('API keys pasted with quotes or whitespace are cleaned, and only their shape is logged', () => {
+  const fake = 'sk-ant-api03-' + 'x'.repeat(20);
+  assert.equal(cleanKey(`  "${fake}"\n`), fake);
+  assert.equal(cleanKey(fake), fake);
+  const shape = keyShape(` ${fake}\n`);
+  assert.equal(shape.looksLikeApiKey, true);
+  assert.equal(shape.hadWhitespaceOrQuotes, true);
+  assert.equal(shape.length, fake.length);
+  assert.ok(!JSON.stringify(shape).includes('xxxx'));
+  assert.equal(keyShape('sk-ant-admin01-abc').isAdminKey, true);
+});
