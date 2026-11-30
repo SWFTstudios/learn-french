@@ -5,6 +5,7 @@ const CACHE = 'parlons-v11-themes';
 const SHELL = [
   '/',
   '/app.css',
+  '/theme.js',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/fonts/atkinson-next.woff2',
