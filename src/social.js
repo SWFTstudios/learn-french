@@ -1,18 +1,26 @@
 // Friends and person-to-person conversations.
 //
-//   GET  /api/friends                 your name, invite link and friends (with unread counts)
+//   GET  /api/friends?today=…         your name, invites waiting for an answer, and friends (with
+//                                     unread counts and, for friends who share it, their progress)
 //   POST /api/friends/name            set the name friends see
-//   POST /api/friends/code            a fresh invite link (the old one stops working)
+//   POST /api/friends/code            a new invite link (each link works once, for 14 days)
+//   POST /api/friends/email           email someone their own invite (also once, 14 days)
+//   POST /api/friends/cancel          cancel an invite nobody has accepted yet
 //   GET  /api/friends/invite?code=…   who sent this invite (works signed out, for the landing page)
-//   POST /api/friends/accept          open someone's invite: you become friends and get a conversation
-//   POST /api/friends/email           email your invite link to someone
-//   GET  /api/rooms/<id>?since=ms     messages changed since `since` (the app polls this while a chat is open)
+//   POST /api/friends/accept          the invited person accepts: only now do you become friends
+//                                     and get a conversation. The invite is spent.
+//   GET  /api/rooms/<id>?since=ms     messages changed since `since` (the app polls this while a chat is open),
+//                                     and the friend's progress if they share it
 //   POST /api/rooms/<id>/messages     send a message (XP for effort is worked out here)
 //   POST /api/rooms/<id>/read         mark the conversation read
 //   POST /api/rooms/<id>/remove       remove the friend (and optionally block them)
 //
 // The AI coaching on a message (and reply ideas) are AI routes in peer.js: they go through
 // the same gate, limits and billing as the coach.
+//
+// Consent: a conversation exists only between two people who are friends, and a friendship
+// is only ever made by the invited person accepting an invite (the inviter consented by making
+// it). Every room route checks the friendship first (roomFor).
 //
 // Error codes are stable strings the app turns into friendly text.
 
@@ -21,6 +29,7 @@ import { newId, sha256Hex } from './crypto.js';
 import { sendInviteEmail } from './mail.js';
 import { normalizeEmail, checkEmail } from './auth.js';
 import { messageXp } from '../public/js/xp.js';
+import { presentProgress, clientDay } from '../public/js/friend-progress.js';
 
 export const LIMITS = {
   text: 600, // characters per message
@@ -28,7 +37,10 @@ export const LIMITS = {
   friends: 200,
   page: 200, // messages per poll
   emailsPerDay: 10,
+  openInvites: 50, // invites waiting for an answer at once
 };
+
+export const INVITE_TTL = 14 * 24 * 60 * 60 * 1000;
 
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // no 0/o, 1/l/i
 export function newInviteCode(length = 10) {
@@ -54,20 +66,41 @@ async function needName(env, userId) {
   return name;
 }
 
-async function currentCode(env, userId) {
-  return (await env.DB.prepare('SELECT code FROM invites WHERE user_id = ? AND revoked = 0 ORDER BY created_at DESC LIMIT 1').bind(userId).first())?.code || null;
+// How an emailed invite is listed for the person who sent it: b••@example.com. Only this
+// mask is stored; the address itself never is.
+export function maskEmail(email) {
+  const [local, domain] = String(email).split('@');
+  return `${(local || '?')[0]}••@${domain || ''}`;
 }
 
-async function issueCode(env, userId, now) {
+// An invite can be accepted while nobody has accepted it, it hasn't been cancelled, and it hasn't expired.
+const LIVE = 'revoked = 0 AND accepted_at IS NULL AND expires_at > ?';
+
+async function pendingInvites(env, userId, now) {
+  const { results } = await env.DB.prepare(`SELECT code, kind, email_mask, created_at, expires_at FROM invites WHERE user_id = ? AND ${LIVE} ORDER BY created_at DESC LIMIT ?`).bind(userId, now, LIMITS.openInvites).all();
+  return (results || []).map((r) => ({ code: r.code, kind: r.kind === 'email' ? 'email' : 'link', to: r.kind === 'email' ? r.email_mask : null, at: r.created_at, expiresAt: r.expires_at }));
+}
+
+// A new single-use invite. Each one is for one person.
+async function createInvite(env, userId, now, { kind = 'link', mask = null } = {}) {
+  const open = await env.DB.prepare(`SELECT COUNT(*) AS n FROM invites WHERE user_id = ? AND ${LIVE}`).bind(userId, now).first();
+  if ((open?.n || 0) >= LIMITS.openInvites) throw new HttpError(400, 'too-many-invites');
   const code = newInviteCode();
-  await env.DB.batch([
-    env.DB.prepare('UPDATE invites SET revoked = 1 WHERE user_id = ? AND revoked = 0').bind(userId),
-    env.DB.prepare('INSERT INTO invites (code, user_id, created_at) VALUES (?, ?, ?)').bind(code, userId, now),
-  ]);
-  return code;
+  await env.DB.prepare('INSERT INTO invites (code, user_id, created_at, kind, email_mask, expires_at) VALUES (?, ?, ?, ?, ?, ?)').bind(code, userId, now, kind, mask, now + INVITE_TTL).run();
+  return { code, kind, to: mask, at: now, expiresAt: now + INVITE_TTL };
 }
 
-const ensureCode = async (env, userId, now) => (await currentCode(env, userId)) || issueCode(env, userId, now);
+// A friend's progress as stored in D1 (only ever selected for friends who share it).
+const parseWeek = (raw) => {
+  try {
+    const w = JSON.parse(raw || '[]');
+    return Array.isArray(w) ? w : [];
+  } catch {
+    return [];
+  }
+};
+const progressFrom = (r, day) =>
+  r && r.share ? presentProgress({ share: r.share, asOf: r.as_of, lastDay: r.last_day, run: r.run, best: r.best, level: r.level, week: parseWeek(r.week), known: r.known }, day) : null;
 
 // --- Rooms (a friendship is the conversation between two people) ------------------------
 
@@ -125,21 +158,24 @@ export const roomForUser = roomFor;
 
 async function overview(env, user, url, now) {
   const me = user.id;
+  const day = clientDay(url.searchParams.get('today'), now);
   const { results } = await env.DB.prepare(
     `SELECT f.id, f.created_at, f.last_message_at, p.display_name AS name,
+       s.share, s.as_of, s.last_day, s.run, s.best, s.level, s.week, s.known,
        (SELECT COUNT(*) FROM messages m WHERE m.room_id = f.id AND m.sender != ?1
           AND m.created_at > CASE WHEN f.user_a = ?1 THEN f.a_read_at ELSE f.b_read_at END) AS unread,
        (SELECT m.text FROM messages m WHERE m.room_id = f.id ORDER BY m.created_at DESC LIMIT 1) AS last_text,
        (SELECT m.sender = ?1 FROM messages m WHERE m.room_id = f.id ORDER BY m.created_at DESC LIMIT 1) AS last_mine
      FROM friendships f
      LEFT JOIN profiles p ON p.user_id = (CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END)
+     LEFT JOIN progress_summary s ON s.user_id = (CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END) AND s.share = 1
      WHERE f.user_a = ?1 OR f.user_b = ?1
      ORDER BY COALESCE(f.last_message_at, f.created_at) DESC`,
   ).bind(me).all();
   const name = await nameOf(env, me);
-  const code = name ? await ensureCode(env, me, now) : null;
   return {
-    me: { name, code },
+    me: { name },
+    invites: name ? await pendingInvites(env, me, now) : [],
     friends: (results || []).map((r) => ({
       room: r.id,
       name: r.name || 'A Parlons learner',
@@ -148,6 +184,7 @@ async function overview(env, user, url, now) {
       lastText: r.last_text ? String(r.last_text).slice(0, 80) : null,
       lastMine: !!r.last_mine,
       unread: r.unread || 0,
+      progress: progressFrom(r, day), // null: not shared, or nothing synced yet
     })),
     unread: (results || []).reduce((n, r) => n + (r.unread || 0), 0),
   };
@@ -162,33 +199,55 @@ const friendsRoutes = {
     const { name } = await readJson(request, 2048);
     const clean = cleanName(name);
     await env.DB.prepare('INSERT INTO profiles (user_id, display_name) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET display_name = excluded.display_name').bind(user.id, clean).run();
-    return { ok: true, name: clean, code: await ensureCode(env, user.id, now) };
+    return { ok: true, name: clean };
   },
 
+  // A new invite link, for one person. Older links keep working until they're used or expire.
   async 'POST code'(env, request, url, user, now) {
     await readJson(request, 1024);
     await needName(env, user.id);
-    return { code: await issueCode(env, user.id, now) };
+    const invite = await createInvite(env, user.id, now);
+    return { code: invite.code, invite };
   },
 
-  async 'POST accept'(env, request, url, user, now) {
+  async 'POST cancel'(env, request, url, user, now) {
     const { code } = await readJson(request, 1024);
-    const invite = await env.DB.prepare('SELECT user_id FROM invites WHERE code = ? AND revoked = 0').bind(cleanInviteCode(code)).first();
-    if (!invite) throw new HttpError(404, 'invite-invalid');
+    const res = await env.DB.prepare('UPDATE invites SET revoked = 1 WHERE code = ? AND user_id = ? AND revoked = 0 AND accepted_at IS NULL').bind(cleanInviteCode(code), user.id).run();
+    if (!res.meta?.changes) throw new HttpError(404, 'no-invite');
+    return { ok: true };
+  },
+
+  // The invited person's explicit "Accept". Nothing else ever makes a friendship.
+  async 'POST accept'(env, request, url, user, now) {
+    const { code: raw } = await readJson(request, 1024);
+    const code = cleanInviteCode(raw);
+    const invite = await env.DB.prepare(`SELECT user_id FROM invites WHERE code = ? AND ${LIVE}`).bind(code, now).first();
+    if (!invite) throw new HttpError(404, 'invite-invalid'); // unknown, already used, cancelled or expired
     if (invite.user_id === user.id) throw new HttpError(400, 'invite-self');
     await needName(env, user.id);
     // Blocked either way: answer exactly as for a dead link.
     const blocked = await env.DB.prepare('SELECT 1 FROM blocks WHERE (blocker = ?1 AND blocked = ?2) OR (blocker = ?2 AND blocked = ?1)').bind(user.id, invite.user_id).first();
     if (blocked) throw new HttpError(404, 'invite-invalid');
 
+    // Spending the invite and making the friendship happen together, and only while the
+    // invite is still live: two people can't both accept the same invite.
+    const spend = env.DB.prepare(`UPDATE invites SET accepted_at = ?, accepted_by = ? WHERE code = ? AND ${LIVE}`).bind(now, user.id, code, now);
     const [a, b] = pair(user.id, invite.user_id);
     const existing = await env.DB.prepare('SELECT id FROM friendships WHERE user_a = ? AND user_b = ?').bind(a, b).first();
-    if (existing) return { room: existing.id, name: await nameOf(env, invite.user_id), existing: true };
+    if (existing) {
+      await spend.run();
+      return { room: existing.id, name: await nameOf(env, invite.user_id), existing: true };
+    }
     const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM friendships WHERE user_a = ?1 OR user_b = ?1').bind(user.id).first();
     if ((count?.n || 0) >= LIMITS.friends) throw new HttpError(400, 'too-many-friends');
     const id = newId();
-    await env.DB.prepare('INSERT INTO friendships (id, user_a, user_b, created_at) VALUES (?, ?, ?, ?)').bind(id, a, b, now).run();
-    return { room: id, name: await nameOf(env, invite.user_id), existing: false };
+    const [spent] = await env.DB.batch([
+      spend,
+      env.DB.prepare('INSERT OR IGNORE INTO friendships (id, user_a, user_b, created_at) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invites WHERE code = ? AND accepted_by = ? AND accepted_at = ?)').bind(id, a, b, now, code, user.id, now),
+    ]);
+    if (!spent?.meta?.changes) throw new HttpError(404, 'invite-invalid');
+    const room = await env.DB.prepare('SELECT id FROM friendships WHERE user_a = ? AND user_b = ?').bind(a, b).first();
+    return { room: room.id, name: await nameOf(env, invite.user_id), existing: room.id !== id };
   },
 
   async 'POST email'(env, request, url, user, now) {
@@ -203,16 +262,21 @@ const friendsRoutes = {
     const rows = recent.results || [];
     if (rows.some((r) => r.email_hash === hash)) return { ok: true, already: true }; // one email per address per day
     if (rows.length >= LIMITS.emailsPerDay) throw new HttpError(429, 'invite-limit');
-    const code = await ensureCode(env, user.id, now);
-    await sendInviteEmail(env, email, name, `${url.origin}/#/invite/${code}`);
+    const invite = await createInvite(env, user.id, now, { kind: 'email', mask: maskEmail(email) });
+    try {
+      await sendInviteEmail(env, email, name, `${url.origin}/#/invite/${invite.code}`);
+    } catch (err) {
+      await env.DB.prepare('DELETE FROM invites WHERE code = ?').bind(invite.code).run(); // nothing was sent
+      throw err;
+    }
     await env.DB.prepare('INSERT INTO invite_emails (user_id, email_hash, created_at) VALUES (?, ?, ?)').bind(user.id, hash, now).run();
-    return { ok: true };
+    return { ok: true, invite };
   },
 };
 
 // GET /api/friends/invite?code=… : the inviter's name, so the invite page can say who it's from.
-export async function invitePreview(env, url) {
-  const row = await env.DB.prepare('SELECT p.display_name AS name FROM invites i LEFT JOIN profiles p ON p.user_id = i.user_id WHERE i.code = ? AND i.revoked = 0').bind(cleanInviteCode(url.searchParams.get('code'))).first();
+export async function invitePreview(env, url, now = Date.now()) {
+  const row = await env.DB.prepare('SELECT p.display_name AS name FROM invites i LEFT JOIN profiles p ON p.user_id = i.user_id WHERE i.code = ? AND i.revoked = 0 AND i.accepted_at IS NULL AND i.expires_at > ?').bind(cleanInviteCode(url.searchParams.get('code')), now).first();
   if (!row) throw new HttpError(404, 'invite-invalid');
   return json({ name: row.name || 'A Parlons learner' });
 }
@@ -230,9 +294,10 @@ const roomRoutes = {
       readAt = now;
       await env.DB.prepare(`UPDATE friendships SET ${room.readColumn} = ? WHERE id = ?`).bind(now, room.id).run();
     }
+    const shared = await env.DB.prepare('SELECT * FROM progress_summary WHERE user_id = ? AND share = 1').bind(room.friendId).first();
     return {
       room: room.id,
-      friend: { name: (await nameOf(env, room.friendId)) || 'A Parlons learner', readAt: room.friendReadAt },
+      friend: { name: (await nameOf(env, room.friendId)) || 'A Parlons learner', readAt: room.friendReadAt, progress: progressFrom(shared, clientDay(url.searchParams.get('today'), now)) },
       messages: (results || []).map((r) => shapeMessage(r, user.id)),
       readAt,
       now, // the next poll asks for changes since this moment
@@ -305,6 +370,8 @@ export function deleteSocialStatements(env, userId) {
     env.DB.prepare('DELETE FROM friendships WHERE user_a = ?1 OR user_b = ?1').bind(userId),
     env.DB.prepare('DELETE FROM blocks WHERE blocker = ?1 OR blocked = ?1').bind(userId),
     env.DB.prepare('DELETE FROM invites WHERE user_id = ?').bind(userId),
+    env.DB.prepare('UPDATE invites SET accepted_by = NULL WHERE accepted_by = ?').bind(userId),
     env.DB.prepare('DELETE FROM invite_emails WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM progress_summary WHERE user_id = ?').bind(userId),
   ];
 }

@@ -36,7 +36,10 @@ A signed-in learner may use the AI when they are on the trial, on `plan = 'pro'`
 
 ## Friends
 
-Signed-in learners can invite each other and text in French (see the README). Messages live in D1 (`messages`, `friendships`), not in R2, because both people read them. The server never shows one learner another's email; corrections and XP on a message are only returned to its sender. Invite emails are limited to 10 a day per learner and one per address per day, and addresses are stored only as hashes. **Delete account** also removes the learner's friendships, conversations, invites and blocks.
+Signed-in learners can invite each other and text in French (see the README). Messages live in D1 (`messages`, `friendships`), not in R2, because both people read them. The server never shows one learner another's email; corrections and XP on a message are only returned to its sender. Invite emails are limited to 10 a day per learner and one per address per day; addresses are stored only as hashes, plus a mask (b••@example.com) for the sender's list. **Delete account** also removes the learner's friendships, conversations, invites, blocks and progress summary.
+
+- **Consent:** a friendship (and so a conversation) is only created when the invited person taps **Accept** on the invite. Each invite is single-use, expires after 14 days, and can be cancelled by its sender; at most 50 can wait for an answer at once. Links made before migration 0003 were reusable; each now works once more, for 14 days from the migration. Every room route (reading, sending, coaching, reply ideas) checks the friendship first.
+- **Friend progress:** on every sync the Worker works out a small summary from the merged progress (`public/js/friend-progress.js`): streak (the device sends its local day; the server only trusts a day within one day of UTC), best streak, level, XP for each of the last 7 days, words known, last day practised, and the learner's *Share my progress with friends* choice (a synced setting, on by default). It's stored in `progress_summary` (D1). The friends list and a conversation return it only for friends who share it, aged to the viewer's day; with sharing off, only the choice itself is kept. Resetting progress deletes it.
 
 ## Offline
 
@@ -62,6 +65,7 @@ npx wrangler d1 migrations apply parlons-db --remote     # done: creates the tab
 ```
 migrations/0001_init.sql   users, sessions, email_codes, profiles, usage_events
 migrations/0002_friends.sql display names, invites, friendships, blocks, messages
+migrations/0003_friend_progress.sql progress_summary; single-use, expiring, cancellable invites
 src/auth.js                sign-up, verify, login, forgot/reset, logout, delete, /api/me
 src/session.js, crypto.js  cookie sessions, PBKDF2, codes (Web Crypto only)
 src/mail.js                verification, reset and invite emails

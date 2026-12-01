@@ -5,6 +5,7 @@
 import { HttpError, json, readJson } from './http.js';
 import { mergeState, sanitizeState, canon, summarize } from '../public/js/merge.js';
 import { utcDay } from './usage.js';
+import { summarizeProgress, clientDay } from '../public/js/friend-progress.js';
 
 const MAX_BODY = 3 * 1024 * 1024;
 const SNAPSHOTS_KEPT = 14;
@@ -27,6 +28,18 @@ async function saveProfile(env, userId, state, rev, bytes, now) {
   ).bind(userId, s.level, s.nativeLanguage, s.xpTotal, s.cardsLearned, s.vocabSize, rev, bytes, now).run();
 }
 
+// The small summary friends can see (if the learner shares it). Worked out from the merged
+// progress on every sync, so friends never need the progress document itself.
+export async function saveProgressSummary(env, userId, state, day, now) {
+  const p = summarizeProgress(state, day);
+  await env.DB.prepare(
+    `INSERT INTO progress_summary (user_id, share, as_of, last_day, run, best, level, week, known, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET share = excluded.share, as_of = excluded.as_of, last_day = excluded.last_day, run = excluded.run,
+       best = excluded.best, level = excluded.level, week = excluded.week, known = excluded.known, updated_at = excluded.updated_at`,
+  ).bind(userId, p.share ? 1 : 0, p.asOf, p.lastDay, p.run, p.best, p.level, JSON.stringify(p.week), p.known, now).run();
+}
+
 // A dated copy once a day, so a bad merge or accidental reset can always be undone.
 async function snapshotDaily(env, userId, text, now) {
   const day = utcDay(now);
@@ -40,8 +53,10 @@ async function snapshotDaily(env, userId, text, now) {
 }
 
 // Merge what the device sent into what's stored, save it, and hand back the result.
-export async function pushState(env, userId, incoming, now = Date.now()) {
+// `today` is the device's local day (YYYY-MM-DD), for the streak in the progress summary.
+export async function pushState(env, userId, incoming, now = Date.now(), today) {
   const sent = sanitizeState(incoming);
+  const day = clientDay(today, now);
   for (let attempt = 0; attempt < 4; attempt++) {
     const cur = await readDoc(env, userId);
     const merged = cur.state ? mergeState(cur.state, sent) : sent;
@@ -60,6 +75,7 @@ export async function pushState(env, userId, incoming, now = Date.now()) {
     } else {
       await env.DB.prepare('UPDATE profiles SET last_sync_at = ? WHERE user_id = ?').bind(now, userId).run();
     }
+    await saveProgressSummary(env, userId, merged, day, now);
     // Only send the document back if the device is missing something the server has.
     const deviceIsBehind = canon(merged) !== canon(sent);
     return { rev, changed: deviceIsBehind, state: deviceIsBehind ? merged : undefined };
@@ -76,6 +92,7 @@ export async function pullState(env, userId) {
 export async function clearState(env, userId) {
   await env.PROGRESS.delete(key(userId));
   await env.DB.prepare('UPDATE profiles SET xp_total = 0, cards_learned = 0, vocab_size = 0, state_rev = 0, state_bytes = 0, last_sync_at = NULL WHERE user_id = ?').bind(userId).run();
+  await env.DB.prepare('DELETE FROM progress_summary WHERE user_id = ?').bind(userId).run();
 }
 
 export async function handleSync(env, request, user, now = Date.now()) {
@@ -86,6 +103,6 @@ export async function handleSync(env, request, user, now = Date.now()) {
     return json({ ok: true });
   }
   if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed');
-  const { state } = await readJson(request, MAX_BODY);
-  return json(await pushState(env, user.id, state, now));
+  const { state, today } = await readJson(request, MAX_BODY);
+  return json(await pushState(env, user.id, state, now, today));
 }

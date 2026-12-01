@@ -1,7 +1,7 @@
 // Offline support. Network-first so a new deploy is picked up immediately;
 // the cache is the fallback when there's no connection. API calls are never cached.
 
-const CACHE = 'parlons-v15-friends';
+const CACHE = 'parlons-v16-chat';
 const SHELL = [
   '/',
   '/app.css',
@@ -25,6 +25,9 @@ const SHELL = [
   '/js/social.js',
   '/js/highlight.js',
   '/js/views/friends.js',
+  '/js/views/chat.js',
+  '/js/chat-tabs.js',
+  '/js/friend-progress.js',
   '/js/views/progress.js',
   '/js/anatomy.js',
   '/js/views/structures.js',
