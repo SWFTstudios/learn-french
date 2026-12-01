@@ -42,13 +42,13 @@ const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 export function inviteMessage(name, link) {
   const subject = `${name} invited you to practise French on Parlons`;
   const lead = `${name} wants to practise French with you. Text each other in French on Parlons: the app highlights the phrases you're learning as you go, gives each of you private tips on your own messages, and counts your XP and streak.`;
-  const text = `${lead}\n\nAccept the invite: ${link}\n\nYou'll need a free account. If you don't know ${name}, you can ignore this email.\n\n— Parlons`;
+  const text = `${lead}\n\nAccept the invite: ${link}\n\nThis invite is just for you and works once, for 14 days. Nothing happens unless you accept. You'll need a free account. If you don't know ${name}, you can ignore this email.\n\n— Parlons`;
   const html = `<!doctype html><html><body style="margin:0;background:#f2f0ea;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0e0f14">
 <div style="max-width:440px;margin:0 auto;padding:32px 24px">
 <p style="font-weight:700;font-size:18px;margin:0 0 24px">parlons</p>
 <p style="font-size:16px;line-height:1.5;margin:0 0 24px">${escHtml(lead)}</p>
 <p style="margin:0 0 24px"><a href="${escHtml(link)}" style="display:inline-block;background:#2338ff;color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:999px">Accept the invite</a></p>
-<p style="font-size:14px;line-height:1.5;color:#72737d;margin:0">You'll need a free account. If you don't know ${escHtml(name)}, you can ignore this email.</p>
+<p style="font-size:14px;line-height:1.5;color:#72737d;margin:0">This invite is just for you and works once, for 14 days. Nothing happens unless you accept. You'll need a free account. If you don't know ${escHtml(name)}, you can ignore this email.</p>
 </div></body></html>`;
   return { subject, text, html };
 }

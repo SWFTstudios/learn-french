@@ -3,11 +3,12 @@
 
 import { account, onAccount, ApiError } from './account.js';
 import { net, onNet, reportFailure } from './connectivity.js';
+import { today } from './store.js';
 
 const PENDING_INVITE = 'learn-french:invite';
 const CHECK_EVERY = 60_000;
 
-export const social = { ready: false, me: null, friends: [], unread: 0, error: null };
+export const social = { ready: false, me: null, friends: [], invites: [], unread: 0, error: null };
 const subscribers = new Set();
 export const onSocial = (fn) => (subscribers.add(fn), () => subscribers.delete(fn));
 const emit = () => subscribers.forEach((fn) => fn(social));
@@ -34,7 +35,9 @@ export async function socialApi(path, { method = 'POST', body } = {}) {
 const ERRORS = {
   'bad-name': 'Use 2–24 letters or numbers (no links).',
   'name-needed': 'Choose the name your friends will see first.',
-  'invite-invalid': 'This invite link doesn’t work any more. Ask your friend for a new one.',
+  'invite-invalid': 'This invite has already been used, was cancelled or has expired. Ask your friend for a new one.',
+  'too-many-invites': 'You have 50 invites waiting for an answer. Cancel some first.',
+  'no-invite': 'That invite isn’t waiting any more.',
   'invite-self': 'That’s your own invite. Send it to a friend instead.',
   'invite-limit': 'That’s 10 invite emails today. You can still share your link.',
   'too-many-friends': 'You’ve reached the friend limit.',
@@ -54,14 +57,15 @@ export const socialError = (err) => {
 };
 
 export async function refreshFriends() {
+  if (!account.ready) return social; // we don't know who's signed in yet: startSocial asks again once we do
   if (!account.user) {
-    Object.assign(social, { ready: true, me: null, friends: [], unread: 0 });
+    Object.assign(social, { ready: true, me: null, friends: [], invites: [], unread: 0 });
     emit();
     return social;
   }
   try {
-    const data = await socialApi('/api/friends', { method: 'GET' });
-    Object.assign(social, { ready: true, me: data.me, friends: data.friends, unread: data.unread, error: null });
+    const data = await socialApi(`/api/friends?today=${today()}`, { method: 'GET' }); // today: to age friends' streaks
+    Object.assign(social, { ready: true, me: data.me, friends: data.friends, invites: data.invites || [], unread: data.unread, error: null });
   } catch (err) {
     social.error = err.code;
     social.ready = true;
@@ -99,7 +103,7 @@ let timer = null;
 export function startSocial() {
   const check = () => document.visibilityState === 'visible' && account.user && net.online && refreshFriends();
   onAccount(() => {
-    if (account.user && !social.ready) refreshFriends();
+    if (account.ready && !social.ready) refreshFriends();
     if (!account.user && social.friends.length) refreshFriends();
     // Signed in after opening an invite: take them back to it.
     const code = pendingInvite();

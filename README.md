@@ -37,7 +37,7 @@ Behind the scenes the app also writes scenes for *you*, from what you choose to 
 
 ## Placement conversation
 
-**Coach → Placement conversation** (also on the Today screen) is a level test that doesn't feel like one.
+**Chat → AI partners → Find your level** (also on the Today screen) is a level test that doesn't feel like one.
 
 - **You set it up:** any topic you like (or pick a suggestion), 3, 5, 10 or 15 minutes, and your own language.
 - **You text first, and that starts the clock.** Chloé, the partner, replies like a native speaker: natural French at normal complexity, on your topic, with real follow-up questions. Behind the scenes she runs it like an oral placement interview, inviting you to narrate the past, talk about plans, give opinions and imagine hypotheticals, and gently raising the difficulty when you cope.
@@ -47,18 +47,23 @@ Behind the scenes the app also writes scenes for *you*, from what you choose to 
 
 The conversation runs on `claude-sonnet-5-5` for quick replies. The report uses `claude-opus-5-5` at medium effort (`src/placement.js`).
 
+## Chat: friends and AI partners
+
+The **Chat** tab (formerly Coach; `#/coach` still works) has two halves behind a switch at the top: **Friends**, real people you text, and **AI partners**, the AI characters with missions plus the tools. It opens on the half you picked last on this device; the first time, on Friends if you have any, otherwise AI partners. AI partners keep their illustrated portraits and an "AI" label; friends get their initial and name, and each conversation's header says which it is.
+
 ## Friends: practise with real people
 
-**Coach → Talk with friends** (also on Today). Learners with an account invite each other and text in French, and the conversation works like the AI partners:
+**Chat → Friends** (also on Today). Learners with an account invite each other and text in French, and the conversation works like the AI partners:
 
-- **Invite:** everyone has a personal invite link (share or copy it), or can email it from the app. Opening the link while signed in makes you friends and opens your conversation; signed out, it asks you to create an account and brings you back. Friends see the name you choose, never your email. A new link retires the old one; **Remove and block** deletes the conversation and stops an old link working.
-- **Live:** an open chat checks for new messages every 2.5 seconds (slower when the app is in the background), with "Seen" receipts and an unread badge on the Coach tab.
+- **Invite, with consent:** *Add a friend* makes an invite link to share or copy, or emails an invite from the app. Each invite is for one person: it works once, for 14 days, and can be cancelled from **Waiting for them to accept** (email invites are listed by a masked address like b••@example.com; the address itself is never stored). Opening an invite shows who it's from and asks: *"Ada would like to practise French with you. If you accept, you can message each other. You can remove or block them at any time."* Only tapping **Accept** makes you friends and opens a conversation; *Not now* does nothing. Signed out, it asks you to create an account and brings you back. Friends see the name you choose, never your email. **Remove and block** deletes the conversation and stops them adding you again.
+- **See each other's progress:** each friend in the list shows their streak, level and XP this week; in a conversation, the flame button opens a small panel with their streak, best streak, level, XP this week, the days they practised this week and how many words they know (from My words), plus "You both practised today" when you did. No rankings. **Share my progress with friends** (on by default; in Chat → Friends and Settings) turns it off. Only these numbers are shared, and only with friends: the Worker works them out when you sync (`public/js/friend-progress.js`) and keeps just the summary in D1 (`progress_summary`), never your email, notebook, chats or words.
+- **Live:** an open chat checks for new messages every 2.5 seconds (slower when the app is in the background), with "Seen" receipts and an unread badge on the Chat tab.
 - **Highlights as you go:** phrases from the course light up in both people's messages the moment they're sent, found on the device with no AI (accents optional). Phrases already in your reviews get a yellow underline; tap any highlight for its meaning and *Add to reviews*.
 - **Private coaching:** after you send a message, the coach (`claude-sonnet-5-5`) reviews *your* message: a more natural version, the conversation moves you used, a vocabulary upgrade. Your friend sees your words and the moves highlighted, never your corrections or XP. It uses the same trial, limits and billing as the coach, and each message is coached (and charged) once.
 - **XP and progress in real time:** every message earns XP (effort first, more for natural French and new moves, the same rules as the AI chats), and a strip at the top of the chat shows what you've practised in it: XP, moves used, course phrases spotted (by you or them), and new words.
 - **Reply ideas** and **Suggest a topic** (a speaking prompt with phrases to try) when the conversation stalls. *Explain selection* works on either person's messages.
 
-Server: `src/social.js` (friends, invites, messages) and `src/peer.js` (coaching and reply ideas), tables in `migrations/0002_friends.sql`. Messages are stored in D1 so both people can read them; deleting an account deletes its friendships and conversations.
+Server: `src/social.js` (friends, invites, messages, friend progress) and `src/peer.js` (coaching and reply ideas), tables in `migrations/0002_friends.sql` and `0003_friend_progress.sql`. Messages are stored in D1 so both people can read them; deleting an account deletes its friendships and conversations.
 
 ## Progress: streak calendar and fluency forecast
 
@@ -79,9 +84,9 @@ The current look is the **calm glass** redesign (the "Parlons calm redesign" can
 
 - **One heading and one short line per card.** Everything else is one tap deeper. Sprint steps and reviews open full screen; a phrase opens as a sheet (swipe or use the arrows for the next one).
 - **Big targets:** cards are 84px or taller, buttons 56px, with 18–20px padding.
-- **Layered glass surfaces:** a light top edge, a soft shadow and a gentle colour glow. Each place has its colour: Klein blue for Today, violet for the Library, teal for Practice, coral for dialogues and the Coach. Yellow stays for French captions and the streak. Hero cards (the Sprint, reviews, partners) stay on a dark stage in both themes.
+- **Layered glass surfaces:** a light top edge, a soft shadow and a gentle colour glow. Each place has its colour: Klein blue for Today, violet for the Library, teal for Practice, coral for dialogues and Chat. Yellow stays for French captions and the streak. Hero cards (the Sprint, reviews, partners) stay on a dark stage in both themes.
 - **Quiet gamification:** the streak, the XP ring and the Sprint progress sit at the edges, never in the reading path.
-- **Four places, not five:** Today, Library, Practice and Coach. Dialogues live in the Library; account and settings sit behind the avatar (phones) or at the foot of the sidebar (desktop).
+- **Four places, not five:** Today, Library, Practice and Chat. Dialogues live in the Library; account and settings sit behind the avatar (phones) or at the foot of the sidebar (desktop).
 
 - **Type:** all reading text, every French phrase and the interface use [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), made by the Braille Institute for legibility: letters that are easy to confuse in most typefaces (l / I / 1, O / 0, rn / m) are drawn to be distinct. Labels and timecodes use Atkinson Hyperlegible Mono. Headlines use [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans), set semi-condensed and semibold. All are self-hosted from `public/fonts/` under the SIL Open Font License; the license files sit next to them.
 - **Motion:** [Motion](https://motion.dev) (vendored in `public/vendor/motion.js`, MIT) for springy, staggered entrances and answer feedback, plus the browser's View Transitions API for page changes. Everything respects *reduced motion*.
@@ -129,7 +134,7 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
   - **Shadow:** each line is spoken, then you get a timed pause to repeat it. If your browser supports speech recognition, it scores your pronunciation.
 - **Practice:** spaced repetition (an SM-2-style scheduler) across moves, vocabulary, upgrades and your notebook. Exercises get harder as you learn: meaning → *what is this phrase doing?* → fill the gap in context → type it in French → say it aloud. Misses come back later in the same session. Typing is forgiving: accents are optional, and *(e)* endings and small typos are accepted.
   - **Conjugation:** 26 verbs (the 18 irregulars plus parler, finir, vendre, manger, commencer, appeler, acheter, préférer) in six tenses (présent, passé composé, imparfait, futur simple, conditionnel, subjonctif): 936 forms on the same spaced repetition. A new form is a choice between neighbours (*nous irons* or *nous irions*?); once known, you type it. Typing is strict on endings (one letter separates futur and conditionnel) but forgiving on accents, pronouns and *(e)* agreement, and if you type a real form of the wrong tense it tells you which.
-- **Coach (AI)**
+- **Chat → AI partners**
   - **Conversation partners:** 8 characters (a friend at a café, a contrarian at dinner, a job interviewer, your landlord…). Each gives you a **mission** that needs specific moves. Every message you send gets a more natural version, the moves you used, a vocabulary upgrade and reply ideas.
   - **Say it naturally:** type what you want to say (in English or rough French) and get it back in three registers, with the reusable chunks and vocabulary upgrades pulled out.
   - **Pattern spotter:** paste any French (a podcast transcript, subtitles, a message) and every conversation move is highlighted, with the best phrases picked out to save.
@@ -150,10 +155,12 @@ public/              Static app (no build step), served from Cloudflare's edge
   index.html, app.css, sw.js, manifest.webmanifest
   js/main.js         Shell, router, Today, Library, Settings
   js/views/          sprint.js (the daily loop), practice.js (shared player),
-                     dialogue.js (Read/Spot/Shadow), coach.js, friends.js, progress.js
+                     dialogue.js (Read/Spot/Shadow), chat.js (the Chat tab's switch),
+                     coach.js (AI partners), friends.js, progress.js
   js/forecast.js     Fluency forecast, placement-test plan, streaks (pure, tested)
   js/highlight.js    Finds course phrases in chat messages, on the device
   js/social.js       Friends API client and unread checks; activity.js measures study time
+  js/friend-progress.js  The progress summary friends see (pure, shared with the Worker)
   js/anim.js         Motion helpers and page transitions
   js/adaptive.js     Evidence from chats feeding practice
   js/data/scenes.js  Intention-first scenes used by the Sprint, A1 to C1
@@ -209,7 +216,7 @@ Or connect the repository in the Cloudflare dashboard (**Workers & Pages → Cre
 
 ### Accounts
 
-The Worker needs a D1 database (`DB`), an R2 bucket (`PROGRESS`) and the Email Service binding (`EMAIL`); all three are declared in `wrangler.jsonc`. Create the tables with `npx wrangler d1 migrations apply parlons-db --remote` (run it again after pulling new migrations, such as `0002_friends.sql` for friends). The free trial length and spending limits are `vars` in the same file. Full details: [`docs/accounts.md`](docs/accounts.md).
+The Worker needs a D1 database (`DB`), an R2 bucket (`PROGRESS`) and the Email Service binding (`EMAIL`); all three are declared in `wrangler.jsonc`. Create the tables with `npx wrangler d1 migrations apply parlons-db --remote` (run it again after pulling new migrations, such as `0002_friends.sql` for friends and `0003_friend_progress.sql` for friend progress and single-use invites). The free trial length and spending limits are `vars` in the same file. Full details: [`docs/accounts.md`](docs/accounts.md).
 
 ### Turn on the AI coach
 

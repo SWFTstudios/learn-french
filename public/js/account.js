@@ -2,7 +2,7 @@
 // with the server. The app always works from what's saved on the device; syncing happens
 // quietly in the background and simply waits while offline.
 
-import { state, replaceState, onChange, resetAll } from './store.js';
+import { state, replaceState, onChange, resetAll, today } from './store.js';
 import { mergeState, sanitizeState, canon } from './merge.js';
 import { net, onNet, reportFailure } from './connectivity.js';
 
@@ -223,7 +223,7 @@ export function syncNow() {
     emit();
     try {
       const sent = sanitizeState(state);
-      const data = await api('/api/sync', { body: { state: sent } });
+      const data = await api('/api/sync', { body: { state: sent, today: today() } }); // today: for the streak friends see
       if (data.changed && data.state) replaceState(mergeState(state, data.state));
       lastSent = localKey();
       account.lastSync = Date.now();

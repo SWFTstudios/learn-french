@@ -1,5 +1,6 @@
-// The AI coach: conversation partners with missions, "say it naturally",
-// the pattern spotter, and speaking prompts (which work without AI too).
+// The AI half of the Chat tab: AI conversation partners with missions, "say it naturally",
+// the pattern spotter, and speaking prompts (which work without AI too). The Chat page
+// itself (and its Friends half) is views/chat.js.
 
 import { recordEvidence, priorityIds } from '../adaptive.js';
 import { SCENARIOS, SCENARIO_BY_ID } from '../data/scenarios.js';
@@ -14,7 +15,6 @@ import { recordVocab } from '../vocab.js';
 import { normalize } from '../answer.js';
 import { avatar } from '../avatars.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, plural } from '../ui.js';
-import { social } from '../social.js';
 
 const statusBanner = () => `<div id="aiStatus"></div>`;
 
@@ -39,30 +39,19 @@ function bindSave(root, source) {
   });
 }
 
-export function renderCoach() {
-  const html = `
-  <header class="page-head">
-    <h1>Coach</h1>
-    <p class="lede">Talk it out. Get gentle help.</p>
-  </header>
+// The AI partners half of the Chat page: the characters, then the tools.
+export function aiPartnersHtml() {
+  return `
   ${statusBanner()}
-  <a class="hero hero-coach friends-hero" href="#/friends">
-    <div class="hero-row">
-      <div class="hero-text">
-        <span class="hero-label">Real people</span>
-        <span class="hero-title sm">Talk with friends${social.unread ? ` <b class="badge">${social.unread}</b>` : ''}</span>
-        <span class="hero-sub">${social.friends.length ? `${plural(social.friends.length, 'friend')} · the phrases you're learning light up as you chat` : 'Invite someone and text in French, with the coach by your side'}</span>
-      </div>
-      ${icon('next', 'chev')}
-    </div>
-  </a>
-  <h2 class="section-title">Talk to someone</h2>
+  <h2 class="section-title first">Talk to an AI partner</h2>
+  <p class="half-note">Characters played by the AI, each with a mission. Every message gets gentle feedback.</p>
   <div class="partners" role="list">
     ${SCENARIOS.map((s) => {
       const chat = state.chats[s.id];
       const status = chat?.done ? `${icon('check')}Mission done` : chat?.messages?.length > 1 ? `${icon('go')}Continue` : `${icon('go')}Start`;
       return `<a class="partner-card" role="listitem" href="#/coach/chat/${s.id}" style="${hueStyle(s.hue)}">
         ${avatar(s.id, { name: s.name, hue: s.hue })}
+        <span class="ai-tag" aria-label="AI partner">AI</span>
         <strong>${esc(s.name)}</strong>
         <span class="partner-role">${esc(s.role)}</span>
         <span class="partner-go">${status}</span>
@@ -76,8 +65,8 @@ export function renderCoach() {
     <a class="row-card" href="#/coach/spot"><span><strong>Pattern spotter</strong><span>Find the moves in any text</span></span></a>
     <a class="row-card glow-teal" href="#/placement"><span><strong>Find your level</strong><span>A 5-minute chat</span></span></a>
   </div>`;
-  return { html, bind: fillStatus };
 }
+export const bindAiPartners = fillStatus;
 
 // --- Chat --------------------------------------------------------------------------
 
@@ -121,10 +110,10 @@ export function renderChat(id) {
   const last = [...chat.messages].reverse().find((m) => m.role === 'user' && m.suggestions);
   const html = `
   <div class="chat-page adaptive-chat theme-${state.settings.chatTheme==='green'?'green':'blue'}">
-    <a href="#/coach" class="back">${icon('back')}Coach</a>
+    <a href="#/chat?with=ai" class="back">${icon('back')}Chat</a>
     <header class="chat-head" style="${hueStyle(s.hue)}">
       ${avatar(s.id, { name: s.name, hue: s.hue })}
-      <div><h1>${esc(s.name)}</h1><span class="muted">${esc(s.role)} · ${s.tu ? 'tu' : 'vous'}</span></div>
+      <div><h1>${esc(s.name)}</h1><span class="muted">AI partner · ${esc(s.role)} · ${s.tu ? 'tu' : 'vous'}</span></div>
       <button class="btn sm" data-act="restart">Start over</button>
     </header>
     ${s.mission ? `<div class="mission${chat.done ? ' done' : ''}" id="mission">${icon(chat.done ? 'check' : 'target')}<div><strong>${chat.done ? 'Mission complete!' : 'Your mission'}</strong><p>${esc(s.mission)}</p><div class="chips">${s.targets.map((f) => `<a class="chip fn sm" style="${hueStyle(FN_BY_ID.get(f).hue)}" href="#/move/${f}">${esc(FN_BY_ID.get(f).name)}</a>`).join('')}</div></div></div>` : ''}
@@ -327,7 +316,7 @@ export function upgradeResultHtml(r, context = '') {
 
 export function renderSay() {
   const html = `
-  <a href="#/coach" class="back">${icon('back')}Coach</a>
+  <a href="#/chat?with=ai" class="back">${icon('back')}Chat</a>
   <h1>Say it naturally</h1>
   <p class="lede">Type what you want to say: in English, in basic French, or a rough draft. You'll get three natural versions and the patterns behind them.</p>
   ${statusBanner()}
@@ -406,7 +395,7 @@ export function highlight(text, spans) {
 
 export function renderSpot() {
   const html = `
-  <a href="#/coach" class="back">${icon('back')}Coach</a>
+  <a href="#/chat?with=ai" class="back">${icon('back')}Chat</a>
   <h1>Pattern spotter</h1>
   <p class="lede">Paste French you've heard or read: a podcast transcript, subtitles, a WhatsApp message, an article. The coach marks every conversation move so you can learn to hear them, then picks the phrases most worth stealing.</p>
   ${statusBanner()}
@@ -460,7 +449,7 @@ export function renderSpot() {
 
 export function renderPrompts() {
   const html = `
-  <a href="#/coach" class="back">${icon('back')}Coach</a>
+  <a href="#/chat?with=ai" class="back">${icon('back')}Chat</a>
   <h1>Speaking prompts</h1>
   <p class="lede">Talk out loud for one or two minutes, using the target moves. Self-talk is free, private, and it's where fluency is built. ${canListen() ? 'Your browser can transcribe what you say.' : 'Speech recognition works in Chrome, Edge and Safari; elsewhere you can type what you said.'}</p>
   <div class="list">
