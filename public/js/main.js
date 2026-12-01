@@ -18,6 +18,7 @@ import { renderSprint, nextScene } from './views/sprint.js';
 import { renderPlacement } from './views/placement.js';
 import { conversationsHtml, bindConversations, renderConversation } from './views/conversations.js';
 import { structuresHtml, legendHtml, bindAnatomyPopover } from './views/structures.js';
+import { renderGrammar, renderGrammarPage } from './views/grammar.js';
 import { startOnboarding, shouldOnboard } from './views/onboarding.js';
 import { account, loadAccount, resetEverything } from './account.js';
 import { startConnectivity } from './connectivity.js';
@@ -221,6 +222,7 @@ function renderToday() {
 // Every shelf in the Library. `glow` tints its card; `icon` is its mark.
 const LIB_TABS = [
   { id: 'moves', label: 'Moves', icon: 'library', glow: 'blue', sub: () => `${PATTERNS.length} phrases` },
+  { id: 'grammar', label: 'How French works', icon: 'eye', glow: 'teal', sub: () => 'Tenses, verbs, patterns' },
   { id: 'scenes', label: 'Scenes', icon: 'target', glow: 'yellow', sub: () => `${Object.keys(state.scenes || {}).length} of ${SCENES.length} done` },
   { id: 'dialogues', label: 'Dialogues', icon: 'coach', glow: 'coral', sub: () => 'Scenes to replay' },
   { id: 'upgrades', label: 'Say it better', icon: 'sparkle', glow: 'yellow', sub: () => 'Rewrites' },
@@ -715,11 +717,13 @@ export function route() {
     else if (tab === 'conversations') [html, bind] = [`${libHead('conversations')}${conversationsHtml()}`, bindConversations];
     else if (tab === 'notebook') [html, bind] = [renderNotebook(), bindNotebook];
     else if (tab === 'resources') html = renderResources();
+    else if (tab === 'grammar') ({ html, bind } = renderGrammar(libHead('grammar')));
     else html = notFound();
   } else if (a === 'move') [active, html, bind] = ['library', renderMove(b), bindMove];
   else if (a === 'words') [active, html, bind] = ['library', renderWordSet(b), bindPhrases];
   else if (a === 'dialogues') ({ html, bind } = renderDialogues(libHead('dialogues'))), (active = 'library');
   else if (a === 'dialogue') ({ html, bind } = renderDialogue(b, query)), (active = 'library');
+  else if (a === 'grammar') ({ html, bind } = renderGrammarPage(b)), (active = 'library');
   else if (a === 'sprint') ({ html, bind } = renderSprint(query)), (opts = { bare: true });
   else if (a === 'practice' && b === 'go') ({ html, bind } = renderSession(query)), (active = 'practice'), (opts = { bare: true });
   else if (a === 'practice') ({ html, bind } = renderPractice()), (active = 'practice');

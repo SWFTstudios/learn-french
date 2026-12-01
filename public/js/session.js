@@ -4,6 +4,7 @@
 import { ITEMS, ITEM_BY_ID, TRACK_BY_ID } from './content.js';
 import { FUNCTIONS, FN_BY_ID } from './data/functions.js';
 import { core } from './answer.js';
+import { distractors } from './conjugate.js';
 import { isDue } from './srs.js';
 
 export function shuffle(arr, rand = Math.random) {
@@ -34,7 +35,8 @@ export function clozeOf(item) {
 
 function meaningOptions(item, pool, rand) {
   // Distractors from other functions/sets so only one answer fits.
-  const others = pool.filter((o) => o.id !== item.id && o.en && o.en !== item.en && (o.fn || o.set) !== (item.fn || item.set));
+  // Conjugation glosses ("we will go") only ever compete with each other.
+  const others = pool.filter((o) => o.id !== item.id && o.en && o.en !== item.en && (o.fn || o.set) !== (item.fn || item.set) && (o.kind === 'conj') === (item.kind === 'conj'));
   return shuffle([item.en, ...sample(others, 3, rand).map((o) => o.en)], rand);
 }
 
@@ -56,6 +58,12 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
     q.answer = item.fill;
   } else if (type === 'produce') {
     q.answer = item.fr;
+  } else if (type === 'conj-pick') {
+    // The same person in other tenses: "nous irons" against "nous irions", "nous allions"…
+    q.options = shuffle([item.fr, ...sample(distractors(item.verb, item.tense, item.person), 3, rand)], rand);
+    q.answer = item.fr;
+  } else if (type === 'conj') {
+    q.answer = item.fr;
   }
   return q;
 }
@@ -64,6 +72,7 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
 export function pickType(item, card, rand = Math.random) {
   if (item.kind === 'upgrade') return 'upgrade';
   if (item.kind === 'frame') return 'fill';
+  if (item.kind === 'conj') return (card?.reps ?? 0) === 0 ? 'conj-pick' : 'conj';
   const reps = card?.reps ?? 0;
   const canCloze = !!clozeOf(item);
   if (item.kind === 'mine') return reps >= 1 && item.en ? 'produce' : item.en ? 'meaning' : 'speak';
@@ -90,7 +99,7 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
   // A card can exist before it was ever taught (e.g. a pattern met in chat): teach it first.
   const teach = (item, card) => {
     const q = makeQuestion(item, pickType(item, card, rand), { pool, rand });
-    return !card || card.last == null ? [{ id: item.id, type: 'intro', item, isNew: true }, q] : [q];
+    return (!card || card.last == null) && item.kind !== 'conj' ? [{ id: item.id, type: 'intro', item, isNew: true }, q] : [q];
   };
 
   if (track === 'adaptive') {
@@ -108,21 +117,23 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
 
   let fresh = [];
   if (track) {
-    const ids = track === 'notebook' ? extra.map((e) => e.id) : TRACK_BY_ID.get(track)?.ids || [];
-    fresh = ids.filter((id) => !cards[id]).slice(0, maxNew).map(lookup).filter(Boolean);
+    const t = TRACK_BY_ID.get(track);
+    const ids = track === 'notebook' ? extra.map((e) => e.id) : t?.ids || [];
+    fresh = ids.filter((id) => !cards[id]).slice(0, t?.maxNew ?? maxNew).map(lookup).filter(Boolean);
   }
 
-  const steps = [];
-  for (const item of fresh) {
-    steps.push({ id: item.id, type: 'intro', item, isNew: true });
-    steps.push(makeQuestion(item, pickType(item, null, rand), { pool, rand }));
-  }
+  // A new item is taught with an intro, then asked. Conjugation forms skip the intro:
+  // picking the form among its neighbours is the first lesson.
+  const groups = fresh.map((item) => {
+    const q = makeQuestion(item, pickType(item, null, rand), { pool, rand });
+    return item.kind === 'conj' ? [q] : [{ id: item.id, type: 'intro', item, isNew: true }, q];
+  });
   const reviews = due.map((c) => teach(lookup(c.id), c));
   // Interleave reviews between new items so each intro isn't followed by the next intro.
   const out = [];
   let r = 0;
-  for (let i = 0; i < steps.length; i += 2) {
-    out.push(steps[i], steps[i + 1]);
+  for (const g of groups) {
+    out.push(...g);
     if (r < reviews.length) out.push(...reviews[r++]);
   }
   for (; r < reviews.length; r++) out.push(...reviews[r]);
@@ -138,4 +149,6 @@ export const TYPE_LABEL = {
   speak: 'Say it out loud',
   upgrade: 'Say it better',
   fill: 'Fill the frame',
+  'conj-pick': 'Pick the form',
+  conj: 'Type the form',
 };

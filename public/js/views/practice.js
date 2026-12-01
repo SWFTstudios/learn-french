@@ -11,6 +11,7 @@ import { state, grade, addXp, dueCount, lastDays, today } from '../store.js';
 import { recordVocab } from '../vocab.js';
 import { checkTyped } from '../answer.js';
 import { speak, stop, canListen, listen } from '../speech.js';
+import { checkForm, TENSES, PERSONS } from '../conjugate.js';
 import { enter, pop, shake, swapIn } from '../anim.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, plural } from '../ui.js';
 
@@ -54,7 +55,7 @@ export function renderPractice() {
         return `<a class="list-row track" href="#/practice/go?track=${t.id}" style="${hueStyle(t.hue)}">
           <span class="fn-dot"></span>
           <div><strong>${esc(t.name)}</strong><span>${learned} / ${t.ids.length} reviewed${met ? ` · ${met} met in chat` : ''}</span><div class="meter"><div style="width:${(learned / t.ids.length) * 100}%"></div></div></div>
-          <span class="pill">${left ? `Learn ${Math.min(5, left)}` : 'Review'}</span>
+          <span class="pill">${left ? `Learn ${Math.min(t.maxNew || 5, left)}` : 'Review'}</span>
         </a>`;
       })
       .join('')}</div>`,
@@ -150,7 +151,8 @@ export function mountPlayer(root, steps, { exit = '#/', empty = '', renderers = 
       if (g > 0) stats.right += 1;
       ctx.xp(g > 0 ? 2 : 1);
       if (g === 0) {
-        const retry = { ...makeQuestion(step.item, step.item.kind === 'upgrade' ? 'upgrade' : step.item.en ? 'meaning' : 'speak'), retry: true };
+        const type = step.item.kind === 'conj' ? step.type : step.item.kind === 'upgrade' ? 'upgrade' : step.item.en ? 'meaning' : 'speak';
+        const retry = { ...makeQuestion(step.item, type), retry: true };
         steps.splice(Math.min(steps.length, i + 3), 0, retry);
       }
     },
@@ -362,6 +364,49 @@ const BUILT_IN = {
     ctx.bar.querySelector('[data-k="dunno"]').addEventListener('click', () => check(true));
   },
 };
+
+// --- Conjugation: pick the form, then type it ---------------------------------------------------
+
+const PERSON_LABEL = ['je', 'tu', 'il / elle', 'nous', 'vous', 'ils / elles'];
+const conjPrompt = (it) => `<div class="conj-prompt">
+    <span class="conj-verb" lang="fr">${esc(it.verb)}</span>
+    <span class="conj-tense">${esc(TENSES[it.tense].label)}</span>
+    <span class="conj-person" lang="fr">${esc(PERSON_LABEL[it.person])}</span>
+  </div>
+  <p class="q-en">${esc(it.en)}</p>`;
+const conjNote = (it) => (it.note ? `<p class="note">${esc(it.note)}</p>` : '');
+
+Object.assign(BUILT_IN, {
+  'conj-pick'(step, ctx) {
+    mc(step, ctx, `<p class="q-ask">Which form fits?</p>${conjPrompt(step.item)}`, undefined, conjNote(step.item));
+  },
+  conj(step, ctx) {
+    const it = step.item;
+    ctx.stage.innerHTML = `${header(step)}<div class="q-card">
+        <p class="q-ask">Type the form.</p>
+        ${conjPrompt(it)}
+        ${attemptHtml({ placeholder: `${PERSONS[it.person]} … (accents optional)` })}
+      </div>`;
+    ctx.bar.innerHTML = `<button class="btn" data-k="dunno">Show me</button><button class="btn primary" data-k="check">Check</button>`;
+    const input = ctx.stage.querySelector('#typed');
+    input.focus({ preventScroll: true });
+    const check = (giveUp) => {
+      if (input.disabled) return;
+      if (!giveUp && !input.value.trim()) return input.focus();
+      const { result, other } = giveUp ? { result: 'wrong', other: null } : checkForm(input.value, it.verb, it.tense, it.person);
+      const ok = result === 'correct';
+      input.disabled = true;
+      input.classList.add(ok ? 'good' : 'bad');
+      ctx.record(step, ok ? 2 : 0);
+      const which = other ? `<p>That’s the <strong>${esc(TENSES[other.tense].label)}</strong>${other.person !== it.person ? ` for <span lang="fr">${esc(PERSON_LABEL[other.person])}</span>` : ''}.</p>` : '';
+      ctx.feedback(ok, { fr: it.fr, en: it.en, extra: `${which}${conjNote(it)}` });
+    };
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && !input.disabled && (e.preventDefault(), check()));
+    input.addEventListener('attempt', () => check());
+    ctx.bar.querySelector('[data-k="check"]').addEventListener('click', () => check());
+    ctx.bar.querySelector('[data-k="dunno"]').addEventListener('click', () => check(true));
+  },
+});
 
 function mc(step, ctx, prompt, label, extra = '') {
   const it = step.item;
