@@ -22,6 +22,7 @@ const defaults = () => ({
   placements: [], // [{ id, at, topic, minutes, native, elapsed, messages, report }]
   coachHistory: [],
   vocab: {}, // word → [times used, last used, first seen, source]; see vocab.js
+  know: {}, // word → [level 0–2, when, why, english, uses]; see knowledge.js
   removed: {}, // notebook id → when it was deleted, so a deletion survives syncing
   owner: null, // id of the account this device's data belongs to (never synced)
 });

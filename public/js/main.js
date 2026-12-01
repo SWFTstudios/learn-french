@@ -26,6 +26,9 @@ import { renderAccount } from './views/account.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
 import { SCENES } from './data/scenes.js';
 import { enter, transition, countUp, swapIn } from './anim.js';
+import { bindDictionary, onSingleTap } from './dictionary.js';
+import { renderMyWords, myWordsSub } from './views/mywords.js';
+import { seedFromPlacement } from './knowledge.js';
 
 const app = document.getElementById('app');
 
@@ -225,6 +228,7 @@ const LIB_TABS = [
   { id: 'dialogues', label: 'Dialogues', icon: 'coach', glow: 'coral', sub: () => 'Scenes to replay' },
   { id: 'upgrades', label: 'Say it better', icon: 'sparkle', glow: 'yellow', sub: () => 'Rewrites' },
   { id: 'spoken', label: 'Spoken French', icon: 'wave', glow: 'teal', sub: () => 'Slang & shortcuts' },
+  { id: 'mine', label: 'My words', icon: 'layers', glow: 'teal', sub: () => myWordsSub() },
   { id: 'words', label: 'Vocabulary', icon: 'book', glow: 'violet', sub: () => `${WORD_SETS.reduce((n, s) => n + s.items.length, 0)} words` },
   { id: 'notebook', label: 'Notebook', icon: 'bookmark', glow: 'white', sub: () => (state.notebook.length ? plural(state.notebook.length, 'line') + ' kept' : 'Lines you kept') },
   { id: 'structures', label: 'Sentence frames', icon: 'pen', glow: 'blue', sub: () => 'Frame + slot' },
@@ -433,7 +437,8 @@ function bindMove(root, query) {
   const items = [...list.querySelectorAll('.phrase')].map((li) => PATTERNS.find((p) => p.id === li.dataset.id));
   on(list, 'click', '.phrase-main', (el, e) => {
     if (e.target.closest('button')) return;
-    openMoveSheet(items, items.findIndex((p) => p.id === el.closest('.phrase').dataset.id));
+    const id = el.closest('.phrase').dataset.id;
+    onSingleTap(() => openMoveSheet(items, items.findIndex((p) => p.id === id)), e.detail ? 300 : 0);
   });
   // Rows stay keyboard-reachable: Enter or Space opens the sheet.
   list.querySelectorAll('.phrase-main').forEach((el) => {
@@ -707,6 +712,7 @@ export function route() {
     if (!tab) html = renderLibrary();
     else if (tab === 'scenes') html = renderScenes();
     else if (tab === 'dialogues') ({ html, bind } = renderDialogues(libHead('dialogues')));
+    else if (tab === 'mine') ({ html, bind } = renderMyWords(libHead('mine'), query));
     else if (tab === 'moves') [html, bind] = [renderMoves(), bindMoves];
     else if (tab === 'upgrades') html = renderUpgrades();
     else if (tab === 'spoken') html = renderSpoken();
@@ -778,6 +784,12 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 
 window.addEventListener('hashchange', route);
 bindAnatomyPopover();
+bindDictionary();
+// Learners who took a placement before My words existed: start their library from it.
+{
+  const pl = (state.placements || []).find((p) => p.report?.level);
+  if (pl && !state.knowSeeded) seedFromPlacement(pl.report.level);
+}
 on(document, 'click', '[data-act="tour"]', () => startOnboarding());
 if (shouldOnboard()) setTimeout(startOnboarding, 350);
 on(document, 'click', '[data-act="hide-legend"]', () => {

@@ -9,6 +9,7 @@ import { messageXp, placementFinishXp } from '../xp.js';
 import { aiStatus, post } from '../api.js';
 import { canListen, listen } from '../speech.js';
 import { recordVocab } from '../vocab.js';
+import { seedFromPlacement } from '../knowledge.js';
 import { enter, pop } from '../anim.js';
 import { esc, fr, frPlain, on, icon, hueStyle, toast, plural } from '../ui.js';
 import { avatar } from '../avatars.js';
@@ -287,6 +288,7 @@ function startLive(root, { topic, minutes, native }) {
 function applyLevel(report) {
   const lvl = appLevel(report.level);
   if (lvl) state.settings.level = lvl;
+  seedFromPlacement(report.level); // common words below this level start as known
 }
 
 // --- Report -------------------------------------------------------------------------------

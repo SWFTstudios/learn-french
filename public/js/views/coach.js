@@ -147,7 +147,7 @@ export function renderChat(id) {
     const capture = ()=>{const sel=window.getSelection();const el=sel?.anchorNode?.parentElement?.closest('[data-inspect]');const text=sel?.toString().replace(/[\u202f\u00a0]/g,' ').replace(/\s+/g,' ').trim();if(el && root.contains(el) && text && el.dataset.inspect.includes(text))selected={text,context:el.dataset.inspect};return selected;};
     let requestId=0;
     async function explain(){const pick=capture();if(!pick){toast('Select a word or phrase in a message first.');return;}const n=++requestId;panel.innerHTML='<p class="muted">Explaining…</p>';try{const r=await post('/api/explain',pick);if(n!==requestId)return;recordEvidence(state,r.skill,'help');usedHint=true;save();panel.innerHTML=`<div class="card"><strong>${esc(pick.text)}</strong><p>${esc(r.meaning)}</p><p>${esc(r.why)}</p><p lang="fr">${fr(r.example)}</p>${saveBtn(pick.text,r.meaning,'',pick.context)}<button class="btn sm" data-act="close-explain">Close</button></div>`;}catch(e){if(n===requestId)panel.textContent=e.message;}}
-    msgs.addEventListener('mouseup',capture);msgs.addEventListener('touchend',()=>setTimeout(capture,0));msgs.addEventListener('dblclick',()=>{capture();if(selected)explain();});
+    msgs.addEventListener('mouseup',capture);msgs.addEventListener('touchend',()=>setTimeout(capture,0));
     root.querySelector('#explainSelected').addEventListener('pointerdown',capture);root.querySelector('#explainSelected').addEventListener('click',explain);
     const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
     scroll();

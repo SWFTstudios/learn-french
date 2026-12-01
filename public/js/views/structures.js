@@ -7,6 +7,7 @@ import { SLANG, SPOKEN } from '../data/slang.js';
 import { explain, VERB_INFO } from '../anatomy.js';
 import { state } from '../store.js';
 import { esc, fr, icon, playBtn, sheet } from '../ui.js';
+import { onSingleTap } from '../dictionary.js';
 
 export const legendHtml = (compact = false) => `
   <div class="an-legend${compact ? ' compact' : ''}">
@@ -91,6 +92,8 @@ export function bindAnatomyPopover() {
       }
       const parts = explain(marks);
       if (!parts.length) return;
+      // Wait a moment: a second tap means the learner wants the dictionary instead.
+      onSingleTap(() =>
       sheet(
         parts
           .map((p) => {
@@ -111,6 +114,7 @@ export function bindAnatomyPopover() {
             </section>`;
           })
           .join(''),
+      ),
       );
     },
     true,

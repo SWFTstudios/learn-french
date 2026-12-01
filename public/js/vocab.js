@@ -6,6 +6,7 @@
 // Sources: 'u' used it in a chat or speaking test, 'l' learned it in a lesson, 'i' imported it.
 
 import { state, save } from './store.js';
+import { noteUse } from './knowledge.js';
 
 const WORD = /[a-zàâäçéèêëîïôöùûüÿœæ]+(?:[-'’][a-zàâäçéèêëîïôöùûüÿœæ]+)*/gi;
 // Elided articles and pronouns (l'ami, j'ai, qu'il): count the word that follows, not the l' or j'.
@@ -44,6 +45,7 @@ export function recordVocab(text, source = 'u', now = Date.now(), { saveNow = tr
       if ((RANK[source] || 0) > (RANK[cur[3]] || 0)) cur[3] = source;
     }
   }
+  if (source !== 'i') noteUse(words, source, now);
   if (saveNow) save();
   return added;
 }

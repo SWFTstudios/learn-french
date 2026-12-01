@@ -75,6 +75,7 @@ const PATHS = {
   link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
+  layers: '<path d="M12 3 3 7.5l9 4.5 9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
   book: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>',
 };
 
@@ -113,7 +114,10 @@ export function sheet(html, { onMount, onClose } = {}) {
     document.removeEventListener('keydown', onKey);
   };
   const onKey = (e) => e.key === 'Escape' && close();
+  const opened = performance.now();
   wrap.addEventListener('click', (e) => {
+    // A tap that opened the sheet can land on its backdrop a moment later (double tap): ignore it.
+    if (e.target === wrap && performance.now() - opened < 400) return;
     if (e.target === wrap || e.target.closest('[data-close]')) close();
   });
   document.addEventListener('keydown', onKey);

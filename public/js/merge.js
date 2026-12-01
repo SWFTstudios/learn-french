@@ -11,7 +11,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const num = (v) => (Number.isFinite(v) ? v : 0);
 
-export const LIMITS = { cards: 20000, notebook: 2000, conversations: 60, placements: 50, vocab: 30000, days: 4000 };
+export const LIMITS = { cards: 20000, notebook: 2000, conversations: 60, placements: 50, vocab: 30000, know: 30000, days: 4000 };
 
 // Settings that follow the learner across devices. (The coach access code and voice pick are per device.)
 export const SYNCED_SETTINGS = ['level', 'goal', 'rate', 'nativeLanguage', 'anatomy', 'theme', 'chatTheme', 'onboarded', 'showEn', 'seenLegend'];
@@ -50,6 +50,9 @@ function pickChat(x, y) {
   if (nx !== ny) return ny > nx ? y : x;
   return num(y?.startedAt) > num(x?.startedAt) ? y : x;
 }
+
+// A word's level: the most recent judgement wins.
+const pickKnow = (x, y) => (num(y?.[1]) > num(x?.[1]) ? y : x);
 
 const pickDialogue = (x, y) => ({ ...x, ...y, spotted: Math.max(num(x?.spotted), num(y?.spotted)), read: !!(x?.read || y?.read) });
 const pickScene = (x, y) => (num(y?.at) !== num(x?.at) ? (num(y?.at) > num(x?.at) ? y : x) : num(y?.runs) > num(x?.runs) ? y : x);
@@ -104,6 +107,7 @@ export function mergeState(a = {}, b = {}) {
     conversations: unionById(a.conversations, b.conversations, { prefer: later('endedAt'), sortBy: 'endedAt', limit: LIMITS.conversations }),
     placements: unionById(a.placements, b.placements, { prefer: later('at'), sortBy: 'at', limit: LIMITS.placements }),
     vocab: mapMerge(a.vocab, b.vocab, pickWord),
+    know: mapMerge(a.know, b.know, pickKnow),
     coachHistory: (b.coachHistory?.length || 0) > (a.coachHistory?.length || 0) ? b.coachHistory : a.coachHistory || [],
     settings: mergeSettings(a.settings, b.settings),
   };
@@ -127,6 +131,13 @@ export function sanitizeState(input) {
   if (isObj(s.vocab)) {
     for (const k of Object.keys(s.vocab).slice(0, LIMITS.vocab)) if (!BAD_KEYS.has(k) && k.length <= 40 && Array.isArray(s.vocab[k])) vocab[k] = s.vocab[k].slice(0, 4);
   }
+  const know = {};
+  if (isObj(s.know)) {
+    for (const k of Object.keys(s.know).slice(0, LIMITS.know)) {
+      const v = s.know[k];
+      if (!BAD_KEYS.has(k) && k.length <= 40 && Array.isArray(v) && [0, 1, 2].includes(v[0])) know[k] = [v[0], num(v[1]), String(v[2] || '').slice(0, 8), String(v[3] || '').slice(0, 80), num(v[4])];
+    }
+  }
   return {
     cards: map(s.cards, LIMITS.cards),
     skillEvidence: map(s.skillEvidence, LIMITS.cards),
@@ -140,6 +151,7 @@ export function sanitizeState(input) {
     conversations: list(s.conversations, LIMITS.conversations),
     placements: list(s.placements, LIMITS.placements),
     vocab,
+    know,
     coachHistory: Array.isArray(s.coachHistory) ? s.coachHistory.slice(0, 200) : [],
     settings,
   };

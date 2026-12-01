@@ -9,6 +9,7 @@ import { similarity } from '../answer.js';
 import { buildSession, makeQuestion, TYPE_LABEL } from '../session.js';
 import { state, grade, addXp, dueCount, lastDays, today } from '../store.js';
 import { recordVocab } from '../vocab.js';
+import { noteMiss } from '../knowledge.js';
 import { checkTyped } from '../answer.js';
 import { speak, stop, canListen, listen } from '../speech.js';
 import { enter, pop, shake, swapIn } from '../anim.js';
@@ -146,6 +147,7 @@ export function mountPlayer(root, steps, { exit = '#/', empty = '', renderers = 
       graded.add(step.id);
       grade(step.id, g);
       if (g > 0 && step.item.fr) recordVocab(step.item.fr, 'l');
+      if (g === 0 && step.item.fr) noteMiss(step.item.fr);
       stats.total += 1;
       if (g > 0) stats.right += 1;
       ctx.xp(g > 0 ? 2 : 1);
