@@ -28,7 +28,9 @@ export function aiStatus() {
   return statusPromise;
 }
 
-export async function post(path, body) {
+// { quiet: true } is for background requests: an account reason (signed out, trial over…)
+// is thrown like any other error instead of opening the account sheet.
+export async function post(path, body, { quiet = false } = {}) {
   if (!navigator.onLine) throw new Error("You're offline. The AI coach needs a connection.");
   let res;
   try {
@@ -45,8 +47,8 @@ export async function post(path, body) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     // Account reasons (not signed in, trial over, daily limit) open a friendly sheet from main.js.
-    if (['login', 'trial-ended', 'daily-limit', 'budget'].includes(data.error)) window.dispatchEvent(new CustomEvent('parlons:gate', { detail: data.error }));
-    throw new Error(errorText(data.error));
+    if (!quiet && ['login', 'trial-ended', 'daily-limit', 'budget'].includes(data.error)) window.dispatchEvent(new CustomEvent('parlons:gate', { detail: data.error }));
+    throw Object.assign(new Error(errorText(data.error)), { code: data.error });
   }
   return data;
 }

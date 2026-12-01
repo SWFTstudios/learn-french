@@ -7,6 +7,7 @@ import { state, save, addXp, addToNotebook } from '../store.js';
 import { speak, stop, canListen, listen } from '../speech.js';
 import { normalize, core, similarity } from '../answer.js';
 import { esc, fr, frPlain, on, icon, fnChip, playBtn, hueStyle, toast, sheet, plural } from '../ui.js';
+import { onSingleTap } from '../dictionary.js';
 
 export function renderDialogues(head = '<h1>Dialogues</h1>') {
   const html = `
@@ -115,7 +116,7 @@ function readView(d, head) {
   const bind = (root) => {
     on(root, 'click', 'mark.mv', (el) => {
       const s = spans[Number(el.dataset.k)];
-      moveSheet(s, plainText(d.lines[s.line][1]));
+      onSingleTap(() => moveSheet(s, plainText(d.lines[s.line][1])));
     });
     on(root, 'change', '[data-act="en"]', (el) => {
       state.settings.showEn = el.checked;

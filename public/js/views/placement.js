@@ -7,10 +7,13 @@ import { FN_BY_ID } from '../data/functions.js';
 import { state, save, addChatXp, chatXpToday } from '../store.js';
 import { messageXp, placementFinishXp } from '../xp.js';
 import { aiStatus, post } from '../api.js';
+import { maybeGenerateScene } from '../custom-scenes.js';
 import { canListen, listen } from '../speech.js';
 import { recordVocab } from '../vocab.js';
+import { seedFromPlacement } from '../knowledge.js';
 import { enter, pop } from '../anim.js';
 import { esc, fr, frPlain, on, icon, hueStyle, toast, plural } from '../ui.js';
+import { avatar } from '../avatars.js';
 
 export const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const CEFR_NAME = { A1: 'Beginner', A2: 'Elementary', B1: 'Intermediate', B2: 'Upper intermediate', C1: 'Advanced', C2: 'Mastery' };
@@ -18,8 +21,8 @@ const TOPICS = ['Ma ville', 'Le travail', 'La musique', 'Un voyage récent', 'Le
 const LANGS = ['English', 'Español', 'Português', 'Lingala', 'Kiswahili', 'العربية', 'Deutsch', 'Italiano', '中文', 'Other…'];
 const DURATIONS = [3, 5, 10, 15];
 
-// The app's coach levels go from A2 to C1.
-export const appLevel = (cefr) => (cefr === 'A1' || cefr === 'A2' ? 'A2' : cefr === 'C2' ? 'C1' : cefr);
+// The app's levels (coach and scenes) go from A1 to C1; a C2 result gets C1 content.
+export const appLevel = (cefr) => (cefr === 'C2' ? 'C1' : cefr);
 export const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 
 export function chatStats(messages) {
@@ -121,7 +124,7 @@ export function bubble(m, { plain = false } = {}) {
     .map((p) => (p.lang === 'native' ? `<div class="native-line" lang="und"><span class="mono">${esc(m.native || 'Translation')}</span>${esc(p.text)}</div>` : `<div class="fr-line">${f(p.text)}</div>`))
     .join('');
   const frText = m.segments.filter((p) => p.lang === 'fr').map((p) => p.text).join(' ');
-  return `<div class="msg a${m.support === 'translated' ? ' translated' : ''}"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble">${parts}</div><button class="icon-btn play" data-say="${esc(frText)}" aria-label="Listen">${icon('play')}</button></div>`;
+  return `<div class="msg a${m.support === 'translated' ? ' translated' : ''}">${avatar('placement', { hue: 30, size: 'sm' })}<div class="bubble">${parts}</div><button class="icon-btn play" data-say="${esc(frText)}" aria-label="Listen">${icon('play')}</button></div>`;
 }
 
 function startLive(root, { topic, minutes, native }) {
@@ -157,7 +160,7 @@ function startLive(root, { topic, minutes, native }) {
   const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
   const render = (typing = false) => {
     const empty = !session.messages.length && !typing;
-    msgs.innerHTML = (empty ? hint : '') + session.messages.map((m) => bubble(m, { plain: true })).join('') + (typing ? `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '');
+    msgs.innerHTML = (empty ? hint : '') + session.messages.map((m) => bubble(m, { plain: true })).join('') + (typing ? `<div class="msg a typing">${avatar('placement', { hue: 30, size: 'sm' })}<div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '');
     scroll();
   };
   const elapsed = () => (startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0);
@@ -270,6 +273,7 @@ function startLive(root, { topic, minutes, native }) {
       session.xp = (session.xp || 0) + bonus;
       addChatXp(bonus);
       save();
+      maybeGenerateScene('placement'); // the topic they chose can shape a personal scene
       location.hash = `#/placement/${session.id}`;
     } catch (err) {
       save();
@@ -286,6 +290,7 @@ function startLive(root, { topic, minutes, native }) {
 function applyLevel(report) {
   const lvl = appLevel(report.level);
   if (lvl) state.settings.level = lvl;
+  seedFromPlacement(report.level); // common words below this level start as known
 }
 
 // --- Report -------------------------------------------------------------------------------

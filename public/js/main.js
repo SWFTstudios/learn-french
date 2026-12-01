@@ -18,14 +18,19 @@ import { renderSprint, nextScene } from './views/sprint.js';
 import { renderPlacement } from './views/placement.js';
 import { conversationsHtml, bindConversations, renderConversation } from './views/conversations.js';
 import { structuresHtml, legendHtml, bindAnatomyPopover } from './views/structures.js';
+import { renderGrammar, renderGrammarPage } from './views/grammar.js';
 import { startOnboarding, shouldOnboard } from './views/onboarding.js';
 import { account, loadAccount, resetEverything } from './account.js';
 import { startConnectivity } from './connectivity.js';
 import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
-import { SCENES } from './data/scenes.js';
+import { scenesShelfHtml, sceneProgress } from './views/scenes.js';
+import { maybeGenerateScene } from './custom-scenes.js';
 import { enter, transition, countUp, swapIn } from './anim.js';
+import { bindDictionary, onSingleTap } from './dictionary.js';
+import { renderMyWords, myWordsSub } from './views/mywords.js';
+import { seedFromPlacement } from './knowledge.js';
 
 const app = document.getElementById('app');
 
@@ -164,7 +169,7 @@ function renderToday() {
     <a href="#/sprint" class="hero hero-today sprint-hero">
       <div class="hero-row">
         <div class="hero-text">
-          <span class="hero-label">${sprintDone ? 'Sprint done today' : "Today's sprint"}</span>
+          <span class="hero-label">${sprintDone ? (scene.custom ? 'Sprint done · next one is made for you' : 'Sprint done today') : scene.custom ? "Today's sprint · Made for you" : "Today's sprint"}</span>
           <span class="hero-title">${esc(scene.en)}</span>
           <span class="hero-sub">${sprintDone ? 'Run another scene if you have a minute' : `${steps} short steps · about ${mins} min`}</span>
         </div>
@@ -221,10 +226,12 @@ function renderToday() {
 // Every shelf in the Library. `glow` tints its card; `icon` is its mark.
 const LIB_TABS = [
   { id: 'moves', label: 'Moves', icon: 'library', glow: 'blue', sub: () => `${PATTERNS.length} phrases` },
-  { id: 'scenes', label: 'Scenes', icon: 'target', glow: 'yellow', sub: () => `${Object.keys(state.scenes || {}).length} of ${SCENES.length} done` },
+  { id: 'grammar', label: 'How French works', icon: 'eye', glow: 'teal', sub: () => 'Tenses, verbs, patterns' },
+  { id: 'scenes', label: 'Scenes', icon: 'target', glow: 'yellow', sub: () => `${sceneProgress().done} of ${sceneProgress().total} done` },
   { id: 'dialogues', label: 'Dialogues', icon: 'coach', glow: 'coral', sub: () => 'Scenes to replay' },
   { id: 'upgrades', label: 'Say it better', icon: 'sparkle', glow: 'yellow', sub: () => 'Rewrites' },
   { id: 'spoken', label: 'Spoken French', icon: 'wave', glow: 'teal', sub: () => 'Slang & shortcuts' },
+  { id: 'mine', label: 'My words', icon: 'layers', glow: 'teal', sub: () => myWordsSub() },
   { id: 'words', label: 'Vocabulary', icon: 'book', glow: 'violet', sub: () => `${WORD_SETS.reduce((n, s) => n + s.items.length, 0)} words` },
   { id: 'notebook', label: 'Notebook', icon: 'bookmark', glow: 'white', sub: () => (state.notebook.length ? plural(state.notebook.length, 'line') + ' kept' : 'Lines you kept') },
   { id: 'structures', label: 'Sentence frames', icon: 'pen', glow: 'blue', sub: () => 'Frame + slot' },
@@ -238,7 +245,7 @@ const libHead = (active) => `<header class="lib-head"><a href="#/library" class=
 // The Library's front page: where you left off, then one card per shelf.
 function renderLibrary() {
   const scene = nextScene();
-  const done = Object.keys(state.scenes || {}).length;
+  const { done, total } = sceneProgress();
   return `
   <header class="page-head">
     <h1>Library</h1>
@@ -249,29 +256,14 @@ function renderLibrary() {
       <div class="hero-text"><span class="hero-label">Pick up where you left off</span><span class="hero-title sm">Scenes · ${esc(scene.en)}</span></div>
       ${icon('next', 'chev')}
     </div>
-    <div class="hero-meter"><div class="meter"><div style="width:${Math.round((done / SCENES.length) * 100)}%"></div></div><span>${done} of ${SCENES.length}</span></div>
+    <div class="hero-meter"><div class="meter"><div style="width:${Math.round((done / total) * 100)}%"></div></div><span>${done} of ${total}</span></div>
   </a>
   <div class="shelves">
     ${LIB_TABS.filter((t) => t.id !== 'scenes').map((t) => `<a href="#/library/${t.id}" class="shelf glow-${t.glow}"><span class="shelf-ic">${icon(t.icon)}</span><span><strong>${esc(t.label)}</strong><span>${esc(t.sub())}</span></span></a>`).join('')}
   </div>`;
 }
 
-function renderScenes() {
-  return `
-  ${libHead('scenes')}
-  <p class="lede">Learn the thought, not just the translation. Each scene starts with something you want to say, then shows the natural French and the near-alternatives that would change the meaning.</p>
-  <div class="scene-grid">
-    ${SCENES.map((sc, n) => {
-      const done = state.scenes?.[sc.id];
-      return `<a class="scene-card${done ? ' done' : ''}" href="#/sprint?scene=${sc.id}">
-        <span class="mono muted">${String(n + 1).padStart(2, '0')}${done ? ` · ${icon('check')} done` : ''}</span>
-        <h3 class="voice">${fr(sc.title)}</h3>
-        <p>${esc(sc.en)}</p>
-        <div class="caption sm">“${esc(sc.say.en)}”</div>
-      </a>`;
-    }).join('')}
-  </div>`;
-}
+const renderScenes = () => scenesShelfHtml(libHead('scenes'));
 
 function renderMoves() {
   const counts = new Map();
@@ -433,7 +425,8 @@ function bindMove(root, query) {
   const items = [...list.querySelectorAll('.phrase')].map((li) => PATTERNS.find((p) => p.id === li.dataset.id));
   on(list, 'click', '.phrase-main', (el, e) => {
     if (e.target.closest('button')) return;
-    openMoveSheet(items, items.findIndex((p) => p.id === el.closest('.phrase').dataset.id));
+    const id = el.closest('.phrase').dataset.id;
+    onSingleTap(() => openMoveSheet(items, items.findIndex((p) => p.id === id)), e.detail ? 300 : 0);
   });
   // Rows stay keyboard-reachable: Enter or Space opens the sheet.
   list.querySelectorAll('.phrase-main').forEach((el) => {
@@ -584,8 +577,8 @@ function renderSettings() {
   <a class="card acct-link" href="#/account">${icon('user')}<span><strong>${account.user ? esc(account.user.email) : 'Create an account'}</strong><small>${account.user ? 'Your plan, sync and vocabulary' : 'Save your progress, sync devices and unlock the AI coach free for a few days'}</small></span>${icon('next')}</a>
   <form class="card settings" id="settings">
     <label>Your level
-      <select name="level">${['A2', 'B1', 'B2', 'C1'].map((l) => `<option${s.level === l ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <small>The coach pitches its French at this level.</small>
+      <select name="level">${['A1', 'A2', 'B1', 'B2', 'C1'].map((l) => `<option${s.level === l ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <small>The coach and your daily scenes are pitched at this level.</small>
     </label>
     <label>Daily goal
       <select name="goal">${[15, 30, 50, 80].map((g) => `<option value="${g}"${s.goal === g ? ' selected' : ''}>${g} xp</option>`).join('')}</select>
@@ -707,6 +700,7 @@ export function route() {
     if (!tab) html = renderLibrary();
     else if (tab === 'scenes') html = renderScenes();
     else if (tab === 'dialogues') ({ html, bind } = renderDialogues(libHead('dialogues')));
+    else if (tab === 'mine') ({ html, bind } = renderMyWords(libHead('mine'), query));
     else if (tab === 'moves') [html, bind] = [renderMoves(), bindMoves];
     else if (tab === 'upgrades') html = renderUpgrades();
     else if (tab === 'spoken') html = renderSpoken();
@@ -715,11 +709,13 @@ export function route() {
     else if (tab === 'conversations') [html, bind] = [`${libHead('conversations')}${conversationsHtml()}`, bindConversations];
     else if (tab === 'notebook') [html, bind] = [renderNotebook(), bindNotebook];
     else if (tab === 'resources') html = renderResources();
+    else if (tab === 'grammar') ({ html, bind } = renderGrammar(libHead('grammar')));
     else html = notFound();
   } else if (a === 'move') [active, html, bind] = ['library', renderMove(b), bindMove];
   else if (a === 'words') [active, html, bind] = ['library', renderWordSet(b), bindPhrases];
   else if (a === 'dialogues') ({ html, bind } = renderDialogues(libHead('dialogues'))), (active = 'library');
   else if (a === 'dialogue') ({ html, bind } = renderDialogue(b, query)), (active = 'library');
+  else if (a === 'grammar') ({ html, bind } = renderGrammarPage(b)), (active = 'library');
   else if (a === 'sprint') ({ html, bind } = renderSprint(query)), (opts = { bare: true });
   else if (a === 'practice' && b === 'go') ({ html, bind } = renderSession(query)), (active = 'practice'), (opts = { bare: true });
   else if (a === 'practice') ({ html, bind } = renderPractice()), (active = 'practice');
@@ -778,6 +774,12 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 
 window.addEventListener('hashchange', route);
 bindAnatomyPopover();
+bindDictionary();
+// Learners who took a placement before My words existed: start their library from it.
+{
+  const pl = (state.placements || []).find((p) => p.report?.level);
+  if (pl && !state.knowSeeded) seedFromPlacement(pl.report.level);
+}
 on(document, 'click', '[data-act="tour"]', () => startOnboarding());
 if (shouldOnboard()) setTimeout(startOnboarding, 350);
 on(document, 'click', '[data-act="hide-legend"]', () => {
@@ -800,7 +802,8 @@ route();
 // Offline indicator, connection tracking and the learner's account (sync starts once signed in).
 startConnectivity();
 mountNetIndicator();
-loadAccount();
+// Once we know who's signed in, maybe prepare a "Made for you" scene in the background.
+loadAccount().finally(() => maybeGenerateScene('start'));
 
 // An AI request was refused for an account reason: say why, and what to do.
 const GATES = {

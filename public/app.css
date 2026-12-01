@@ -1502,3 +1502,222 @@ body[data-glow="practice"] .segbar > div { background: linear-gradient(90deg, #1
   .composer { bottom: calc(70px + env(safe-area-inset-bottom)); }
   .main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
+
+/* --- Portraits ------------------------------------------------------------------------------------ */
+
+.avatar.pic { padding: 0; overflow: hidden; border-radius: 50%; background: hsl(var(--h) 55% 45%); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14), 0 6px 14px -6px rgba(0, 0, 0, 0.6); }
+.avatar.pic svg { display: block; width: 100%; height: 100%; }
+.partner-card .avatar.pic { width: 76px; height: 76px; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22), 0 14px 28px -10px rgba(0, 0, 0, 0.7); }
+.chat-head .avatar.pic { width: 52px; height: 52px; }
+
+/* --- Dictionary (double-tap a word) ---------------------------------------------------------------
+   The tapped word glows light blue in place; the card explains it. */
+
+:root { --dict-glow: #2338ff; --dict-halo: rgba(35, 56, 255, 0.22); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dict-glow: #a9c4ff; --dict-halo: rgba(120, 160, 255, 0.75); } }
+:root[data-theme="dark"] { --dict-glow: #a9c4ff; --dict-halo: rgba(120, 160, 255, 0.75); }
+html { touch-action: manipulation; } /* double tap opens the dictionary instead of zooming */
+mark.dict-hit { background: transparent; color: var(--dict-glow); text-shadow: 0 0 10px var(--dict-halo), 0 0 2px var(--dict-halo); border-radius: 4px; transition: color 0.4s, text-shadow 0.4s; animation: dict-pulse 0.5s var(--ease); }
+mark.dict-hit.fading { color: inherit; text-shadow: none; }
+@keyframes dict-pulse { from { text-shadow: 0 0 22px var(--dict-halo), 0 0 6px var(--dict-halo); } }
+
+.sheet-dict { max-width: 600px; padding-top: 26px; }
+.dict { display: flex; flex-direction: column; gap: 14px; }
+.dict-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-right: 52px; }
+.dict-title { min-width: 0; }
+.dict-word { margin: 0; font: 650 clamp(2rem, 8vw, 2.75rem)/1.05 var(--voice); color: var(--dict-glow); text-shadow: 0 0 18px var(--dict-halo); overflow-wrap: anywhere; }
+.dict-ipa { margin: 4px 0 0; color: var(--muted); font-family: var(--mono); font-size: 0.9rem; min-height: 1.2em; }
+.dict-tools { display: flex; gap: 8px; flex: none; }
+.dict-tools .round-btn.on { color: var(--teal-ink); }
+.dict-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.dict-tags:empty { display: none; }
+.dict-tags .pill { font-family: var(--ui); font-size: 0.8125rem; text-transform: capitalize; }
+.dict-course { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 600; }
+.dict-means { margin: 0; font: 700 1.375rem/1.3 var(--ui); }
+.dict-means span { color: var(--muted); }
+.dict-ctx { padding: 14px 18px; border-radius: 20px; cursor: default; }
+.dict-ctx p { margin: 6px 0 0; font: 500 1.0625rem/1.5 var(--voice); }
+.dict-here-en { margin: -4px 0 0; color: var(--ink-2); }
+.dict-form { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--ink-2); font-size: 0.9375rem; }
+.dict-form .ic { width: 16px; height: 16px; margin-top: 3px; color: var(--blue-ink); }
+.dict-head-fr { font-weight: 700; color: var(--ink); }
+.dict-h { display: block; margin: 6px 0 0; font: 600 0.8125rem var(--ui); letter-spacing: 0.02em; color: var(--muted); }
+.dict .swaps { margin: 0; }
+.dict .swaps li { background: var(--soft-flat); }
+.dict .note { margin: 0; }
+.dict-off { margin: 0; padding: 12px 14px; border-radius: 16px; background: var(--soft-flat); color: var(--ink-2); font-size: 0.9375rem; }
+.dict-loading { display: flex; flex-direction: column; gap: 8px; }
+.dict-loading i { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--soft-flat), var(--line-2), var(--soft-flat)); background-size: 200% 100%; animation: dict-shimmer 1.2s linear infinite; }
+.dict-loading i:nth-child(1) { width: 60%; height: 22px; }
+.dict-loading i:nth-child(2) { width: 90%; }
+.dict-loading i:nth-child(3) { width: 75%; }
+@keyframes dict-shimmer { to { background-position: -200% 0; } }
+.dict-level { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 22px; background: var(--well); box-shadow: var(--well-shadow); }
+.dict-level button { min-height: 44px; padding: 0 6px; border: 0; border-radius: 18px; background: none; color: var(--muted); font: 600 0.875rem var(--ui); cursor: pointer; }
+.dict-level button[aria-checked="true"] { background: var(--soft); box-shadow: var(--soft-shadow); color: var(--ink); }
+.dict-level .lvl-known[aria-checked="true"] { color: var(--teal-ink); }
+.dict-level .lvl-some[aria-checked="true"] { color: var(--yellow-ink); }
+.dict-level .lvl-new[aria-checked="true"] { color: var(--coral-ink); }
+
+/* --- My words ------------------------------------------------------------------------------------------ */
+
+.know-stats { margin-bottom: 14px; }
+.know-stats .stat { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 16px; padding: 6px 0; }
+.know-stats .stat[aria-pressed="true"] { background: var(--soft); box-shadow: var(--soft-shadow); }
+.know-stats .stat b { font-size: 1.75rem; }
+.know-known b { color: var(--teal-ink); }
+.know-some b { color: var(--yellow-ink); }
+.know-new b { color: var(--coral-ink); }
+@media (min-width: 900px) { .know-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; padding: 18px 8px; } .know-stats .stat { align-items: center; } .know-stats .stat-streak { display: flex; } }
+.know-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+@media (min-width: 900px) { .know-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.know-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; border-radius: 20px; background: var(--glass); box-shadow: var(--glass-shadow); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform 0.25s var(--spring); }
+.know-row:hover { transform: translateY(-2px); }
+.know-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.know-fr { font: 600 1.125rem/1.3 var(--voice); overflow-wrap: anywhere; }
+.know-meta { color: var(--muted); font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.know-pill { flex: none; padding: 4px 10px; border-radius: 999px; font: 600 0.75rem var(--ui); background: var(--soft-flat); }
+.know-pill.know-known { color: var(--teal-ink); background: color-mix(in srgb, var(--teal-ink) 14%, transparent); }
+.know-pill.know-some { color: var(--yellow-ink); background: color-mix(in srgb, var(--yellow-ink) 14%, transparent); }
+.know-pill.know-new { color: var(--coral-ink); background: color-mix(in srgb, var(--coral-ink) 14%, transparent); }
+
+/* ==============================================================================
+   How French works (Library → grammar shelf) and the conjugation drill.
+   Reuses the calm-glass surfaces; everything here is layout plus a few small marks.
+   ===================================================================================== */
+
+.gm-groups { margin-top: 8px; }
+.gm-drill-card { margin-top: 16px; }
+.gm-list { display: grid; gap: 12px; }
+.gm-list .row-card + .row-card { margin-top: 0; }
+.gm-verbs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gm-verbs .row-card { padding: 16px; gap: 8px; }
+.gm-verbs .row-card strong { font-size: 1.1875rem; }
+.gm-verbs .row-card > span > span { font-size: 0.9375rem; }
+@media (min-width: 720px) {
+  .gm-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .gm-verbs { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+}
+
+.gm-card { padding: 20px 22px; border-radius: var(--r); }
+.gm-card + .gm-card { margin-top: 12px; }
+.gm-card p { margin: 0; line-height: 1.5; }
+.gm-card p + .gm-scroll, .gm-card p + .gm-chips { margin-top: 12px; }
+.gm-card .gm-chips + p { margin-top: 10px; }
+.gm-h { margin: 0 0 8px; font: 700 1.0625rem/1.3 var(--ui); }
+
+/* Wide tables scroll inside their own box, never the page. */
+.gm-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.gm-scroll > .compare { margin: 0; }
+.gm-endings { margin: 12px 0 0; }
+.gm-endings th { width: 34%; padding: 10px 12px 10px 0; text-align: left; vertical-align: top; color: var(--muted); font: 600 0.875rem/1.35 var(--ui); text-transform: none; letter-spacing: 0; border-bottom: 1px solid var(--line); }
+.gm-endings td { font-size: 1rem; }
+.gm-endings tr:last-child th, .gm-endings tr:last-child td { border-bottom: 0; }
+
+/* Conjugation tables: one tense of one verb, a play button per row. */
+.gm-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.gm-conj { margin: 0; padding: 14px 16px 6px; border-radius: var(--r); background: var(--glass); box-shadow: var(--glass-shadow); min-width: 0; }
+.gm-conj figcaption { font: 700 1rem var(--ui); color: var(--teal-ink); margin-bottom: 2px; }
+.gm-conj .compare { margin: 0; }
+.gm-conj td { padding: 4px 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.gm-conj tr:last-child td { border-bottom: 0; }
+.gm-conj .icon-btn { width: 40px; height: 40px; flex: none; }
+
+.gm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.gm-chips .chip { min-height: 36px; padding: 6px 14px; font-size: 0.9375rem; background: var(--soft-flat); border: 0; white-space: normal; }
+.gm-examples .phrase-fr { overflow-wrap: anywhere; }
+.gm-trap { margin-top: 20px; font-size: 0.9375rem; line-height: 1.5; padding: 14px 16px; }
+.gm-trap strong { color: var(--coral-ink); }
+.gm-drill { display: flex; margin: 28px 0 8px; }
+.gm-drill .btn { flex: 1; max-width: 420px; white-space: normal; text-align: center; }
+.gm-tip strong { color: var(--teal-ink); }
+
+/* Contrast pages: each pair is one card, stacked on phones, side by side from 640px. */
+.gm-pairs, .gm-triggers { display: grid; gap: 12px; }
+.gm-pair { display: grid; grid-template-columns: minmax(0, 1fr); border-radius: var(--r); overflow: hidden; }
+.gm-half, .gm-trig { display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; min-width: 0; }
+.gm-half + .gm-half { box-shadow: inset 0 1px 0 var(--line); }
+.gm-half-k { font-size: 0.8125rem; font-weight: 700; color: var(--teal-ink); }
+.gm-half-1 .gm-half-k { color: var(--coral-ink); }
+.gm-half-fr { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font: 500 1.125rem/1.35 var(--voice); }
+.gm-half-fr .icon-btn, .gm-gender td .icon-btn { width: 36px; height: 36px; vertical-align: middle; }
+.gm-half-en { color: var(--muted); font-size: 0.9375rem; }
+.gm-trig { border-radius: 20px; }
+.gm-trig-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.gm-trig-top strong { font-size: 1.0625rem; }
+@media (min-width: 640px) {
+  .gm-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gm-half + .gm-half { box-shadow: inset 1px 0 0 var(--line); }
+  .gm-triggers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.gm-mood.subj { background: var(--violet-ink); color: var(--bg); }
+.gm-mood.ind { background: var(--soft-flat); color: var(--ink-2); }
+.gm-etre { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.gm-etre-v { display: flex; flex-direction: column; padding: 12px 14px; border-radius: 16px; background: var(--glass); box-shadow: var(--glass-shadow); font-weight: 600; }
+.gm-etre-v b { color: var(--teal-ink); font-size: 1.125rem; }
+.gm-etre-v small { color: var(--muted); font-weight: 500; }
+
+/* Verb pages: présent table beside the four key stems. */
+.gm-verb-top { grid-template-columns: minmax(0, 1fr); }
+.gm-stems { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.gm-stem { display: flex; flex-direction: column; gap: 4px; min-height: 96px; padding: 14px 16px; border-radius: 20px; min-width: 0; }
+.gm-stem-k { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
+.gm-stem strong { font-size: 1.125rem; color: var(--teal-ink); overflow-wrap: anywhere; }
+.gm-stem > span:last-child { font-size: 0.9375rem; overflow-wrap: anywhere; }
+@media (min-width: 720px) { .gm-verb-top { grid-template-columns: minmax(240px, 1fr) minmax(0, 1.3fr); align-items: start; } }
+.gm-all .compare { min-width: 760px; }
+.gm-all td { font-size: 0.9375rem; white-space: nowrap; }
+.gm-all th { white-space: nowrap; }
+
+/* Word patterns */
+.gm-patterns { display: grid; gap: 12px; }
+@media (min-width: 720px) { .gm-patterns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+.gm-pattern { padding: 18px 20px; border-radius: var(--r); min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.gm-pattern .note { margin: auto 0 0; }
+.gm-swap { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 1.125rem; }
+.gm-swap strong { color: var(--teal-ink); font-size: 1.25rem; }
+.gm-g { margin-left: auto; }
+.gm-g.f { background: rgb(255 106 87 / 0.18); color: var(--coral-ink); }
+.gm-g.m { background: rgb(82 99 255 / 0.16); color: var(--blue-ink); }
+.gm-pairs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gm-pairs-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 40px; }
+.gm-pairs-list li > span:first-child { color: var(--muted); }
+.gm-pairs-list .icon-btn { width: 36px; height: 36px; }
+.gm-en { font-size: 0.875rem; flex-basis: 100%; margin-top: -4px; }
+@media (min-width: 720px) { .gm-en { flex-basis: auto; margin-top: 0; } }
+.gm-gender { min-width: 480px; }
+.gm-gender td { vertical-align: middle; }
+
+/* Practice: the conjugation prompt (verb · tense · person). */
+.conj-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.conj-prompt > span { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border-radius: 999px; background: var(--soft-flat); font-weight: 650; }
+.conj-verb { font: 650 clamp(1.35rem, 5vw, 1.75rem)/1.2 var(--voice); background: none !important; padding-left: 0 !important; }
+.conj-tense { color: var(--teal-ink); }
+.conj-person { color: var(--yellow-ink); }
+=======
+/* =====================================================================================
+   Scenes by level and "Made for you" (Library → Scenes, the Sprint's scene step,
+   the onboarding level picker). Colours come from tokens, so light and dark both work.
+   ===================================================================================== */
+
+.scene-group + .scene-group { margin-top: 8px; }
+.scene-group .section-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 4px; }
+.scene-group .section-title .ic { width: 20px; height: 20px; color: var(--violet-ink); }
+.scene-group .section-title .pill { font-size: 0.72rem; }
+.level-tag { display: inline-grid; place-items: center; min-width: 44px; height: 30px; padding: 0 10px; border-radius: 15px; background: var(--soft-flat); color: var(--ink); font: 700 0.875rem var(--mono); }
+.group-sub { margin: 0 0 14px; color: var(--muted); font-size: 0.9375rem; }
+.scene-card { min-width: 0; overflow-wrap: anywhere; }
+.scene-card.made { background: radial-gradient(90% 90% at 100% 0%, rgb(140 110 255 / calc(var(--glow-a) * 1.3)), rgb(140 110 255 / 0) 65%), var(--glass); }
+.scene-card.made .mono:first-child { color: var(--violet-ink); }
+@media (max-width: 420px) { .scene-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* The Sprint's scene step: a quiet label and one line on why this scene was made. */
+.scene-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.made-pill { gap: 6px; color: var(--violet-ink); background: color-mix(in srgb, var(--violet-ink) 14%, transparent); }
+.made-pill .ic { width: 13px; height: 13px; }
+.made-why { margin: 8px 0 0; color: var(--muted); font-size: 0.9375rem; }
+
+/* Onboarding: five levels in the picker. */
+.seg.seg-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.seg-5 span { padding: 9px 1px; }
+.seg-5 small { font-size: 0.6rem; overflow-wrap: anywhere; hyphens: auto; }

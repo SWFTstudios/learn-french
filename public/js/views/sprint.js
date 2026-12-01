@@ -18,13 +18,17 @@ import { speak, stop } from '../speech.js';
 import { enter, pop } from '../anim.js';
 import { esc, fr, icon, playBtn, hueStyle, plural } from '../ui.js';
 import { playerHtml, mountPlayer, attemptHtml, choices, gradeBar } from './practice.js';
+import { pickScene } from '../scene-rules.js';
+import { customScenes, maybeGenerateScene } from '../custom-scenes.js';
 
 const KIND = { best: 'Natural', also: 'Also works', shift: 'Changes the meaning' };
 
-export function nextScene() {
-  const done = state.scenes || {};
-  return SCENES.find((s) => !done[s.id]) || [...SCENES].sort((a, b) => (done[a.id]?.at || 0) - (done[b.id]?.at || 0))[0];
+// Level-aware, with "Made for you" scenes taking every other turn (see scene-rules.js).
+export function nextScene(st = state) {
+  return pickScene(st, SCENES, customScenes(st));
 }
+
+export const sceneById = (id, st = state) => SCENE_BY_ID.get(id) || customScenes(st).find((s) => s.id === id) || null;
 
 function earSteps(n, rand = Math.random) {
   const spans = DIALOGUES.flatMap((d) =>
@@ -48,13 +52,13 @@ function earSteps(n, rand = Math.random) {
 }
 
 export function buildSprint({ sceneId, rand = Math.random } = {}) {
-  const scene = SCENE_BY_ID.get(sceneId) || nextScene();
+  const scene = sceneById(sceneId) || nextScene();
   const ctx = { scene, attempt: '' };
   const warm = buildSession({ cards: state.cards, maxNew: 0, maxDue: 4, rand });
   const steps = [];
   if (warm.length) steps.push({ type: 'chapter', n: '01', title: 'Warm-up', sub: `${plural(warm.filter((s) => s.type !== 'intro').length, 'quick review')} from earlier` }, ...warm);
   steps.push(
-    { type: 'chapter', n: warm.length ? '02' : '01', title: 'The scene', sub: scene.en },
+    { type: 'chapter', n: warm.length ? '02' : '01', title: scene.custom ? 'Made for you' : 'The scene', sub: scene.en },
     { type: 'scene-say', ctx },
     { type: 'scene-reveal', ctx },
     { type: 'scene-contrast', ctx },
@@ -104,6 +108,8 @@ function finishScene(scene, stats) {
     state.chats.cousin = chat;
   }
   save();
+  // A good moment to prepare the next personal scene, quietly in the background.
+  maybeGenerateScene('sprint');
 }
 
 // --- Step renderers ---------------------------------------------------------------------
@@ -124,7 +130,8 @@ const RENDERERS = {
   'scene-say'(step, ctx) {
     const s = step.ctx.scene;
     ctx.stage.innerHTML = `
-      <div class="scene-head"><span class="eyebrow">${esc(s.place)}</span></div>
+      <div class="scene-head"><span class="eyebrow">${esc(s.place)}</span>${s.custom ? `<span class="pill made-pill">${icon('sparkle')}Made for you</span>` : ''}</div>
+      ${s.custom && s.reason ? `<p class="made-why">${esc(s.reason)}</p>` : ''}
       <p class="situation">${esc(s.situation)}</p>
       <div class="intent-card">
         <span class="mono muted">You want to say</span>

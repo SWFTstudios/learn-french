@@ -110,8 +110,10 @@ test('cloze finds the phrase in its example', () => {
   assert.equal(c.answer, 'du coup');
   assert.equal(c.before + c.answer + c.after, p.ex.fr);
   // Most items should be usable as a cloze.
-  const ok = ITEMS.filter((i) => i.kind !== 'upgrade' && clozeOf(i)).length;
-  assert.ok(ok / ITEMS.filter((i) => i.kind !== 'upgrade').length > 0.6, `only ${ok} clozes`);
+  // Conjugation forms are drilled by their own question types, never as clozes.
+  const phrases = ITEMS.filter((i) => i.kind !== 'upgrade' && i.kind !== 'conj');
+  const ok = phrases.filter((i) => clozeOf(i)).length;
+  assert.ok(ok / phrases.length > 0.6, `only ${ok} clozes`);
 });
 
 test('multiple-choice questions include the answer exactly once', () => {

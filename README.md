@@ -2,7 +2,7 @@
 
 **Parlons** is a web app for getting better at French *conversation*. It teaches you to spot the patterns in how French people talk, and gives you natural phrases and advanced vocabulary for saying what you mean.
 
-It's built for intermediate learners (B1 → C1) who can already get by and want to sound natural.
+It's built for learners who want to sound natural, from first conversations (A1) to fine nuance (C1).
 
 ## The Sprint: one loop, about 7 minutes a day
 
@@ -13,7 +13,27 @@ The home screen leads with a single continuous session, designed for fast progre
 3. **Your ear:** three lines from the dialogues, played with no text. Catch the move you heard.
 4. **Use it:** the scene becomes an accepted challenge in a chat with Joey, so you use the pattern in conversation while it's fresh. The scene's patterns join your reviews the next day.
 
-There are 10 scenes (intentions, invitations, changed plans, asking what someone meant, polite follow-ups, talking about learning, regret, near misses, favours, gentle doubt), written from [`lessons/conversational-french.md`](lessons/conversational-french.md). Each follows the lesson template: setting, intention, natural French, alternatives with nuance, a grammar contrast, a dialogue and transfer prompts. All of them are also under **Library → Scenes**.
+### Scenes for every level
+
+There are 27 built-in scenes, at least five per level, written from [`lessons/conversational-french.md`](lessons/conversational-french.md). Each follows the lesson template: setting, intention, natural French, alternatives with nuance, a grammar contrast, a dialogue and transfer prompts.
+
+| Level | Scenes | Language |
+| --- | --- | --- |
+| A1 | introducing yourself, ordering a coffee, asking the way, saying what you like, asking a price | present tense, very common words, simple questions |
+| A2 | suggesting a plan, your weekend, tonight's plans, asking for another size, things you've never done | passé composé vs present, futur proche, ne… jamais |
+| B1 | intentions, changed plans, asking what someone meant, polite follow-ups, talking about learning, near misses, favours | imparfait vs passé composé, polite requests |
+| B2 | regret, gentle doubt, giving advice, conceding a point, passing on hearsay | conditional, si-clauses, concession, the subjunctive after doubt |
+| C1 | formal follow-ups, irony, disagreeing without contradicting, *avoir beau*, switching to *tu* | nuance, register, the subjunctive in careful speech |
+
+The Sprint picks scenes at your level (Settings → Your level, set by the placement conversation too; a C2 result gets C1 scenes): first the ones you haven't played at your level, then the level above (a stretch), then the level below, then whichever of those you played longest ago. **Library → Scenes** shows them all, grouped by level with yours first.
+
+### Made for you
+
+Behind the scenes the app also writes scenes for *you*, from what you choose to talk about and learn: your placement topics, the partners and missions you chat with and a few of your own recent messages, your notebook, and the patterns you're working on. They appear as **Made for you** with a one-line reason ("Because you talked about cooking with Inès") at the top of Library → Scenes, and play through exactly the same steps; their patterns join your reviews like any other scene's.
+
+- **When they're made:** quietly in the background, only when you're online and the AI is available to you: after a Sprint, a chat (a finished mission, or every few messages) or a placement, at most one every 2 hours and only while fewer than 3 are waiting; and on app start if fewer than 2 are waiting and none was made in the last 12 hours. If anything fails, nothing is shown and it simply tries again at the next moment.
+- **When they're played (the rule):** Sprints take turns. If a Made-for-you scene is waiting and the last scene you finished was a level scene, today's Sprint is the Made-for-you one; otherwise it's the next level scene.
+- **How:** the app sends a small profile (about 4 KB at most) to `/api/scene` (`src/scene.js`), which asks `claude-opus-5-5` at medium effort for one scene in the same JSON shape as the built-in ones. The Worker treats your text as data, never as instructions, and checks the answer (`public/js/scene-rules.js`: required fields, one natural option, a meaning-changing option, a contrast that matches, only real pattern ids, capped lengths). The app checks it again before keeping it. The 12 newest are kept in your progress and sync across devices.
 
 ## Placement conversation
 
@@ -23,7 +43,7 @@ There are 10 scenes (intentions, invitations, changed plans, asking what someone
 - **You text first, and that starts the clock.** Chloé, the partner, replies like a native speaker: natural French at normal complexity, on your topic, with real follow-up questions. Behind the scenes she runs it like an oral placement interview, inviting you to narrate the past, talk about plans, give opinions and imagine hypotheticals, and gently raising the difficulty when you cope.
 - **Help only when you really need it.** If you show you didn't understand ("pardon ?", "je comprends pas", an unrelated answer, a question in your own language), she re-says it in **simpler French**. Only if you're still lost does she give a short **translation into your language**, then carries straight on in French. Mistakes and short answers don't trigger help. There are no corrections and no hints during the test.
 - **Hidden assessment:** every reply carries an assessor note, a running CEFR estimate and whether you understood, which you never see. When time runs out (or you end early), a separate review of the whole transcript produces your **CEFR level (A1–C2)** with a confidence rating, a level for each skill (understanding, range, accuracy, fluency, interaction), strengths, priorities, corrections quoted from your own messages, and the conversation moves to learn first.
-- Your coach and chat partners then speak to you at the matching level (A2–C1). Past placements are kept on your device.
+- Your coach, chat partners and daily scenes then match your level (A1–C1; a C2 result gets C1 content). Past placements are kept on your device.
 
 The conversation runs on `claude-sonnet-5-5` for quick replies. The report uses `claude-opus-5-5` at medium effort (`src/placement.js`).
 
@@ -67,8 +87,12 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
 ## What's in it
 
 - **Today:** the Sprint, then a rail of next steps (spot the moves in today's dialogue, the move of the day, a 2-minute speaking prompt, scene progress), a daily XP goal, a streak and a weekly chart.
+- **Double-tap any French word** anywhere in the app: it glows blue and a dictionary card opens with the word's translations, what it means in that sentence, its form (e.g. "1st person of aller"), register, a usage note, examples and related words, plus where you've already met it in the course. The course matches show offline; the full entry comes from the AI (`/api/define`) and is kept on the device.
+- **My words** (Library): your own word and phrase library that fills itself. Every word gets a level, *Known*, *Getting there* or *New to you*, from what you do: using a word in a chat lifts it, getting it right in a lesson lifts it, looking it up or missing it drops it. After a placement conversation the most common words below your level start as known (`public/js/data/common-words.js`). Phrases take their level from their review cards. You can change any level by hand from the dictionary card.
+- **Conversation partners have faces:** an original illustrated portrait for each character (`public/js/avatars.js`).
 - **Library:** a front page with where you left off and one card per shelf.
   - **Moves:** 199 phrases in 16 conversation moves, each with a register label (casual / everyday / formal), an example in context, audio and usage notes. Searchable in French or English.
+  - **How French works:** the patterns underneath the phrases, in four groups. **Tenses & moods** (10: présent to impératif, each with when to use it, how it's built, endings, signal words, examples and a common trap), **Contrasts** (5, where the choice changes the meaning: imparfait vs passé composé, futur proche vs futur simple, conditionnel vs futur, être vs avoir, indicatif vs subjonctif), **Irregular verbs** (18, each with its présent table, key stems, all six tenses and the verbs that share its pattern) and **Word patterns** (16 English → French endings with false friends, gender by ending, prefixes, suffixes and word families). Every table comes from the conjugation engine, and each page has a *Drill this* button.
   - **Say it better:** 40 plain "textbook" sentences, each with a casual and a refined native alternative (*Je suis très fatigué* → *Je suis crevé* / *Je suis épuisé*).
   - **Spoken French:** the 10 rules textbooks skip (dropped *ne*, *on* for *nous*, *t'as*, questions by intonation, "Mon frère, il…", clefts, *ça*, *faut que*, tags, verlan), written vs spoken side by side.
   - **Vocabulary:** 94 words in 6 sets: power verbs (*aborder, susciter, s'avérer…*), idioms, casual French, nuanced adjectives, words for discussions, and false friends.
@@ -79,6 +103,7 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
   - **Spot:** the highlights are hidden and you hunt for them, either all moves or one kind ("find the 4 concessions"). This trains your ear to notice patterns.
   - **Shadow:** each line is spoken, then you get a timed pause to repeat it. If your browser supports speech recognition, it scores your pronunciation.
 - **Practice:** spaced repetition (an SM-2-style scheduler) across moves, vocabulary, upgrades and your notebook. Exercises get harder as you learn: meaning → *what is this phrase doing?* → fill the gap in context → type it in French → say it aloud. Misses come back later in the same session. Typing is forgiving: accents are optional, and *(e)* endings and small typos are accepted.
+  - **Conjugation:** 26 verbs (the 18 irregulars plus parler, finir, vendre, manger, commencer, appeler, acheter, préférer) in six tenses (présent, passé composé, imparfait, futur simple, conditionnel, subjonctif): 936 forms on the same spaced repetition. A new form is a choice between neighbours (*nous irons* or *nous irions*?); once known, you type it. Typing is strict on endings (one letter separates futur and conditionnel) but forgiving on accents, pronouns and *(e)* agreement, and if you type a real form of the wrong tense it tells you which.
 - **Coach (AI)**
   - **Conversation partners:** 8 characters (a friend at a café, a contrarian at dinner, a job interviewer, your landlord…). Each gives you a **mission** that needs specific moves. Every message you send gets a more natural version, the moves you used, a vocabulary upgrade and reply ideas.
   - **Say it naturally:** type what you want to say (in English or rough French) and get it back in three registers, with the reusable chunks and vocabulary upgrades pulled out.
@@ -103,12 +128,17 @@ public/              Static app (no build step), served from Cloudflare's edge
                      dialogue.js (Read/Spot/Shadow), coach.js
   js/anim.js         Motion helpers and page transitions
   js/adaptive.js     Evidence from chats feeding practice
-  js/data/scenes.js  Intention-first scenes used by the Sprint
+  js/data/scenes.js  Intention-first scenes used by the Sprint, A1 to C1
+  js/scene-rules.js  Which scene is next, and the checker for personalised scenes (shared with the Worker)
+  js/custom-scenes.js  "Made for you" scenes: the learner profile, when to ask, storing them
   js/data/           Course content: functions.js (moves + phrases), words.js,
                      upgrades.js, spoken.js, dialogues.js, resources.js,
                      prompts.js, scenarios.js
   js/content.js      All practisable items and practice tracks
   js/session.js      Builds practice sessions (pure, tested)
+  js/conjugate.js    Conjugation engine: forms, stems, glosses, strict answer check (pure, tested)
+  js/data/grammar.js "How French works": tenses, contrasts, irregular verbs, word patterns
+  js/views/grammar.js  The How French works shelf and its pages
   js/srs.js          Spaced-repetition scheduler
   js/answer.js       Forgiving answer checking for typed French
   js/store.js        Local storage, streaks, XP, notebook, backup
@@ -120,14 +150,15 @@ src/auth.js          Accounts: sign-up, email code, login, reset, delete (sessio
 src/sync.js          Progress sync to R2; usage.js, gate.js, entitlement.js: AI trial, limits, cost records
 migrations/          D1 schema (users, sessions, profiles, AI usage)
 src/coach.js         Prompts and JSON schemas for the coach features
+src/scene.js         "Made for you" scenes (/api/scene); scene-input.js checks what goes in and comes out
 src/placement.js     Placement conversation: per-turn partner and the final CEFR report
 src/claude.js        Shared Claude API call (structured output, refusal fallbacks, errors)
-tests/               Content integrity, answer checking, scheduler, session builder
+tests/               Content integrity, answer checking, scheduler, session builder, conjugation
 ```
 
-**AI models:** chat replies run on `claude-sonnet-5-5` for speed. "Say it naturally" and the pattern spotter run on `claude-opus-5-5`, where nuance matters most. All three use structured JSON output, low effort for quick responses, prompt caching, and server-side refusal fallbacks. The AI tags phrases with the same move ids as the library, so its output links back to the course.
+**AI models:** chat replies run on `claude-sonnet-5-5` for speed. "Say it naturally", the pattern spotter and "Made for you" scenes (at medium effort) run on `claude-opus-5-5`, where nuance matters most. All three use structured JSON output, low effort for quick responses, prompt caching, and server-side refusal fallbacks. The AI tags phrases with the same move ids as the library, so its output links back to the course.
 
-**Content rules:** dialogue markup is `[move:phrase]`. Never change an existing item `id` (`react.1`, `idioms.4`, …): saved progress is keyed by it. `npm test` checks that ids are unique, that every dialogue tag is a real move, and that every multiple-choice question has exactly one right answer.
+**Content rules:** dialogue markup is `[move:phrase]`. Never change an existing item `id` (`react.1`, `idioms.4`, `conj.aller.futur.nous`, …): saved progress is keyed by it. `npm test` checks that ids are unique, that every dialogue tag is a real move, and that every multiple-choice question has exactly one right answer.
 
 ## Develop
 

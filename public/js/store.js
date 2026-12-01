@@ -15,13 +15,15 @@ const defaults = () => ({
   notebook: [],
   chats: {}, // scenario id → [{ role, text, data? }]
   dialogues: {}, // id → { spotted: best fraction 0–1, read: true }
-  scenes: {}, // id → { at, score, runs }
+  scenes: {}, // id → { at, score, runs } (built-in and "Made for you" scenes)
+  customScenes: [], // "Made for you" scenes, newest first, at most 12; see custom-scenes.js
   settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue', nativeLanguage: 'English', anatomy: true, theme: 'auto' },
   conversations: [], // archived coach chats: [{ id, scenario, startedAt, endedAt, messages, xp, done }]
   chatXp: {}, // 'YYYY-MM-DD' → XP earned by texting (for the daily half-rate)
   placements: [], // [{ id, at, topic, minutes, native, elapsed, messages, report }]
   coachHistory: [],
   vocab: {}, // word → [times used, last used, first seen, source]; see vocab.js
+  know: {}, // word → [level 0–2, when, why, english, uses]; see knowledge.js
   removed: {}, // notebook id → when it was deleted, so a deletion survives syncing
   owner: null, // id of the account this device's data belongs to (never synced)
 });

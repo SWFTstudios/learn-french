@@ -8,9 +8,11 @@ import { FN_BY_ID, REGISTERS } from '../data/functions.js';
 import { state, save, addXp, addToNotebook, addChatXp, chatXpToday, archiveChat } from '../store.js';
 import { messageXp, movesOf } from '../xp.js';
 import { aiStatus, post } from '../api.js';
+import { maybeGenerateScene } from '../custom-scenes.js';
 import { speak, canListen, listen } from '../speech.js';
 import { recordVocab } from '../vocab.js';
 import { normalize } from '../answer.js';
+import { avatar } from '../avatars.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, plural } from '../ui.js';
 
 const statusBanner = () => `<div id="aiStatus"></div>`;
@@ -49,7 +51,7 @@ export function renderCoach() {
       const chat = state.chats[s.id];
       const status = chat?.done ? `${icon('check')}Mission done` : chat?.messages?.length > 1 ? `${icon('go')}Continue` : `${icon('go')}Start`;
       return `<a class="partner-card" role="listitem" href="#/coach/chat/${s.id}" style="${hueStyle(s.hue)}">
-        <span class="avatar">${esc(s.name[0])}</span>
+        ${avatar(s.id, { name: s.name, hue: s.hue })}
         <strong>${esc(s.name)}</strong>
         <span class="partner-role">${esc(s.role)}</span>
         <span class="partner-go">${status}</span>
@@ -95,7 +97,7 @@ export function messagesHtml(s, chat) {
   return chat.messages
     .map((m) =>
       m.role === 'assistant'
-        ? `<div class="msg a"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble" data-act="en"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
+        ? `<div class="msg a">${avatar(s.id, { name: s.name, hue: s.hue, size: 'sm' })}<div class="bubble" data-act="en"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
         : `<div class="msg b"><div class="bubble"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div></div></div>${xpChip(m)}${feedbackHtml(m.fb)}`,
     )
     .join('');
@@ -110,7 +112,7 @@ export function renderChat(id) {
   <div class="chat-page adaptive-chat theme-${state.settings.chatTheme==='green'?'green':'blue'}">
     <a href="#/coach" class="back">${icon('back')}Coach</a>
     <header class="chat-head" style="${hueStyle(s.hue)}">
-      <span class="avatar">${esc(s.name[0])}</span>
+      ${avatar(s.id, { name: s.name, hue: s.hue })}
       <div><h1>${esc(s.name)}</h1><span class="muted">${esc(s.role)} · ${s.tu ? 'tu' : 'vous'}</span></div>
       <button class="btn sm" data-act="restart">Start over</button>
     </header>
@@ -146,7 +148,7 @@ export function renderChat(id) {
     const capture = ()=>{const sel=window.getSelection();const el=sel?.anchorNode?.parentElement?.closest('[data-inspect]');const text=sel?.toString().replace(/[\u202f\u00a0]/g,' ').replace(/\s+/g,' ').trim();if(el && root.contains(el) && text && el.dataset.inspect.includes(text))selected={text,context:el.dataset.inspect};return selected;};
     let requestId=0;
     async function explain(){const pick=capture();if(!pick){toast('Select a word or phrase in a message first.');return;}const n=++requestId;panel.innerHTML='<p class="muted">Explaining…</p>';try{const r=await post('/api/explain',pick);if(n!==requestId)return;recordEvidence(state,r.skill,'help');usedHint=true;save();panel.innerHTML=`<div class="card"><strong>${esc(pick.text)}</strong><p>${esc(r.meaning)}</p><p>${esc(r.why)}</p><p lang="fr">${fr(r.example)}</p>${saveBtn(pick.text,r.meaning,'',pick.context)}<button class="btn sm" data-act="close-explain">Close</button></div>`;}catch(e){if(n===requestId)panel.textContent=e.message;}}
-    msgs.addEventListener('mouseup',capture);msgs.addEventListener('touchend',()=>setTimeout(capture,0));msgs.addEventListener('dblclick',()=>{capture();if(selected)explain();});
+    msgs.addEventListener('mouseup',capture);msgs.addEventListener('touchend',()=>setTimeout(capture,0));
     root.querySelector('#explainSelected').addEventListener('pointerdown',capture);root.querySelector('#explainSelected').addEventListener('click',explain);
     const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
     scroll();
@@ -172,7 +174,7 @@ export function renderChat(id) {
       chat.messages.push({ role: 'user', text });
       recordVocab(text, 'u', Date.now(), { saveNow: false });
       save();
-      msgs.innerHTML = messagesHtml(s, chat) + `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
+      msgs.innerHTML = messagesHtml(s, chat) + `<div class="msg a typing">${avatar(s.id, { name: s.name, hue: s.hue, size: 'sm' })}<div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
       root.querySelector('#suggest').innerHTML = '';
       scroll();
       try {
@@ -218,6 +220,8 @@ export function renderChat(id) {
           }
         }
         save();
+        // A finished mission, or a few turns in: enough to shape a personal Sprint scene.
+        if (chat.done || chat.turns % 4 === 0) maybeGenerateScene('chat');
         msgs.innerHTML = messagesHtml(s, chat);
         root.querySelector('#suggest').innerHTML = suggestionsHtml(res.suggestions);
         // Text chat stays quiet; use the existing play button to listen.
