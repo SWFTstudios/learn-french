@@ -38,33 +38,30 @@ function bindSave(root, source) {
 
 export function renderCoach() {
   const html = `
-  <h1>Coach</h1>
-  <p class="lede">Put the patterns to work. Every conversation partner gives you a <strong>mission</strong> that needs specific moves, and corrects each message with a more natural version.</p>
+  <header class="page-head">
+    <h1>Coach</h1>
+    <p class="lede">Talk it out. Get gentle help.</p>
+  </header>
   ${statusBanner()}
-  <a href="#/placement" class="stage-card">
-    <div>
-      <p class="eyebrow on-stage">Placement conversation</p>
-      <h2 class="stage-title">Just talk. Get your level.</h2>
-      <p class="on-stage-muted">A timed chat on any topic with a native speaker. Assessed quietly in the background: no corrections, no hints.</p>
-    </div>
-    <span class="go-btn">${icon('go')}</span>
-  </a>
-  <h2 class="section-title">Conversation partners</h2>
-  <div class="partner-grid">
+  <h2 class="section-title">Talk to someone</h2>
+  <div class="partners" role="list">
     ${SCENARIOS.map((s) => {
       const chat = state.chats[s.id];
-      return `<a class="partner" href="#/coach/chat/${s.id}" style="${hueStyle(s.hue)}">
+      const status = chat?.done ? `${icon('check')}Mission done` : chat?.messages?.length > 1 ? `${icon('go')}Continue` : `${icon('go')}Start`;
+      return `<a class="partner-card" role="listitem" href="#/coach/chat/${s.id}" style="${hueStyle(s.hue)}">
         <span class="avatar">${esc(s.name[0])}</span>
-        <div><strong>${esc(s.name)}</strong><span>${esc(s.role)}</span>
-        <div class="partner-meta">${s.targets.slice(0, 3).map((f) => fnChip(f, { small: true })).join('')}${chat?.done ? `<span class="pill ok">${icon('check')}Mission done</span>` : chat?.messages?.length > 1 ? '<span class="pill">In progress</span>' : ''}</div></div>
+        <strong>${esc(s.name)}</strong>
+        <span class="partner-role">${esc(s.role)}</span>
+        <span class="partner-go">${status}</span>
       </a>`;
     }).join('')}
   </div>
   <h2 class="section-title">Tools</h2>
-  <div class="grid-3">
-    <a class="card tool" href="#/coach/say">${icon('sparkle')}<h3>Say it naturally</h3><p>Type what you want to say, in English or rough French. Get it back casual, everyday and refined, with the reusable chunks pulled out.</p></a>
-    <a class="card tool" href="#/coach/spot">${icon('target')}<h3>Pattern spotter</h3><p>Paste any French: a podcast transcript, a scene, a message. See every conversation move highlighted, and save the best phrases.</p></a>
-    <a class="card tool" href="#/coach/prompts">${icon('mic')}<h3>Speaking prompts</h3><p>Talk for two minutes on a topic using target moves. Your speech is transcribed and checked, then the coach can rewrite it naturally.</p></a>
+  <div class="tools">
+    <a class="row-card" href="#/coach/prompts"><span><strong>Speaking prompts</strong><span>Talk for 2 minutes</span></span></a>
+    <a class="row-card" href="#/coach/say"><span><strong>Say it naturally</strong><span>Type it, get it natural</span></span></a>
+    <a class="row-card" href="#/coach/spot"><span><strong>Pattern spotter</strong><span>Find the moves in any text</span></span></a>
+    <a class="row-card glow-teal" href="#/placement"><span><strong>Find your level</strong><span>A 5-minute chat</span></span></a>
   </div>`;
   return { html, bind: fillStatus };
 }

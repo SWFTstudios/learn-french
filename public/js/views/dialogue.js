@@ -8,9 +8,9 @@ import { speak, stop, canListen, listen } from '../speech.js';
 import { normalize, core, similarity } from '../answer.js';
 import { esc, fr, frPlain, on, icon, fnChip, playBtn, hueStyle, toast, sheet, plural } from '../ui.js';
 
-export function renderDialogues() {
+export function renderDialogues(head = '<h1>Dialogues</h1>') {
   const html = `
-  <h1>Dialogues</h1>
+  ${head}
   <p class="lede">Real-sounding conversations with every conversation move marked. <strong>Read</strong> them with the moves highlighted, <strong>Spot</strong> the moves yourself with the highlights hidden, then <strong>Shadow</strong>: repeat each line right after the speaker.</p>
   <div class="dlg-grid">
     ${DIALOGUES.map((d) => {
@@ -74,7 +74,7 @@ export function renderDialogue(id, query) {
   if (!d) return { html: '' };
   const mode = ['read', 'spot', 'shadow'].includes(query.get('mode')) ? query.get('mode') : 'read';
   const head = `
-  <a href="#/dialogues" class="back">${icon('back')}Dialogues</a>
+  <a href="#/library/dialogues" class="back">${icon('back')}Dialogues</a>
   <header class="page-head">
     <div class="dlg-top"><span class="pill">${d.level}</span><span class="pill ghost">${REGISTERS[d.reg].label} · ${d.reg === 'sout' ? 'vous' : 'tu'}</span></div>
     <h1>${esc(d.title)}</h1>

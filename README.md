@@ -31,9 +31,17 @@ The conversation runs on `claude-sonnet-5-5` for quick replies. The report uses 
 
 The brand is "conversation as subtitles": ink-black stages, subtitle-yellow captions for the French you're aiming for, and Yves Klein blue for actions.
 
+The current look is the **calm glass** redesign (the "Parlons calm redesign" canvas):
+
+- **One heading and one short line per card.** Everything else is one tap deeper. Sprint steps and reviews open full screen; a phrase opens as a sheet (swipe or use the arrows for the next one).
+- **Big targets:** cards are 84px or taller, buttons 56px, with 18–20px padding.
+- **Layered glass surfaces:** a light top edge, a soft shadow and a gentle colour glow. Each place has its colour: Klein blue for Today, violet for the Library, teal for Practice, coral for dialogues and the Coach. Yellow stays for French captions and the streak. Hero cards (the Sprint, reviews, partners) stay on a dark stage in both themes.
+- **Quiet gamification:** the streak, the XP ring and the Sprint progress sit at the edges, never in the reading path.
+- **Four places, not five:** Today, Library, Practice and Coach. Dialogues live in the Library; account and settings sit behind the avatar (phones) or at the foot of the sidebar (desktop).
+
 - **Type:** all reading text, every French phrase and the interface use [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/), made by the Braille Institute for legibility: letters that are easy to confuse in most typefaces (l / I / 1, O / 0, rn / m) are drawn to be distinct. Labels and timecodes use Atkinson Hyperlegible Mono. Headlines use [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans), set semi-condensed and semibold. All are self-hosted from `public/fonts/` under the SIL Open Font License; the license files sit next to them.
 - **Motion:** [Motion](https://motion.dev) (vendored in `public/vendor/motion.js`, MIT) for springy, staggered entrances and answer feedback, plus the browser's View Transitions API for page changes. Everything respects *reduced motion*.
-- Light and dark themes follow the system. Phones get a floating tab bar; desktop gets a sidebar with a one-tap Sprint button.
+- Light and dark themes follow the system (or Settings → Appearance). Dark is the redesign as drawn; light keeps the same glass structure on warm paper. Phones get a floating four-tab bar; desktop gets a sidebar.
 
 ## The idea: learn phrases by the job they do
 
@@ -59,14 +67,14 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
 ## What's in it
 
 - **Today:** the Sprint, then a rail of next steps (spot the moves in today's dialogue, the move of the day, a 2-minute speaking prompt, scene progress), a daily XP goal, a streak and a weekly chart.
-- **Library**
+- **Library:** a front page with where you left off and one card per shelf.
   - **Moves:** 199 phrases in 16 conversation moves, each with a register label (casual / everyday / formal), an example in context, audio and usage notes. Searchable in French or English.
   - **Say it better:** 40 plain "textbook" sentences, each with a casual and a refined native alternative (*Je suis très fatigué* → *Je suis crevé* / *Je suis épuisé*).
   - **Spoken French:** the 10 rules textbooks skip (dropped *ne*, *on* for *nous*, *t'as*, questions by intonation, "Mon frère, il…", clefts, *ça*, *faut que*, tags, verlan), written vs spoken side by side.
   - **Vocabulary:** 94 words in 6 sets: power verbs (*aborder, susciter, s'avérer…*), idioms, casual French, nuanced adjectives, words for discussions, and false friends.
   - **Notebook:** phrases you collect from the coach, the dialogues, or real life. They can be practised like everything else.
   - **Resources:** curated podcasts, YouTube channels, series, speaking-partner platforms, tools and books, each with *how to use it* for pattern-mining, plus the **Listen → Spot → Steal → Use** method and a balanced weekly plan.
-- **Dialogues:** 9 annotated conversations (catching up, making plans, a debate, a story, a meeting, a dinner, a complaint, asking for advice) at B1–B2 across casual and formal registers.
+- **Library → Dialogues:** 9 annotated conversations (catching up, making plans, a debate, a story, a meeting, a dinner, a complaint, asking for advice) at B1–B2 across casual and formal registers.
   - **Read:** every move highlighted; tap one to see what it does and save it.
   - **Spot:** the highlights are hidden and you hunt for them, either all moves or one kind ("find the 4 concessions"). This trains your ear to notice patterns.
   - **Shadow:** each line is spoken, then you get a timed pause to repeat it. If your browser supports speech recognition, it scores your pronunciation.

@@ -7,10 +7,10 @@ import { SPOKEN_RULES } from './data/spoken.js';
 import { DIALOGUES, dialogueSpans } from './data/dialogues.js';
 import { RESOURCE_GROUPS, METHOD, WEEK } from './data/resources.js';
 import { SPEAKING_PROMPTS } from './data/prompts.js';
-import { state, save, onChange, streak, lastDays, today, dueCount, learnedCount, masteredCount, addToNotebook, removeFromNotebook, exportData, importData, touchSettings } from './store.js';
+import { state, save, onChange, streak, today, dueCount, addToNotebook, removeFromNotebook, exportData, importData, touchSettings } from './store.js';
 import { newCard } from './srs.js';
 import { speak, stop, canSpeak, frenchVoices } from './speech.js';
-import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, plural } from './ui.js';
+import { esc, fr, frPlain, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, plural } from './ui.js';
 import { renderDialogues, renderDialogue } from './views/dialogue.js';
 import { renderPractice, renderSession } from './views/practice.js';
 import { renderCoach, renderChat, renderSay, renderSpot, renderPrompts, renderPrompt } from './views/coach.js';
@@ -25,7 +25,7 @@ import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
 import { SCENES } from './data/scenes.js';
-import { enter, transition, countUp } from './anim.js';
+import { enter, transition, countUp, swapIn } from './anim.js';
 
 const app = document.getElementById('app');
 
@@ -33,44 +33,43 @@ const app = document.getElementById('app');
 export const LOGO = `<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" class="logo-bg"/><rect x="8" y="10.5" width="16" height="4.5" rx="2.25" fill="#fff"/><rect x="5.5" y="17.5" width="21" height="4.5" rx="2.25" class="logo-sub"/></svg>`;
 const BRAND = `<a href="#/" class="brand" aria-label="Parlons, home">${LOGO}<span>parlons</span></a>`;
 
+// Four places. Dialogues live in the Library; account and settings sit at the edge.
 const NAV = [
   { id: 'today', href: '#/', label: 'Today', icon: 'home' },
   { id: 'library', href: '#/library', label: 'Library', icon: 'library' },
-  { id: 'dialogues', href: '#/dialogues', label: 'Dialogues', icon: 'dialogue' },
   { id: 'practice', href: '#/practice', label: 'Practice', icon: 'practice' },
   { id: 'coach', href: '#/coach', label: 'Coach', icon: 'coach' },
 ];
 
+// Each place has its own colour glow: Klein blue for today, violet for the library,
+// teal for practice, coral for the coach. Yellow stays for French captions.
+const TAB_FOR = { notebook: 'library', resources: 'library' };
+const glowFor = (active) => ({ library: 'library', practice: 'practice', coach: 'coach' })[TAB_FOR[active] || active] || 'today';
+
 function shell(active, content, { wide = false, bare = false } = {}) {
+  document.body.dataset.glow = glowFor(active);
   if (bare) return `<main class="bare">${content}</main>`;
+  const tab = TAB_FOR[active] || active;
   const nav = NAV.map(
-    (n) => `<a href="${n.href}" class="nav-item${active === n.id ? ' active' : ''}"${active === n.id ? ' aria-current="page"' : ''}>${icon(n.icon)}<span>${n.label}</span></a>`,
+    (n) => `<a href="${n.href}" class="nav-item${tab === n.id ? ' active' : ''}"${tab === n.id ? ' aria-current="page"' : ''}>${icon(n.icon)}<span>${n.label}</span></a>`,
   ).join('');
   const s = streak();
+  const me = account.user?.email?.[0]?.toUpperCase();
   return `
   <aside class="sidebar">
     ${BRAND}
-    <a href="#/sprint" class="side-sprint">${icon('go')}<span>Today's sprint</span></a>
-    <nav class="side-nav">${nav}</nav>
-    <div class="side-foot">
-      <a href="#/library/notebook" class="nav-item small${active === 'notebook' ? ' active' : ''}">${icon('bookmark')}<span>Notebook</span></a>
-      <a href="#/library/resources" class="nav-item small${active === 'resources' ? ' active' : ''}">${icon('globe')}<span>Resources</span></a>
-      <a href="#/account" class="nav-item small${active === 'account' ? ' active' : ''}">${icon('user')}<span>Account</span></a>
-      <button type="button" class="nav-item small" data-act="tour">${icon('help')}<span>How it works</span></button>
-      <a href="#/settings" class="nav-item small${active === 'settings' ? ' active' : ''}">${icon('settings')}<span>Settings</span></a>
-    </div>
+    <nav class="side-nav" aria-label="Main">${nav}</nav>
+    <a href="#/account" class="side-account${active === 'account' || active === 'settings' ? ' active' : ''}">${icon('user')}<span>Account &amp; settings</span></a>
   </aside>
   <header class="topbar">
     ${BRAND}
     <div class="topbar-right">
-      <span class="streak" title="Day streak">${icon('flame')}${s}</span>
-      <button class="icon-btn" type="button" data-act="tour" aria-label="How Parlons works">${icon('help')}</button>
-      <a href="#/account" class="icon-btn" aria-label="Account">${icon('user')}</a>
-      <a href="#/settings" class="icon-btn" aria-label="Settings">${icon('settings')}</a>
+      <span class="streak" title="Day streak">${icon('flame')}<span>${s}</span></span>
+      <a href="#/account" class="me-btn" aria-label="Account and settings">${me ? `<b>${esc(me)}</b>` : icon('user')}</a>
     </div>
   </header>
   <main class="main${wide ? ' wide' : ''}"><div class="page">${content}</div></main>
-  <nav class="tabbar">${nav}</nav>`;
+  <nav class="tabbar" aria-label="Main">${nav}</nav>`;
 }
 
 // --- Phrase rows (used across the library) ---------------------------------------
@@ -141,123 +140,125 @@ function renderToday() {
   const dlg = DIALOGUES[dayIndex(DIALOGUES.length)];
   const prompt = SPEAKING_PROMPTS[dayIndex(SPEAKING_PROMPTS.length)];
   const scene = nextScene();
-  const scenesDone = Object.keys(state.scenes || {}).length;
   const lastPl = (state.placements || []).find((p) => p.report);
-  const week = lastDays(7);
-  const max = Math.max(goal, ...week.map((d) => d.xp));
   const now = new Date();
   const hour = now.getHours();
   const hello = hour >= 5 && hour < 18 ? 'Bonjour' : 'Bonsoir';
-  const dateline = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateline = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase());
   const warm = Math.min(due, 4);
-  const mins = 5 + Math.ceil(warm / 2);
-  const pct = Math.min(100, Math.round((xp / goal) * 100));
+  const steps = warm ? 4 : 3;
+  const mins = 4 + Math.ceil(warm / 2);
+  const sprintDone = Object.values(state.scenes || {}).some((s) => s.at && new Date(s.at).toDateString() === now.toDateString());
+  const C = 151; // ring circumference (r = 24)
 
   return `
   <section class="today-head">
     <div>
-      <p class="eyebrow mono">${esc(dateline)}</p>
-      <h1 class="display">${hello}<span class="dot">.</span></h1>
+      <p class="dateline" lang="fr">${esc(dateline)}</p>
+      <h1 class="display" lang="fr">${hello}.</h1>
     </div>
-    <div class="today-stats">
-      <div class="stat"><span class="stat-n" data-count="${streak()}">${streak()}</span><span class="stat-l">${icon('flame')}day streak</span></div>
-      <div class="stat"><span class="stat-n"><span data-count="${xp}">${xp}</span><small>/${goal}</small></span><span class="stat-l">xp today</span><span class="goal-line"><i style="width:${pct}%"></i></span></div>
-      <div class="stat"><span class="stat-n" data-count="${due}">${due}</span><span class="stat-l">due</span></div>
-    </div>
+    <span class="streak big" title="Day streak">${icon('flame')}<span><span data-count="${streak()}">${streak()}</span> day streak</span></span>
   </section>
 
-  <a href="#/sprint" class="sprint-card">
-    <div class="sprint-top"><span class="mono">Today's sprint · scene ${SCENES.indexOf(scene) + 1}/${SCENES.length}</span><span class="mono">~${mins} min</span></div>
-    <p class="sprint-situation">${esc(scene.situation)}</p>
-    <div class="caption">“${esc(scene.say.en)}”<span class="caret" aria-hidden="true"></span></div>
-    <ol class="sprint-steps">
-      <li class="${warm ? '' : 'off'}"><b class="mono">01</b>Warm-up<span>${warm ? plural(warm, 'review') : 'nothing due'}</span></li>
-      <li><b class="mono">02</b>The scene<span>${esc(scene.en)}</span></li>
-      <li><b class="mono">03</b>Your ear<span>3 lines, no text</span></li>
-      <li><b class="mono">04</b>Use it<span>Chat with Joey</span></li>
-    </ol>
-    <span class="go-btn big">${icon('go')}<span>Start</span></span>
-  </a>
+  <div class="today-top">
+    <a href="#/sprint" class="hero hero-today sprint-hero">
+      <div class="hero-row">
+        <div class="hero-text">
+          <span class="hero-label">${sprintDone ? 'Sprint done today' : "Today's sprint"}</span>
+          <span class="hero-title">${esc(scene.en)}</span>
+          <span class="hero-sub">${sprintDone ? 'Run another scene if you have a minute' : `${steps} short steps · about ${mins} min`}</span>
+        </div>
+        <svg class="ring" viewBox="0 0 56 56" role="img" aria-label="${sprintDone ? `${steps} of ${steps}` : `0 of ${steps}`} steps done">
+          <circle cx="28" cy="28" r="24" class="ring-bg"/>
+          <circle cx="28" cy="28" r="24" class="ring-fg" stroke-dasharray="${sprintDone ? C : 20} ${C}" transform="rotate(-90 28 28)"/>
+          <text x="28" y="33" text-anchor="middle">${sprintDone ? steps : 0}/${steps}</text>
+        </svg>
+      </div>
+      <div class="hero-foot">
+        <span class="btn go big">${icon('go')}${sprintDone ? 'Another scene' : 'Start'}</span>
+        <span class="step-dots" aria-hidden="true">${'<i></i>'.repeat(steps)}</span>
+      </div>
+    </a>
 
-  ${state.settings.anatomy !== false && !state.settings.seenLegend ? `<section class="card legend-card" id="legendCard">
-    <div class="card-head"><h3>New: see every sentence as frame + slot</h3><button class="icon-btn" data-act="hide-legend" aria-label="Hide">${icon('x')}</button></div>
-    ${legendHtml()}
-    <p class="hint">Tap any marked word in the app to see what it is and what you could swap in. <a class="link" href="#/library/structures">Sentence frames & slang decoder</a></p>
-  </section>` : ''}
-
-  <h2 class="section-title">Keep going</h2>
-  <div class="rail">
-    <a class="rail-card stage-rail" href="#/placement">
-      <span class="eyebrow mono">${lastPl?.report ? 'Your level' : 'Find your level'}</span>
-      <h3>${lastPl?.report ? esc(lastPl.report.level) + ' · retake anytime' : 'Placement conversation'}</h3>
-      <p>Talk about anything for a few minutes. No corrections, no hints. You get your CEFR level at the end.</p>
-      <span class="rail-ic">${icon('target')}</span>
-    </a>
-    <a class="rail-card" href="#/dialogue/${dlg.id}?mode=spot">
-      <span class="eyebrow mono">Spot the moves</span>
-      <h3>${esc(dlg.title)}</h3>
-      <p>${esc(dlg.en)} · ${dlg.level}</p>
-      <span class="rail-ic">${icon('target')}</span>
-    </a>
-    <a class="rail-card tinted" href="#/move/${fn.id}" style="${hueStyle(fn.hue)}">
-      <span class="eyebrow mono">Move of the day</span>
-      <h3 class="voice">${fr(move.fr)}</h3>
-      <p>${esc(move.en)}</p>
-      <span class="rail-ic">${icon('sparkle')}</span>
-    </a>
-    <a class="rail-card" href="#/coach/prompt/${prompt.id}">
-      <span class="eyebrow mono">Speak for 2 minutes</span>
-      <h3 class="voice">${fr(prompt.fr)}</h3>
-      <p>${esc(prompt.en)}</p>
-      <span class="rail-ic">${icon('mic')}</span>
-    </a>
-    <a class="rail-card" href="#/library/scenes">
-      <span class="eyebrow mono">Scenes</span>
-      <h3>${scenesDone} / ${SCENES.length} done</h3>
-      <p>Intentions, plans, regrets, near misses: the grammar that changes meaning.</p>
-      <span class="rail-ic">${icon('dialogue')}</span>
-    </a>
+    <div class="glass stats">
+      <div class="stats-xp">
+        <svg class="ring sm" viewBox="0 0 64 64" role="img" aria-label="${xp} of ${goal} XP today">
+          <circle cx="32" cy="32" r="27" class="ring-bg"/>
+          <circle cx="32" cy="32" r="27" class="ring-fg blue" stroke-dasharray="${Math.max(4, Math.round((Math.min(xp, goal) / goal) * 170))} 170" transform="rotate(-90 32 32)"/>
+        </svg>
+        <span class="stat"><b><span data-count="${xp}">${xp}</span><small>/${goal}</small></b><span>XP today</span></span>
+      </div>
+      <span class="stat stat-streak"><b class="sub" data-count="${streak()}">${streak()}</b><span>day streak</span></span>
+      <a class="stat stat-due" href="#/practice"><b class="teal" data-count="${due}">${due}</b><span>to review</span>${icon('next', 'chev')}</a>
+    </div>
   </div>
 
-  <section class="grid-2">
-    <div class="card">
-      <div class="card-head"><h3>This week</h3><span class="mono muted">${learnedCount()} learning · ${masteredCount()} mastered</span></div>
-      <div class="bars">${week.map((d) => `<div class="bar${d.date === today() ? ' now' : ''}"><div class="bar-fill" style="--v:${Math.round((d.xp / max) * 100)}%"></div><span class="mono">${d.label}</span></div>`).join('')}</div>
-    </div>
-    <div class="card">
-      <h3>Library</h3>
-      <div class="tiles">
-        <a href="#/library" class="tile">${icon('library')}<span>Conversation moves</span></a>
-        <a href="#/library/upgrades" class="tile">${icon('sparkle')}<span>Say it better</span></a>
-        <a href="#/library/spoken" class="tile">${icon('wave')}<span>Real spoken French</span></a>
-        <a href="#/library/words" class="tile">${icon('book')}<span>Vocabulary</span></a>
-        <a href="#/library/resources" class="tile">${icon('globe')}<span>Resources</span></a>
-        <a href="#/library/notebook" class="tile">${icon('bookmark')}<span>Notebook</span></a>
-      </div>
-    </div>
-  </section>`;
+  ${state.settings.anatomy !== false && !state.settings.seenLegend ? `<section class="card legend-card" id="legendCard">
+    <div class="card-head"><h3>See every sentence as frame + slot</h3><button class="icon-btn" data-act="hide-legend" aria-label="Hide">${icon('x')}</button></div>
+    ${legendHtml()}
+    <p class="hint">Tap any marked word to see what it is and what you could swap in. <a class="link" href="#/library/structures">How to read them</a></p>
+  </section>` : ''}
+
+  <h2 class="section-title">When you have a minute</h2>
+  <div class="next-grid">
+    <a class="row-card glow-violet" href="#/move/${fn.id}?open=${encodeURIComponent(move.id)}">
+      <span><strong>Move of the day</strong><span class="sub-fr" lang="fr">${frPlain(move.fr.split(' / ')[0])}</span></span>${icon('next', 'chev')}
+    </a>
+    <a class="row-card glow-teal" href="#/placement">
+      <span><strong>${lastPl?.report ? `Your level: ${esc(lastPl.report.level)}` : 'Find your level'}</strong><span>${lastPl?.report ? 'Retake it any time.' : 'A 5-minute chat. No corrections.'}</span></span>${icon('next', 'chev')}
+    </a>
+    <a class="row-card glow-coral" href="#/coach/prompt/${prompt.id}">
+      <span><strong>Speak for 2 minutes</strong><span>${esc(prompt.en)}</span></span>${icon('next', 'chev')}
+    </a>
+    <a class="row-card glow-blue" href="#/dialogue/${dlg.id}?mode=spot">
+      <span><strong>Spot the moves</strong><span>${esc(dlg.title)} · ${dlg.level}</span></span>${icon('next', 'chev')}
+    </a>
+  </div>`;
 }
 
 // --- Library -------------------------------------------------------------------------
 
+// Every shelf in the Library. `glow` tints its card; `icon` is its mark.
 const LIB_TABS = [
-  { id: 'scenes', label: 'Scenes' },
-  { id: 'structures', label: 'Structures' },
-  { id: 'conversations', label: 'Conversations' },
-  { id: 'moves', label: 'Moves' },
-  { id: 'upgrades', label: 'Say it better' },
-  { id: 'spoken', label: 'Spoken French' },
-  { id: 'words', label: 'Vocabulary' },
-  { id: 'notebook', label: 'Notebook' },
-  { id: 'resources', label: 'Resources' },
+  { id: 'moves', label: 'Moves', icon: 'library', glow: 'blue', sub: () => `${PATTERNS.length} phrases` },
+  { id: 'scenes', label: 'Scenes', icon: 'target', glow: 'yellow', sub: () => `${Object.keys(state.scenes || {}).length} of ${SCENES.length} done` },
+  { id: 'dialogues', label: 'Dialogues', icon: 'coach', glow: 'coral', sub: () => 'Scenes to replay' },
+  { id: 'upgrades', label: 'Say it better', icon: 'sparkle', glow: 'yellow', sub: () => 'Rewrites' },
+  { id: 'spoken', label: 'Spoken French', icon: 'wave', glow: 'teal', sub: () => 'Slang & shortcuts' },
+  { id: 'words', label: 'Vocabulary', icon: 'book', glow: 'violet', sub: () => `${WORD_SETS.reduce((n, s) => n + s.items.length, 0)} words` },
+  { id: 'notebook', label: 'Notebook', icon: 'bookmark', glow: 'white', sub: () => (state.notebook.length ? plural(state.notebook.length, 'line') + ' kept' : 'Lines you kept') },
+  { id: 'structures', label: 'Sentence frames', icon: 'pen', glow: 'blue', sub: () => 'Frame + slot' },
+  { id: 'conversations', label: 'Conversations', icon: 'dialogue', glow: 'teal', sub: () => 'Your saved chats' },
+  { id: 'resources', label: 'Resources', icon: 'globe', glow: 'white', sub: () => 'Podcasts, series, books' },
 ];
 
-const libTabs = (active) => `<div class="tabs scroll" role="tablist">${LIB_TABS.map((t) => `<a href="#/library/${t.id}" class="tab${t.id === active ? ' active' : ''}" role="tab"${t.id === active ? ' aria-selected="true"' : ''}>${t.label}</a>`).join('')}</div>`;
+const libTabs = (active) => `<div class="tabs scroll" role="tablist" aria-label="Shelves">${LIB_TABS.map((t) => `<a href="#/library/${t.id}" class="tab${t.id === active ? ' active' : ''}" role="tab"${t.id === active ? ' aria-selected="true"' : ''}>${t.label}</a>`).join('')}</div>`;
+const libHead = (active) => `<header class="lib-head"><a href="#/library" class="back">${icon('back')}Library</a><h1>${esc(LIB_TABS.find((t) => t.id === active)?.label || 'Library')}</h1>${libTabs(active)}</header>`;
+
+// The Library's front page: where you left off, then one card per shelf.
+function renderLibrary() {
+  const scene = nextScene();
+  const done = Object.keys(state.scenes || {}).length;
+  return `
+  <header class="page-head">
+    <h1>Library</h1>
+    <p class="lede">Everything you've learned, one shelf at a time.</p>
+  </header>
+  <a href="#/library/scenes" class="hero hero-library resume">
+    <div class="hero-row">
+      <div class="hero-text"><span class="hero-label">Pick up where you left off</span><span class="hero-title sm">Scenes · ${esc(scene.en)}</span></div>
+      ${icon('next', 'chev')}
+    </div>
+    <div class="hero-meter"><div class="meter"><div style="width:${Math.round((done / SCENES.length) * 100)}%"></div></div><span>${done} of ${SCENES.length}</span></div>
+  </a>
+  <div class="shelves">
+    ${LIB_TABS.filter((t) => t.id !== 'scenes').map((t) => `<a href="#/library/${t.id}" class="shelf glow-${t.glow}"><span class="shelf-ic">${icon(t.icon)}</span><span><strong>${esc(t.label)}</strong><span>${esc(t.sub())}</span></span></a>`).join('')}
+  </div>`;
+}
 
 function renderScenes() {
   return `
-  <h1>Library</h1>
-  ${libTabs('scenes')}
+  ${libHead('scenes')}
   <p class="lede">Learn the thought, not just the translation. Each scene starts with something you want to say, then shows the natural French and the near-alternatives that would change the meaning.</p>
   <div class="scene-grid">
     ${SCENES.map((sc, n) => {
@@ -276,8 +277,7 @@ function renderMoves() {
   const counts = new Map();
   for (const d of DIALOGUES) for (const s of dialogueSpans(d)) counts.set(s.fn, (counts.get(s.fn) || 0) + 1);
   return `
-  <h1>Library</h1>
-  ${libTabs('moves')}
+  ${libHead('moves')}
   <p class="lede">Every phrase here is grouped by the <strong>job it does</strong> in a conversation. Once you know the ${FUNCTIONS.length} jobs, you start hearing them everywhere, and you always have a phrase ready for each one.</p>
   <div class="search"><span>${icon('search')}</span><input type="search" id="q" placeholder="Search ${PATTERNS.length} phrases" aria-label="Search phrases in French or English" autocomplete="off"></div>
   <div id="results"></div>
@@ -322,7 +322,7 @@ function renderMove(fnId) {
   const inDialogues = DIALOGUES.map((d) => ({ d, n: dialogueSpans(d).filter((s) => s.fn === fnId).length })).filter((x) => x.n);
   const regs = ['fam', 'cour', 'sout'].map((r) => ({ r, n: items.filter((i) => i.reg === r).length })).filter((x) => x.n);
   return `
-  <a href="#/library" class="back">${icon('back')}Library</a>
+  <a href="#/library/moves" class="back">${icon('back')}Moves</a>
   <header class="page-head" style="${hueStyle(f.hue)}">
     <span class="eyebrow fn-color">${esc(f.fr)}</span>
     <h1>${esc(f.name)}</h1>
@@ -333,14 +333,125 @@ function renderMove(fnId) {
       <span class="muted">${regs.map((x) => `${x.n} ${REGISTERS[x.r].label.toLowerCase()}`).join(' · ')}</span>
     </div>
   </header>
-  <ul class="phrases">${items.map((p) => phraseRow(p)).join('')}</ul>
+  <ul class="phrases tap-open">${items.map((p) => phraseRow(p)).join('')}</ul>
   ${inDialogues.length ? `<h2 class="section-title">Hear them in a real conversation</h2><div class="list">${inDialogues.map(({ d, n }) => `<a class="list-row" href="#/dialogue/${d.id}?mode=spot&fn=${f.id}"><div><strong>${esc(d.title)}</strong><span>${esc(d.en)} · ${d.level}</span></div><span class="pill" style="${hueStyle(f.hue)}">${n}×</span>${icon('next', 'chev')}</a>`).join('')}</div>` : ''}`;
+}
+
+// One move at a time, as a sheet: the phrase big, its English one tap away,
+// hear it, keep it. Swipe (or use the arrows) for the next one.
+function openMoveSheet(items, start) {
+  let i = start;
+  const f = FN_BY_ID.get(items[0].fn);
+  const body = () => {
+    const p = items[i];
+    const kept = state.notebook.some((n) => n.fr.toLowerCase() === p.fr.toLowerCase());
+    const inReviews = !!state.cards[p.id];
+    return `
+    <div class="mv-top">
+      <button class="round-btn${kept ? ' on' : ''}" data-mv="keep" aria-label="${kept ? 'Saved in your notebook' : 'Save to notebook'}" aria-pressed="${kept}">${icon('bookmark')}</button>
+      <span class="mv-count" aria-live="polite">${i + 1} of ${items.length}</span>
+    </div>
+    <div class="mv-body">
+      <span class="mv-use" style="${hueStyle(f.hue)}">${esc(p.en)}</span>
+      <h2 class="mv-fr" lang="fr">${fr(p.fr)}</h2>
+      ${state.settings.anatomy !== false ? '<p class="mv-key"><span class="k-frame">Frame: reuse it</span><span class="k-slot">Slot: your words</span></p>' : ''}
+      <button type="button" class="well mv-reveal" data-mv="reveal" aria-expanded="false">
+        <span class="mv-hint">Tap to see it in context</span>
+        <span class="mv-ex" hidden><span lang="fr">${fr(p.ex.fr)}</span><small>${esc(p.ex.en)}</small>${p.note ? `<small class="mv-note">${esc(p.note)}</small>` : ''}</span>
+      </button>
+    </div>
+    <div class="mv-actions">
+      <button type="button" class="round-btn lg" data-say="${esc(p.fr.split(' / ')[0])}" aria-label="Hear it">${icon('play')}</button>
+      <button type="button" class="btn primary big" data-mv="practise"${inReviews ? ' disabled' : ''}>${inReviews ? `${icon('check')}In your reviews` : `${icon('plus')}Add to reviews`}</button>
+    </div>
+    <div class="mv-nav">
+      <button type="button" class="icon-btn" data-mv="prev" aria-label="Previous phrase"${i === 0 ? ' disabled' : ''}>${icon('back')}</button>
+      <span class="hint">Swipe for the next phrase</span>
+      <button type="button" class="icon-btn" data-mv="next" aria-label="Next phrase"${i === items.length - 1 ? ' disabled' : ''}>${icon('next')}</button>
+    </div>`;
+  };
+  sheet(`<section class="move-sheet" aria-label="${esc(f.name)}">${body()}</section>`, {
+    onMount: (el) => {
+      el.classList.add('sheet-move');
+      const host = el.querySelector('.move-sheet');
+      const go = (d) => {
+        const n = i + d;
+        if (n < 0 || n >= items.length) return;
+        i = n;
+        stop();
+        host.innerHTML = body();
+        swapIn(host, d);
+      };
+      host.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mv]');
+        if (!b) return;
+        const act = b.dataset.mv;
+        const p = items[i];
+        if (act === 'next') go(1);
+        if (act === 'prev') go(-1);
+        if (act === 'reveal') {
+          const open = b.getAttribute('aria-expanded') !== 'true';
+          b.setAttribute('aria-expanded', open);
+          b.querySelector('.mv-hint').hidden = open;
+          b.querySelector('.mv-ex').hidden = !open;
+        }
+        if (act === 'keep' && !b.classList.contains('on')) {
+          addToNotebook({ fr: p.fr, en: p.en, fn: p.fn, context: p.ex.fr, source: 'Library' });
+          b.classList.add('on');
+          b.setAttribute('aria-pressed', 'true');
+          toast('Saved to your notebook.');
+        }
+        if (act === 'practise' && !state.cards[p.id]) {
+          state.cards[p.id] = newCard(p.id);
+          save();
+          b.disabled = true;
+          b.innerHTML = `${icon('check')}In your reviews`;
+          toast('Added: it will come up in your next review.');
+        }
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') go(1);
+        if (e.key === 'ArrowLeft') go(-1);
+      });
+      let x0 = null;
+      el.addEventListener('pointerdown', (e) => (x0 = e.pointerType === 'mouse' ? null : e.clientX));
+      el.addEventListener('pointerup', (e) => {
+        if (x0 == null) return;
+        const dx = e.clientX - x0;
+        x0 = null;
+        if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1);
+      });
+      el.tabIndex = -1;
+      el.focus();
+    },
+  });
+}
+
+function bindMove(root, query) {
+  const list = root.querySelector('.phrases.tap-open');
+  if (!list) return;
+  const items = [...list.querySelectorAll('.phrase')].map((li) => PATTERNS.find((p) => p.id === li.dataset.id));
+  on(list, 'click', '.phrase-main', (el, e) => {
+    if (e.target.closest('button')) return;
+    openMoveSheet(items, items.findIndex((p) => p.id === el.closest('.phrase').dataset.id));
+  });
+  // Rows stay keyboard-reachable: Enter or Space opens the sheet.
+  list.querySelectorAll('.phrase-main').forEach((el) => {
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      el.click();
+    });
+  });
+  const open = items.findIndex((p) => p.id === query?.get('open'));
+  if (open >= 0) setTimeout(() => openMoveSheet(items, open), 250);
 }
 
 function renderUpgrades() {
   return `
-  <h1>Library</h1>
-  ${libTabs('upgrades')}
+  ${libHead('upgrades')}
   <p class="lede">The fastest way to sound less like a textbook: swap the plain sentence you'd say by default for the one a native would use. Each row shows a <strong>casual</strong> and a <strong>refined</strong> upgrade.</p>
   <div class="head-actions"><a href="#/practice/go?track=upgrades" class="btn primary">${icon('practice')}Drill these</a><a href="#/coach/say" class="btn">${icon('sparkle')}Upgrade your own sentence</a></div>
   <div class="upgrades">
@@ -357,8 +468,7 @@ function renderUpgrades() {
 
 function renderSpoken() {
   return `
-  <h1>Library</h1>
-  ${libTabs('spoken')}
+  ${libHead('spoken')}
   <p class="lede">Spoken French follows its own rules. Once you know these ten, fast speech gets much easier to follow, and your own French sounds less "written".</p>
   <div class="rules">
     ${SPOKEN_RULES.map(
@@ -376,8 +486,7 @@ function renderSpoken() {
 
 function renderWords() {
   return `
-  <h1>Library</h1>
-  ${libTabs('words')}
+  ${libHead('words')}
   <p class="lede">Vocabulary picked for conversation, not exams: precise verbs, idioms, casual words, nuance and the false friends that trip up English speakers.</p>
   <div class="fn-grid">
     ${WORD_SETS.map((s, i) => {
@@ -405,8 +514,7 @@ function renderWordSet(id) {
 function renderNotebook() {
   const list = state.notebook;
   return `
-  <h1>Library</h1>
-  ${libTabs('notebook')}
+  ${libHead('notebook')}
   <p class="lede">Phrases you've collected: from the coach, from dialogues, or heard in the wild. Everything here can be practised like the rest of the course.</p>
   <form class="card add-form" id="addForm">
     <h3>Add a phrase you heard</h3>
@@ -439,8 +547,7 @@ function bindNotebook(root) {
 
 function renderResources() {
   return `
-  <h1>Library</h1>
-  ${libTabs('resources')}
+  ${libHead('resources')}
   <p class="lede">Conversation is learned from conversation. These are the best places to hear (and have) real French, and how to use each one to mine patterns rather than just listen.</p>
   <section class="card method">
     <h3>The method: Listen → Spot → Steal → Use</h3>
@@ -472,6 +579,7 @@ function renderSettings() {
   const s = state.settings;
   const voices = frenchVoices();
   return `
+  <a href="#/account" class="back">${icon('back')}You</a>
   <h1>Settings</h1>
   <a class="card acct-link" href="#/account">${icon('user')}<span><strong>${account.user ? esc(account.user.email) : 'Create an account'}</strong><small>${account.user ? 'Your plan, sync and vocabulary' : 'Save your progress, sync devices and unlock the AI coach free for a few days'}</small></span>${icon('next')}</a>
   <form class="card settings" id="settings">
@@ -583,6 +691,8 @@ function parse() {
 
 export function route() {
   stop();
+  // A sheet belongs to the page it opened on (Back on a phone should close it too).
+  document.querySelectorAll('.sheet-wrap').forEach((w) => w.remove());
   const { parts, query } = parse();
   const [a, b] = parts;
   let html;
@@ -592,24 +702,26 @@ export function route() {
 
   if (!a) [active, html] = ['today', renderToday()];
   else if (a === 'library') {
-    const tab = b || 'scenes';
+    const tab = b || '';
     active = tab === 'notebook' ? 'notebook' : tab === 'resources' ? 'resources' : 'library';
-    if (tab === 'scenes') html = renderScenes();
+    if (!tab) html = renderLibrary();
+    else if (tab === 'scenes') html = renderScenes();
+    else if (tab === 'dialogues') ({ html, bind } = renderDialogues(libHead('dialogues')));
     else if (tab === 'moves') [html, bind] = [renderMoves(), bindMoves];
     else if (tab === 'upgrades') html = renderUpgrades();
     else if (tab === 'spoken') html = renderSpoken();
     else if (tab === 'words') html = renderWords();
-    else if (tab === 'structures') html = `<h1>Library</h1>${libTabs('structures')}${structuresHtml()}`;
-    else if (tab === 'conversations') [html, bind] = [`<h1>Library</h1>${libTabs('conversations')}${conversationsHtml()}`, bindConversations];
+    else if (tab === 'structures') html = `${libHead('structures')}${structuresHtml()}`;
+    else if (tab === 'conversations') [html, bind] = [`${libHead('conversations')}${conversationsHtml()}`, bindConversations];
     else if (tab === 'notebook') [html, bind] = [renderNotebook(), bindNotebook];
     else if (tab === 'resources') html = renderResources();
     else html = notFound();
-  } else if (a === 'move') [active, html, bind] = ['library', renderMove(b), bindPhrases];
+  } else if (a === 'move') [active, html, bind] = ['library', renderMove(b), bindMove];
   else if (a === 'words') [active, html, bind] = ['library', renderWordSet(b), bindPhrases];
-  else if (a === 'dialogues') ({ html, bind } = renderDialogues()), (active = 'dialogues');
-  else if (a === 'dialogue') ({ html, bind } = renderDialogue(b, query)), (active = 'dialogues');
+  else if (a === 'dialogues') ({ html, bind } = renderDialogues(libHead('dialogues'))), (active = 'library');
+  else if (a === 'dialogue') ({ html, bind } = renderDialogue(b, query)), (active = 'library');
   else if (a === 'sprint') ({ html, bind } = renderSprint(query)), (opts = { bare: true });
-  else if (a === 'practice' && b === 'go') ({ html, bind } = renderSession(query)), (opts = { bare: true });
+  else if (a === 'practice' && b === 'go') ({ html, bind } = renderSession(query)), (active = 'practice'), (opts = { bare: true });
   else if (a === 'practice') ({ html, bind } = renderPractice()), (active = 'practice');
   else if (a === 'coach') {
     active = 'coach';
@@ -681,7 +793,7 @@ document.addEventListener('focusout', (e) => isField(e.target) && setTimeout(() 
 onChange(() => {
   applyTheme(); // covers Import backup and Reset too
   const s = document.querySelector('.topbar .streak');
-  if (s) s.innerHTML = `${icon('flame')}${streak()}`;
+  if (s) s.innerHTML = `${icon('flame')}<span>${streak()}</span>`;
 });
 route();
 
