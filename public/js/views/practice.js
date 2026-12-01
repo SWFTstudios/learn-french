@@ -7,7 +7,7 @@ import { FN_BY_ID } from '../data/functions.js';
 import { FRAME_BY_ID, SLOTS } from '../data/frames.js';
 import { similarity } from '../answer.js';
 import { buildSession, makeQuestion, TYPE_LABEL } from '../session.js';
-import { state, grade, addXp, dueCount } from '../store.js';
+import { state, grade, addXp, dueCount, lastDays, today } from '../store.js';
 import { recordVocab } from '../vocab.js';
 import { checkTyped } from '../answer.js';
 import { speak, stop, canListen, listen } from '../speech.js';
@@ -20,21 +20,29 @@ export function renderPractice() {
   const priorities = priorityIds(state);
   const nb = state.notebook.length;
   const nbNew = state.notebook.filter((n) => !state.cards[n.id]).length;
+  const week = lastDays(7);
+  const practised = week.filter((d) => d.xp > 0).length;
+  const mins = Math.max(1, Math.round(due * 0.25));
   const html = `
   <header class="page-head">
-    <p class="eyebrow">Practice</p>
-    <h1>Make it stick.</h1>
-    <p class="lede">Reviews come back just before you'd forget them. Each card gets harder as you learn it: recognise it, spot what it's doing, complete it in context, then say it yourself.</p>
+    <h1>Practice</h1>
+    <p class="lede">A few minutes keeps it in your head.</p>
   </header>
-  <a href="#/practice/go" class="stage-card${due ? '' : ' calm'}">
-    <div>
-      <p class="eyebrow on-stage">${due ? 'Due now' : 'All caught up'}</p>
-      <h2 class="stage-title">${due ? plural(due, 'review') : 'No reviews due'}</h2>
-      <p class="on-stage-muted">${due ? 'About ' + Math.max(1, Math.round(due * 0.25)) + ' min. Spaced repetition keeps them in long-term memory.' : 'Pick something new below, or run today\'s Sprint.'}</p>
+  <a href="#/practice/go" class="hero hero-practice review-hero">
+    <div class="hero-row">
+      <span class="count-orb" aria-hidden="true">${due}</span>
+      <div class="hero-text">
+        <span class="hero-title sm">${due ? 'Ready to review' : 'All caught up'}</span>
+        <span class="hero-sub">${due ? `About ${plural(mins, 'minute')} · they come back just before you'd forget` : 'Nothing is due. Learn something new below.'}</span>
+      </div>
     </div>
-    <span class="go-btn">${icon('next')}</span>
+    <span class="btn light big wide">${due ? `Start review · ${plural(due, 'card')}` : 'Open reviews'}</span>
   </a>
-  ${priorities.length ? `<a class="list-row track hot" href="#/practice/go?track=adaptive"><span class="fn-dot"></span><div><strong>From your conversations</strong><span>${plural(priorities.length, 'pattern')} you met or stumbled on in chat</span></div><span class="pill">Practise</span></a>` : ''}
+  ${priorities.length ? `<a class="row-card glow-violet" href="#/practice/go?track=adaptive"><span><strong>From your chats</strong><span>${plural(priorities.length, 'pattern')} you met or stumbled on with the coach</span></span>${icon('next', 'chev')}</a>` : ''}
+  <div class="glass week-dots" role="img" aria-label="Practised ${practised} of the last 7 days">
+    <span class="muted">This week</span>
+    <span class="dots-row">${week.map((d) => `<i class="${d.xp > 0 ? 'on' : ''}${d.date === today() ? ' now' : ''}" title="${esc(d.label)}: ${d.xp} XP"></i>`).join('')}</span>
+  </div>
   ${groups
     .map(
       (g) => `<h2 class="section-title">${esc(g)}</h2>
@@ -74,7 +82,7 @@ export function renderSession(query) {
 export const playerHtml = (label = '') => `
   <div class="player">
     <header class="player-top">
-      <a href="#/" class="icon-btn" id="exit" aria-label="Close">${icon('x')}</a>
+      <a href="#/" class="round-btn" id="exit" aria-label="Close">${icon('x')}</a>
       <div class="segbar" id="prog"><div></div></div>
       <span class="mono muted" id="count">${esc(label)}</span>
     </header>

@@ -141,7 +141,18 @@ const vocabToolsHtml = () => `<div class="row-actions">
 // --- Page ----------------------------------------------------------------------------------------
 
 export function renderAccount() {
-  const html = `<h1>Account</h1><div id="acct"></div>`;
+  const s = state.settings;
+  const html = `<header class="page-head"><h1>You</h1><p class="lede">Your account, your goal and how Parlons sounds.</p></header>
+  <div class="glass group">
+    <a href="#/settings" class="group-row"><span>Daily goal</span><span class="muted">${s.goal} XP</span>${icon('next', 'chev')}</a>
+    <a href="#/settings" class="group-row"><span>Level</span><span class="muted">${esc(s.level || 'B1')}</span>${icon('next', 'chev')}</a>
+    <a href="#/settings" class="group-row"><span>Theme</span><span class="muted">${({ light: 'Light', dark: 'Dark' })[s.theme] || 'Auto'}</span>${icon('next', 'chev')}</a>
+    <a href="#/placement" class="group-row"><span>${(state.placements || []).some((p) => p.report) ? 'Retake placement' : 'Find your level'}</span>${icon('next', 'chev')}</a>
+    <button type="button" class="group-row" data-act="tour"><span>How Parlons works</span>${icon('next', 'chev')}</button>
+    <a href="#/settings" class="group-row"><span>All settings</span><span class="muted">Voice, speed, backup</span>${icon('next', 'chev')}</a>
+  </div>
+  <h2 class="section-title">Account</h2>
+  <div id="acct"></div>`;
 
   const bind = (root) => {
     const host = root.querySelector('#acct');
