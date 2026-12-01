@@ -4,6 +4,7 @@
 //
 //   cards / evidence / XP    keep the furthest progress
 //   notebook / conversations keep everything (union), minus anything deleted on purpose
+//   customScenes             union by id; the newer copy of a scene wins; newest 12 kept
 //   settings                 the most recently changed copy wins; device-only keys stay put
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -11,7 +12,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const num = (v) => (Number.isFinite(v) ? v : 0);
 
-export const LIMITS = { cards: 20000, notebook: 2000, conversations: 60, placements: 50, vocab: 30000, know: 30000, days: 4000 };
+export const LIMITS = { cards: 20000, notebook: 2000, conversations: 60, placements: 50, vocab: 30000, know: 30000, days: 4000, scenes: 2000, customScenes: 12 };
 
 // Settings that follow the learner across devices. (The coach access code and voice pick are per device.)
 export const SYNCED_SETTINGS = ['level', 'goal', 'rate', 'nativeLanguage', 'anatomy', 'theme', 'chatTheme', 'onboarded', 'showEn', 'seenLegend'];
@@ -106,6 +107,7 @@ export function mergeState(a = {}, b = {}) {
     scenes: mapMerge(a.scenes, b.scenes, pickScene),
     conversations: unionById(a.conversations, b.conversations, { prefer: later('endedAt'), sortBy: 'endedAt', limit: LIMITS.conversations }),
     placements: unionById(a.placements, b.placements, { prefer: later('at'), sortBy: 'at', limit: LIMITS.placements }),
+    customScenes: unionById(a.customScenes, b.customScenes, { prefer: later('at'), sortBy: 'at', limit: LIMITS.customScenes }),
     vocab: mapMerge(a.vocab, b.vocab, pickWord),
     know: mapMerge(a.know, b.know, pickKnow),
     coachHistory: (b.coachHistory?.length || 0) > (a.coachHistory?.length || 0) ? b.coachHistory : a.coachHistory || [],
@@ -147,9 +149,10 @@ export function sanitizeState(input) {
     notebook: list(s.notebook, LIMITS.notebook),
     chats: map(s.chats, 200),
     dialogues: map(s.dialogues, 200),
-    scenes: map(s.scenes, 200),
+    scenes: map(s.scenes, LIMITS.scenes),
     conversations: list(s.conversations, LIMITS.conversations),
     placements: list(s.placements, LIMITS.placements),
+    customScenes: list(s.customScenes, LIMITS.customScenes),
     vocab,
     know,
     coachHistory: Array.isArray(s.coachHistory) ? s.coachHistory.slice(0, 200) : [],

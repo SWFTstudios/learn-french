@@ -28,7 +28,8 @@ export function aiStatus() {
   return statusPromise;
 }
 
-// `quiet`: don't open the account sheet when the AI is gated (the caller shows its own message).
+// { quiet: true } is for background requests: an account reason (signed out, trial over…)
+// is thrown like any other error instead of opening the account sheet.
 export async function post(path, body, { quiet = false } = {}) {
   if (!navigator.onLine) throw new Error("You're offline. The AI coach needs a connection.");
   let res;

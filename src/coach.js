@@ -7,13 +7,14 @@ import { SCENARIO_BY_ID } from '../public/js/data/scenarios.js';
 import { HttpError } from './http.js';
 import { claudeJson, CHAT_MODEL, COACH_MODEL } from './claude.js';
 
-const LEVELS = {
+export const LEVELS = {
+  A1: 'A1 (beginner): knows everyday words and simple present-tense sentences; needs very short sentences, very common words, simple questions, and no idioms',
   A2: 'A2 (elementary): handles simple everyday exchanges; needs short, clear sentences and common words',
   B1: 'B1 (intermediate): understands everyday conversation, still building fluency',
   B2: 'B2 (upper intermediate): fluent on familiar topics, working on nuance and natural phrasing',
   C1: 'C1 (advanced): fluent, polishing idiomatic and refined expression',
 };
-const cleanLevel = (l) => (LEVELS[l] ? l : 'B2');
+export const cleanLevel = (l) => (LEVELS[l] ? l : l === 'C2' ? 'C1' : 'B2');
 
 const FN_ENUM = [...FN_IDS, 'other'];
 const MOVES = FUNCTIONS.map((f) => `- ${f.id}: ${f.name}`).join('\n') + '\n- other: none of the above';
@@ -27,9 +28,9 @@ Always write natural, contemporary French as spoken in France, with correct acce
 
 Teach communicative intention, not literal translation or register alone. When a grammar choice changes meaning (tense/aspect, modality, pronouns, conditional, subjunctive), identify the intended situation, give the best everyday expression first, then contrast a tempting near-alternative and explain when it actually fits. Do not mark a valid alternative wrong just because it is less usual; explain nuance and context. For example, for an unrealized prior intention "I meant to call you", "En fait, je voulais t'appeler" is natural; "J'ai voulu t'appeler" presents a bounded desire or decision and can suggest an attempt in context; "Je devais t'appeler" implies an obligation or expected arrangement; "Je voudrais t'appeler" is a current wish. Do not present those as interchangeable register variants. If intent is ambiguous, state the ambiguity and give conditional alternatives rather than assuming facts. Apply this to other scenarios such as near misses, regret, assumptions, polite requests and hypothetical situations. Offer short reusable templates with a different verb or subject where useful.`;
 
-const str = (description) => ({ type: 'string', description });
-const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
-const arr = (items, description) => ({ type: 'array', items, description });
+export const str = (description) => ({ type: 'string', description });
+export const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+export const arr = (items, description) => ({ type: 'array', items, description });
 const fnField = { type: 'string', enum: FN_ENUM };
 const SKILLS = new Set(PATTERNS.map(p=>p.id));
 const skillField = { type:'string', description:'An exact course pattern ID from the provided catalog, or empty string if none fits.' };
@@ -69,7 +70,7 @@ Right now you are a conversation partner, chatting by text message.
 How to speak
 - Stay in character and keep the conversation going: react naturally, ask follow-up questions, share your own opinions and little stories.
 - Model natural conversation moves in your own replies (reactions like "Ah bon ?", fillers, hedges, connectors), so the learner hears them in context.
-- Pitch your French at the learner's level: at B1 keep sentences simple; at C1 be fully natural, including idioms.
+- Pitch your French at the learner's level: at A1 use very short present-tense sentences and the most common words; at A2 add simple past and near future; at B1 keep sentences simple; at C1 be fully natural, including idioms.
 - Never switch to English in "reply", even if the learner does.
 - Keep it friendly and appropriate for all ages.
 

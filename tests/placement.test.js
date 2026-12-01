@@ -32,7 +32,7 @@ test('the conversation must end with the learner, and starts with them', () => {
 });
 
 test('placement levels map onto the coach levels', () => {
-  assert.deepEqual(CEFR.map(appLevel), ['A2', 'A2', 'B1', 'B2', 'C1', 'C1']);
+  assert.deepEqual(CEFR.map(appLevel), ['A1', 'A2', 'B1', 'B2', 'C1', 'C1']);
   assert.equal(clock(125), '2:05');
   assert.equal(clock(-3), '0:00');
 });

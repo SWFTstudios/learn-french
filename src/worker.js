@@ -4,6 +4,7 @@
 import { HttpError, json, readJson, checkOrigin, clientIp, rateLimit } from './http.js';
 import { chatTurn, sayItBetter, spotPatterns, explainSelection, defineWord } from './coach.js';
 import { placementTurn, placementReport } from './placement.js';
+import { makeScene } from './scene.js';
 import { handleAuth, me } from './auth.js';
 import { getSessionUser } from './session.js';
 import { gateAi } from './gate.js';
@@ -19,6 +20,7 @@ const AI_ROUTES = {
   '/api/define': defineWord,
   '/api/placement/turn': placementTurn,
   '/api/placement/report': placementReport,
+  '/api/scene': makeScene,
 };
 
 // Constant-time comparison of the owner's access code (hash both sides to equal length first).
