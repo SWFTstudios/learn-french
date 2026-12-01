@@ -24,7 +24,8 @@ import { startConnectivity } from './connectivity.js';
 import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
-import { SCENES } from './data/scenes.js';
+import { scenesShelfHtml, sceneProgress } from './views/scenes.js';
+import { maybeGenerateScene } from './custom-scenes.js';
 import { enter, transition, countUp, swapIn } from './anim.js';
 
 const app = document.getElementById('app');
@@ -164,7 +165,7 @@ function renderToday() {
     <a href="#/sprint" class="hero hero-today sprint-hero">
       <div class="hero-row">
         <div class="hero-text">
-          <span class="hero-label">${sprintDone ? 'Sprint done today' : "Today's sprint"}</span>
+          <span class="hero-label">${sprintDone ? (scene.custom ? 'Sprint done · next one is made for you' : 'Sprint done today') : scene.custom ? "Today's sprint · Made for you" : "Today's sprint"}</span>
           <span class="hero-title">${esc(scene.en)}</span>
           <span class="hero-sub">${sprintDone ? 'Run another scene if you have a minute' : `${steps} short steps · about ${mins} min`}</span>
         </div>
@@ -221,7 +222,7 @@ function renderToday() {
 // Every shelf in the Library. `glow` tints its card; `icon` is its mark.
 const LIB_TABS = [
   { id: 'moves', label: 'Moves', icon: 'library', glow: 'blue', sub: () => `${PATTERNS.length} phrases` },
-  { id: 'scenes', label: 'Scenes', icon: 'target', glow: 'yellow', sub: () => `${Object.keys(state.scenes || {}).length} of ${SCENES.length} done` },
+  { id: 'scenes', label: 'Scenes', icon: 'target', glow: 'yellow', sub: () => `${sceneProgress().done} of ${sceneProgress().total} done` },
   { id: 'dialogues', label: 'Dialogues', icon: 'coach', glow: 'coral', sub: () => 'Scenes to replay' },
   { id: 'upgrades', label: 'Say it better', icon: 'sparkle', glow: 'yellow', sub: () => 'Rewrites' },
   { id: 'spoken', label: 'Spoken French', icon: 'wave', glow: 'teal', sub: () => 'Slang & shortcuts' },
@@ -238,7 +239,7 @@ const libHead = (active) => `<header class="lib-head"><a href="#/library" class=
 // The Library's front page: where you left off, then one card per shelf.
 function renderLibrary() {
   const scene = nextScene();
-  const done = Object.keys(state.scenes || {}).length;
+  const { done, total } = sceneProgress();
   return `
   <header class="page-head">
     <h1>Library</h1>
@@ -249,29 +250,14 @@ function renderLibrary() {
       <div class="hero-text"><span class="hero-label">Pick up where you left off</span><span class="hero-title sm">Scenes · ${esc(scene.en)}</span></div>
       ${icon('next', 'chev')}
     </div>
-    <div class="hero-meter"><div class="meter"><div style="width:${Math.round((done / SCENES.length) * 100)}%"></div></div><span>${done} of ${SCENES.length}</span></div>
+    <div class="hero-meter"><div class="meter"><div style="width:${Math.round((done / total) * 100)}%"></div></div><span>${done} of ${total}</span></div>
   </a>
   <div class="shelves">
     ${LIB_TABS.filter((t) => t.id !== 'scenes').map((t) => `<a href="#/library/${t.id}" class="shelf glow-${t.glow}"><span class="shelf-ic">${icon(t.icon)}</span><span><strong>${esc(t.label)}</strong><span>${esc(t.sub())}</span></span></a>`).join('')}
   </div>`;
 }
 
-function renderScenes() {
-  return `
-  ${libHead('scenes')}
-  <p class="lede">Learn the thought, not just the translation. Each scene starts with something you want to say, then shows the natural French and the near-alternatives that would change the meaning.</p>
-  <div class="scene-grid">
-    ${SCENES.map((sc, n) => {
-      const done = state.scenes?.[sc.id];
-      return `<a class="scene-card${done ? ' done' : ''}" href="#/sprint?scene=${sc.id}">
-        <span class="mono muted">${String(n + 1).padStart(2, '0')}${done ? ` · ${icon('check')} done` : ''}</span>
-        <h3 class="voice">${fr(sc.title)}</h3>
-        <p>${esc(sc.en)}</p>
-        <div class="caption sm">“${esc(sc.say.en)}”</div>
-      </a>`;
-    }).join('')}
-  </div>`;
-}
+const renderScenes = () => scenesShelfHtml(libHead('scenes'));
 
 function renderMoves() {
   const counts = new Map();
@@ -584,8 +570,8 @@ function renderSettings() {
   <a class="card acct-link" href="#/account">${icon('user')}<span><strong>${account.user ? esc(account.user.email) : 'Create an account'}</strong><small>${account.user ? 'Your plan, sync and vocabulary' : 'Save your progress, sync devices and unlock the AI coach free for a few days'}</small></span>${icon('next')}</a>
   <form class="card settings" id="settings">
     <label>Your level
-      <select name="level">${['A2', 'B1', 'B2', 'C1'].map((l) => `<option${s.level === l ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <small>The coach pitches its French at this level.</small>
+      <select name="level">${['A1', 'A2', 'B1', 'B2', 'C1'].map((l) => `<option${s.level === l ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <small>The coach and your daily scenes are pitched at this level.</small>
     </label>
     <label>Daily goal
       <select name="goal">${[15, 30, 50, 80].map((g) => `<option value="${g}"${s.goal === g ? ' selected' : ''}>${g} xp</option>`).join('')}</select>
@@ -800,7 +786,8 @@ route();
 // Offline indicator, connection tracking and the learner's account (sync starts once signed in).
 startConnectivity();
 mountNetIndicator();
-loadAccount();
+// Once we know who's signed in, maybe prepare a "Made for you" scene in the background.
+loadAccount().finally(() => maybeGenerateScene('start'));
 
 // An AI request was refused for an account reason: say why, and what to do.
 const GATES = {

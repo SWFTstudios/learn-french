@@ -1502,3 +1502,30 @@ body[data-glow="practice"] .segbar > div { background: linear-gradient(90deg, #1
   .composer { bottom: calc(70px + env(safe-area-inset-bottom)); }
   .main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
+
+/* =====================================================================================
+   Scenes by level and "Made for you" (Library → Scenes, the Sprint's scene step,
+   the onboarding level picker). Colours come from tokens, so light and dark both work.
+   ===================================================================================== */
+
+.scene-group + .scene-group { margin-top: 8px; }
+.scene-group .section-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 4px; }
+.scene-group .section-title .ic { width: 20px; height: 20px; color: var(--violet-ink); }
+.scene-group .section-title .pill { font-size: 0.72rem; }
+.level-tag { display: inline-grid; place-items: center; min-width: 44px; height: 30px; padding: 0 10px; border-radius: 15px; background: var(--soft-flat); color: var(--ink); font: 700 0.875rem var(--mono); }
+.group-sub { margin: 0 0 14px; color: var(--muted); font-size: 0.9375rem; }
+.scene-card { min-width: 0; overflow-wrap: anywhere; }
+.scene-card.made { background: radial-gradient(90% 90% at 100% 0%, rgb(140 110 255 / calc(var(--glow-a) * 1.3)), rgb(140 110 255 / 0) 65%), var(--glass); }
+.scene-card.made .mono:first-child { color: var(--violet-ink); }
+@media (max-width: 420px) { .scene-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* The Sprint's scene step: a quiet label and one line on why this scene was made. */
+.scene-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.made-pill { gap: 6px; color: var(--violet-ink); background: color-mix(in srgb, var(--violet-ink) 14%, transparent); }
+.made-pill .ic { width: 13px; height: 13px; }
+.made-why { margin: 8px 0 0; color: var(--muted); font-size: 0.9375rem; }
+
+/* Onboarding: five levels in the picker. */
+.seg.seg-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.seg-5 span { padding: 9px 1px; }
+.seg-5 small { font-size: 0.6rem; overflow-wrap: anywhere; hyphens: auto; }

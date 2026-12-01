@@ -22,7 +22,7 @@ const STEPS = [
     body: 'Parlons teaches the patterns native speakers reuse, so in a real conversation you can say what you mean, quickly.',
     visual: () => `<div class="ob-hero">${LOGO}<div class="caption">Ça te dit de parler français ?</div></div>
       <fieldset class="ob-level"><legend>Your French right now</legend>
-        <div class="seg seg-4">${[['A2', 'Basics'], ['B1', 'Getting by'], ['B2', 'Comfortable'], ['C1', 'Fluent']]
+        <div class="seg seg-4 seg-5">${[['A1', 'Starting'], ['A2', 'Basics'], ['B1', 'Getting by'], ['B2', 'At ease'], ['C1', 'Fluent']]
           .map(([l, d]) => `<label><input type="radio" name="ob-level" value="${l}"${state.settings.level === l ? ' checked' : ''}><span><b>${l}</b><small>${d}</small></span></label>`)
           .join('')}</div>
         <p class="hint">Not sure? Pick your best guess. The placement conversation will find your real level.</p>

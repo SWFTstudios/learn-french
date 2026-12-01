@@ -7,6 +7,7 @@ import { FN_BY_ID } from '../data/functions.js';
 import { state, save, addChatXp, chatXpToday } from '../store.js';
 import { messageXp, placementFinishXp } from '../xp.js';
 import { aiStatus, post } from '../api.js';
+import { maybeGenerateScene } from '../custom-scenes.js';
 import { canListen, listen } from '../speech.js';
 import { recordVocab } from '../vocab.js';
 import { enter, pop } from '../anim.js';
@@ -18,8 +19,8 @@ const TOPICS = ['Ma ville', 'Le travail', 'La musique', 'Un voyage récent', 'Le
 const LANGS = ['English', 'Español', 'Português', 'Lingala', 'Kiswahili', 'العربية', 'Deutsch', 'Italiano', '中文', 'Other…'];
 const DURATIONS = [3, 5, 10, 15];
 
-// The app's coach levels go from A2 to C1.
-export const appLevel = (cefr) => (cefr === 'A1' || cefr === 'A2' ? 'A2' : cefr === 'C2' ? 'C1' : cefr);
+// The app's levels (coach and scenes) go from A1 to C1; a C2 result gets C1 content.
+export const appLevel = (cefr) => (cefr === 'C2' ? 'C1' : cefr);
 export const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 
 export function chatStats(messages) {
@@ -270,6 +271,7 @@ function startLive(root, { topic, minutes, native }) {
       session.xp = (session.xp || 0) + bonus;
       addChatXp(bonus);
       save();
+      maybeGenerateScene('placement'); // the topic they chose can shape a personal scene
       location.hash = `#/placement/${session.id}`;
     } catch (err) {
       save();

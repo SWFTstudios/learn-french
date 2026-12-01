@@ -8,6 +8,7 @@ import { FN_BY_ID, REGISTERS } from '../data/functions.js';
 import { state, save, addXp, addToNotebook, addChatXp, chatXpToday, archiveChat } from '../store.js';
 import { messageXp, movesOf } from '../xp.js';
 import { aiStatus, post } from '../api.js';
+import { maybeGenerateScene } from '../custom-scenes.js';
 import { speak, canListen, listen } from '../speech.js';
 import { recordVocab } from '../vocab.js';
 import { normalize } from '../answer.js';
@@ -218,6 +219,8 @@ export function renderChat(id) {
           }
         }
         save();
+        // A finished mission, or a few turns in: enough to shape a personal Sprint scene.
+        if (chat.done || chat.turns % 4 === 0) maybeGenerateScene('chat');
         msgs.innerHTML = messagesHtml(s, chat);
         root.querySelector('#suggest').innerHTML = suggestionsHtml(res.suggestions);
         // Text chat stays quiet; use the existing play button to listen.
