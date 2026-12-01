@@ -47,4 +47,12 @@
   // Protect it with an access code so only you can use it: `npx wrangler secret put ACCESS_CODE`.
   // Without the key, the coach is switched off and the rest of the app works normally.
   "observability": { "enabled": true }
+  ,
+  // Pull-request Previews (Workers Builds runs `npx wrangler preview`). Previews don't inherit
+  // production bindings, and on purpose none are given here: a Preview never touches the live
+  // database, R2 progress, email or the AI key. Pages and static files work; accounts, sync and
+  // the AI show as switched off. Point these at staging resources if Previews need them.
+  "previews": {
+    "vars": { "MAIL_FROM": "no-reply@swftstudios.com", "TRIAL_DAYS": "3", "TRIAL_DAILY_AI_CALLS": "40", "DAILY_BUDGET_USD": "5", "CREDIT_MARKUP": "2" }
+  }
 }
