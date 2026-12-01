@@ -16,10 +16,10 @@ export const LEVELS = {
 };
 export const cleanLevel = (l) => (LEVELS[l] ? l : l === 'C2' ? 'C1' : 'B2');
 
-const FN_ENUM = [...FN_IDS, 'other'];
+export const FN_ENUM = [...FN_IDS, 'other'];
 const MOVES = FUNCTIONS.map((f) => `- ${f.id}: ${f.name}`).join('\n') + '\n- other: none of the above';
 
-const SHARED = `You are part of a French learning app for a learner who wants to improve their conversation skills: to spot the patterns in how French people talk and to express themselves with natural phrases and richer vocabulary.
+export const SHARED = `You are part of a French learning app for a learner who wants to improve their conversation skills: to spot the patterns in how French people talk and to express themselves with natural phrases and richer vocabulary.
 
 The app teaches "conversation moves": what a phrase does in a conversation. Tag phrases with these ids:
 ${MOVES}
@@ -31,10 +31,10 @@ Teach communicative intention, not literal translation or register alone. When a
 export const str = (description) => ({ type: 'string', description });
 export const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 export const arr = (items, description) => ({ type: 'array', items, description });
-const fnField = { type: 'string', enum: FN_ENUM };
-const SKILLS = new Set(PATTERNS.map(p=>p.id));
-const skillField = { type:'string', description:'An exact course pattern ID from the provided catalog, or empty string if none fits.' };
-const catalog = PATTERNS.map(p=>p.id+': '+p.fr).join('\n');
+export const fnField = { type: 'string', enum: FN_ENUM };
+export const SKILLS = new Set(PATTERNS.map(p=>p.id));
+export const skillField = { type:'string', description:'An exact course pattern ID from the provided catalog, or empty string if none fits.' };
+export const catalog = PATTERNS.map(p=>p.id+': '+p.fr).join('\n');
 
 // --- Conversation partner -------------------------------------------------------
 

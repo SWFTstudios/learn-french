@@ -1,0 +1,112 @@
+// Friends on this device: talking to /api/friends and /api/rooms, and keeping an eye on
+// unread messages (a gentle check every minute while the app is open and you're signed in).
+
+import { account, onAccount, ApiError } from './account.js';
+import { net, onNet, reportFailure } from './connectivity.js';
+
+const PENDING_INVITE = 'learn-french:invite';
+const CHECK_EVERY = 60_000;
+
+export const social = { ready: false, me: null, friends: [], unread: 0, error: null };
+const subscribers = new Set();
+export const onSocial = (fn) => (subscribers.add(fn), () => subscribers.delete(fn));
+const emit = () => subscribers.forEach((fn) => fn(social));
+
+export async function socialApi(path, { method = 'POST', body } = {}) {
+  if (!net.online) throw new ApiError('network', 0);
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: method === 'GET' ? {} : { 'Content-Type': 'application/json' },
+      body: method === 'GET' ? undefined : JSON.stringify(body || {}),
+    });
+  } catch {
+    reportFailure();
+    throw new ApiError('network', 0);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.error || 'connection', res.status, data);
+  return data;
+}
+
+const ERRORS = {
+  'bad-name': 'Use 2–24 letters or numbers (no links).',
+  'name-needed': 'Choose the name your friends will see first.',
+  'invite-invalid': 'This invite link doesn’t work any more. Ask your friend for a new one.',
+  'invite-self': 'That’s your own invite. Send it to a friend instead.',
+  'invite-limit': 'That’s 10 invite emails today. You can still share your link.',
+  'too-many-friends': 'You’ve reached the friend limit.',
+  'bad-email': 'That doesn’t look like an email address.',
+  'no-room': 'This conversation isn’t available any more.',
+  empty: 'Write something first.',
+  'too-long': 'That message is too long. Try something shorter.',
+  mail: 'We couldn’t send the email just now. Please try again.',
+  login: 'Log in to talk with friends.',
+  network: 'You’re offline. Messages need a connection.',
+  off: 'Friends aren’t switched on on this server yet.',
+};
+export const socialError = (err) => {
+  if (!(err instanceof ApiError)) return 'Something went wrong. Please try again.';
+  if (ERRORS[err.code]) return ERRORS[err.code];
+  return err.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'Something went wrong. Please try again.';
+};
+
+export async function refreshFriends() {
+  if (!account.user) {
+    Object.assign(social, { ready: true, me: null, friends: [], unread: 0 });
+    emit();
+    return social;
+  }
+  try {
+    const data = await socialApi('/api/friends', { method: 'GET' });
+    Object.assign(social, { ready: true, me: data.me, friends: data.friends, unread: data.unread, error: null });
+  } catch (err) {
+    social.error = err.code;
+    social.ready = true;
+  }
+  emit();
+  return social;
+}
+
+// An invite opened while signed out is remembered until the learner has an account.
+export const rememberInvite = (code) => {
+  try {
+    localStorage.setItem(PENDING_INVITE, code);
+  } catch {
+    /* private mode */
+  }
+};
+export const pendingInvite = () => {
+  try {
+    return localStorage.getItem(PENDING_INVITE);
+  } catch {
+    return null;
+  }
+};
+export const forgetInvite = () => {
+  try {
+    localStorage.removeItem(PENDING_INVITE);
+  } catch {
+    /* fine */
+  }
+};
+
+export const inviteLink = (code) => `${location.origin}/#/invite/${code}`;
+
+let timer = null;
+export function startSocial() {
+  const check = () => document.visibilityState === 'visible' && account.user && net.online && refreshFriends();
+  onAccount(() => {
+    if (account.user && !social.ready) refreshFriends();
+    if (!account.user && social.friends.length) refreshFriends();
+    // Signed in after opening an invite: take them back to it.
+    const code = pendingInvite();
+    if (account.user && code && !location.hash.startsWith('#/invite/')) location.hash = `#/invite/${code}`;
+  });
+  onNet((online) => online && check());
+  document.addEventListener('visibilitychange', check);
+  clearInterval(timer);
+  timer = setInterval(check, CHECK_EVERY);
+}

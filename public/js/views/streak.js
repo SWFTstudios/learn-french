@@ -49,23 +49,23 @@ function monthHtml(year, month) {
   const firstEver = Object.keys(state.days || {}).sort()[0];
   const canBack = firstEver && keyOf(year, month, 1) > firstEver.slice(0, 8) + '01';
   return `
-    <div class="cal-head">
+    <div class="sk-head">
       <button type="button" class="icon-btn" data-cal="-1" aria-label="Previous month"${canBack ? '' : ' disabled'}>${icon('back')}</button>
       <h3 aria-live="polite">${esc(name)}</h3>
       <button type="button" class="icon-btn" data-cal="1" aria-label="Next month"${isThisMonth ? ' disabled' : ''}>${icon('next')}</button>
     </div>
-    <div class="cal-grid" role="grid" aria-label="${esc(name)}">
-      ${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<span class="cal-dow" aria-hidden="true">${d}</span>`).join('')}
+    <div class="sk-grid" role="grid" aria-label="${esc(name)}">
+      ${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<span class="sk-dow" aria-hidden="true">${d}</span>`).join('')}
       ${cells
         .map((c) => {
-          if (!c) return '<span class="cal-pad"></span>';
-          const cls = ['cal-day', c.xp >= goal ? 'goal' : c.xp > 0 ? 'some' : '', c.today ? 'today' : '', c.future ? 'future' : ''].filter(Boolean).join(' ');
+          if (!c) return '<span class="sk-pad"></span>';
+          const cls = ['sk-day', c.xp >= goal ? 'goal' : c.xp > 0 ? 'some' : '', c.today ? 'today' : '', c.future ? 'future' : ''].filter(Boolean).join(' ');
           const label = `${new Date(c.key + 'T12:00:00').toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })}: ${c.future ? 'not yet' : c.xp ? `${c.xp} XP${c.xp >= goal ? ', goal met' : ''}` : 'no practice'}`;
           return `<span class="${cls}" role="gridcell" aria-label="${esc(label)}" title="${esc(label)}">${c.xp >= goal ? icon('flame') : ''}<b>${c.day}</b></span>`;
         })
         .join('')}
     </div>
-    <p class="cal-sum">${active.length ? `${plural(active.length, 'day')} practised · ${xp} XP this month` : isThisMonth ? 'No practice yet this month. Today is a good day to start.' : 'No practice this month.'}</p>`;
+    <p class="sk-sum">${active.length ? `${plural(active.length, 'day')} practised · ${xp} XP this month` : isThisMonth ? 'No practice yet this month. Today is a good day to start.' : 'No practice this month.'}</p>`;
 }
 
 export function openStreakCalendar() {
@@ -76,23 +76,24 @@ export function openStreakCalendar() {
   const best = Math.max(bestStreak(), cur);
   const doneToday = (state.days[today()] || 0) > 0;
   sheet(
-    `<section class="cal" aria-label="Your streak">
-      <div class="cal-top">
-        <span class="cal-flame${doneToday ? ' lit' : ''}">${icon('flame')}</span>
-        <div><p class="cal-n">${plural(cur, 'day')}</p><p class="muted">${cur ? (doneToday ? 'You practised today. See you tomorrow.' : 'Practise today to keep it going.') : 'Practise today to start a streak.'}</p></div>
+    `<section class="sk" aria-label="Your streak">
+      <div class="sk-top">
+        <span class="sk-flame${doneToday ? ' lit' : ''}">${icon('flame')}</span>
+        <div><p class="sk-n">${plural(cur, 'day')}</p><p class="muted">${cur ? (doneToday ? 'You practised today. See you tomorrow.' : 'Practise today to keep it going.') : 'Practise today to start a streak.'}</p></div>
       </div>
-      <div class="cal-stats">
+      <div class="sk-stats">
         <span><b>${cur}</b>current</span>
         <span><b>${best}</b>best</span>
         <span><b>${Object.values(state.days || {}).filter((x) => x > 0).length}</b>days in all</span>
       </div>
-      <div class="cal-month">${monthHtml(y, m)}</div>
-      <p class="cal-key"><span><i class="cal-dot goal"></i>Daily goal met</span><span><i class="cal-dot some"></i>Practised</span><span><i class="cal-dot today"></i>Today</span></p>
+      <div class="sk-month">${monthHtml(y, m)}</div>
+      <p class="sk-key"><span><i class="sk-dot goal"></i>Daily goal met</span><span><i class="sk-dot some"></i>Practised</span><span><i class="sk-dot today"></i>Today</span></p>
+      <a class="btn primary big wide" href="#/progress" data-close>Your progress and fluency forecast</a>
     </section>`,
     {
       onMount: (el) => {
-        el.classList.add('sheet-cal');
-        const month = el.querySelector('.cal-month');
+        el.classList.add('sheet-sk');
+        const month = el.querySelector('.sk-month');
         el.addEventListener('click', (e) => {
           const b = e.target.closest('[data-cal]');
           if (!b || b.disabled) return;

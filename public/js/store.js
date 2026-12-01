@@ -25,6 +25,8 @@ const defaults = () => ({
   vocab: {}, // word → [times used, last used, first seen, source]; see vocab.js
   know: {}, // word → [level 0–2, when, why, english, uses]; see knowledge.js
   removed: {}, // notebook id → when it was deleted, so a deletion survives syncing
+  studyTime: {}, // 'YYYY-MM-DD' → minutes actively spent in the app (activity.js)
+  plan: { testDate: null, testSetAt: 0, setAt: 0, target: 'C1' }, // the next placement test, if you picked a day; your fluency goal
   owner: null, // id of the account this device's data belongs to (never synced)
 });
 

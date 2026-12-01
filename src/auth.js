@@ -13,6 +13,7 @@ import { createSession, sessionCookie, clearCookie, getSessionUser, destroySessi
 import { sendCodeEmail } from './mail.js';
 import { entitlement, trialDays, DAY_MS, num, DEFAULTS } from './entitlement.js';
 import { dayTotals, monthTotals, utcDay } from './usage.js';
+import { deleteSocialStatements } from './social.js';
 
 const CODE_TTL = 10 * 60 * 1000;
 const CODE_ATTEMPTS = 5;
@@ -212,6 +213,7 @@ export async function deleteUserData(env, userId) {
     } while (cursor);
   }
   await env.DB.batch([
+    ...deleteSocialStatements(env, userId), // friends, conversations, invites
     env.DB.prepare('DELETE FROM usage_events WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM email_codes WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),

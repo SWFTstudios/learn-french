@@ -14,6 +14,7 @@ import { recordVocab } from '../vocab.js';
 import { normalize } from '../answer.js';
 import { avatar } from '../avatars.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, plural } from '../ui.js';
+import { social } from '../social.js';
 
 const statusBanner = () => `<div id="aiStatus"></div>`;
 
@@ -45,6 +46,16 @@ export function renderCoach() {
     <p class="lede">Talk it out. Get gentle help.</p>
   </header>
   ${statusBanner()}
+  <a class="hero hero-coach friends-hero" href="#/friends">
+    <div class="hero-row">
+      <div class="hero-text">
+        <span class="hero-label">Real people</span>
+        <span class="hero-title sm">Talk with friends${social.unread ? ` <b class="badge">${social.unread}</b>` : ''}</span>
+        <span class="hero-sub">${social.friends.length ? `${plural(social.friends.length, 'friend')} · the phrases you're learning light up as you chat` : 'Invite someone and text in French, with the coach by your side'}</span>
+      </div>
+      ${icon('next', 'chev')}
+    </div>
+  </a>
   <h2 class="section-title">Talk to someone</h2>
   <div class="partners" role="list">
     ${SCENARIOS.map((s) => {
@@ -79,7 +90,7 @@ function chatOf(s) {
   return chat;
 }
 
-function feedbackHtml(fb) {
+export function feedbackHtml(fb) {
   if (!fb) return '';
   const v = fb.feedback?.verdict;
   const label = v === 'great' ? 'Natural!' : v === 'ok' ? 'More natural:' : 'Correction:';
@@ -269,7 +280,7 @@ const suggestionsHtml = (list) =>
     ? `<span class="muted">Ideas:</span>${list.map((x) => `<button class="suggestion" data-act="use" data-text="${esc(x.fr)}" ${FN_BY_ID.has(x.fn) ? `style="${hueStyle(FN_BY_ID.get(x.fn).hue)}"` : ''}><span>${fr(x.fr)}</span><small>${esc(x.en)}</small></button>`).join('')}`
     : '';
 
-function dictate(btn, target) {
+export function dictate(btn, target) {
   if (btn._ctl) {
     btn._ctl.stop();
     return;
