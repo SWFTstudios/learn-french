@@ -11,6 +11,7 @@ import { canListen, listen } from '../speech.js';
 import { recordVocab } from '../vocab.js';
 import { enter, pop } from '../anim.js';
 import { esc, fr, frPlain, on, icon, hueStyle, toast, plural } from '../ui.js';
+import { avatar } from '../avatars.js';
 
 export const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const CEFR_NAME = { A1: 'Beginner', A2: 'Elementary', B1: 'Intermediate', B2: 'Upper intermediate', C1: 'Advanced', C2: 'Mastery' };
@@ -121,7 +122,7 @@ export function bubble(m, { plain = false } = {}) {
     .map((p) => (p.lang === 'native' ? `<div class="native-line" lang="und"><span class="mono">${esc(m.native || 'Translation')}</span>${esc(p.text)}</div>` : `<div class="fr-line">${f(p.text)}</div>`))
     .join('');
   const frText = m.segments.filter((p) => p.lang === 'fr').map((p) => p.text).join(' ');
-  return `<div class="msg a${m.support === 'translated' ? ' translated' : ''}"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble">${parts}</div><button class="icon-btn play" data-say="${esc(frText)}" aria-label="Listen">${icon('play')}</button></div>`;
+  return `<div class="msg a${m.support === 'translated' ? ' translated' : ''}">${avatar('placement', { hue: 30, size: 'sm' })}<div class="bubble">${parts}</div><button class="icon-btn play" data-say="${esc(frText)}" aria-label="Listen">${icon('play')}</button></div>`;
 }
 
 function startLive(root, { topic, minutes, native }) {
@@ -157,7 +158,7 @@ function startLive(root, { topic, minutes, native }) {
   const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
   const render = (typing = false) => {
     const empty = !session.messages.length && !typing;
-    msgs.innerHTML = (empty ? hint : '') + session.messages.map((m) => bubble(m, { plain: true })).join('') + (typing ? `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(8)}">C</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '');
+    msgs.innerHTML = (empty ? hint : '') + session.messages.map((m) => bubble(m, { plain: true })).join('') + (typing ? `<div class="msg a typing">${avatar('placement', { hue: 30, size: 'sm' })}<div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '');
     scroll();
   };
   const elapsed = () => (startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0);

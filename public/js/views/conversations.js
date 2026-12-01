@@ -5,6 +5,7 @@ import { SCENARIO_BY_ID } from '../data/scenarios.js';
 import { state, save } from '../store.js';
 import { esc, icon, hueStyle, plural, toast } from '../ui.js';
 import { messagesHtml } from './coach.js';
+import { avatar } from '../avatars.js';
 
 const userCount = (msgs) => msgs.filter((m) => m.role === 'user').length;
 const lastAt = (c) => c.updatedAt || c.endedAt || c.at || c.startedAt || 0;
@@ -31,7 +32,7 @@ function row(c) {
   }
   const s = SCENARIO_BY_ID.get(c.scenario);
   return `<a class="list-row convo-row" href="#/conversation/${esc(c.id)}" data-kind="chat">
-    <span class="avatar sm" style="${hueStyle(s?.hue ?? 230)}">${esc(s?.name?.[0] || '?')}</span>
+    ${avatar(s?.id, { name: s?.name || '?', hue: s?.hue ?? 230, size: 'sm' })}
     <div><strong>${esc(s?.name || 'Chat')} · ${esc(s?.role || '')}</strong><span>${when(lastAt(c))} · ${plural(userCount(c.messages), 'message')}${c.live ? ' · in progress' : ''}${c.done ? ' · mission done' : ''}</span></div>
     ${c.xp ? `<span class="pill">+${c.xp} xp</span>` : ''}
   </a>`;
@@ -71,7 +72,7 @@ export function renderConversation(id) {
   const html = `
   <a href="#/library/conversations" class="back">${icon('back')}Conversations</a>
   <header class="chat-head" style="${hueStyle(s.hue)}">
-    <span class="avatar">${esc(s.name[0])}</span>
+    ${avatar(s.id, { name: s.name, hue: s.hue })}
     <div><h1>${esc(s.name)}</h1><span class="muted">${esc(s.role)} · ${when(c.startedAt)} · ${plural(userCount(c.messages), 'message')}${c.xp ? ` · +${c.xp} xp` : ''}</span></div>
   </header>
   <div class="row-actions">

@@ -11,6 +11,7 @@ import { aiStatus, post } from '../api.js';
 import { speak, canListen, listen } from '../speech.js';
 import { recordVocab } from '../vocab.js';
 import { normalize } from '../answer.js';
+import { avatar } from '../avatars.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, plural } from '../ui.js';
 
 const statusBanner = () => `<div id="aiStatus"></div>`;
@@ -49,7 +50,7 @@ export function renderCoach() {
       const chat = state.chats[s.id];
       const status = chat?.done ? `${icon('check')}Mission done` : chat?.messages?.length > 1 ? `${icon('go')}Continue` : `${icon('go')}Start`;
       return `<a class="partner-card" role="listitem" href="#/coach/chat/${s.id}" style="${hueStyle(s.hue)}">
-        <span class="avatar">${esc(s.name[0])}</span>
+        ${avatar(s.id, { name: s.name, hue: s.hue })}
         <strong>${esc(s.name)}</strong>
         <span class="partner-role">${esc(s.role)}</span>
         <span class="partner-go">${status}</span>
@@ -95,7 +96,7 @@ export function messagesHtml(s, chat) {
   return chat.messages
     .map((m) =>
       m.role === 'assistant'
-        ? `<div class="msg a"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble" data-act="en"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
+        ? `<div class="msg a">${avatar(s.id, { name: s.name, hue: s.hue, size: 'sm' })}<div class="bubble" data-act="en"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
         : `<div class="msg b"><div class="bubble"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div></div></div>${xpChip(m)}${feedbackHtml(m.fb)}`,
     )
     .join('');
@@ -110,7 +111,7 @@ export function renderChat(id) {
   <div class="chat-page adaptive-chat theme-${state.settings.chatTheme==='green'?'green':'blue'}">
     <a href="#/coach" class="back">${icon('back')}Coach</a>
     <header class="chat-head" style="${hueStyle(s.hue)}">
-      <span class="avatar">${esc(s.name[0])}</span>
+      ${avatar(s.id, { name: s.name, hue: s.hue })}
       <div><h1>${esc(s.name)}</h1><span class="muted">${esc(s.role)} · ${s.tu ? 'tu' : 'vous'}</span></div>
       <button class="btn sm" data-act="restart">Start over</button>
     </header>
@@ -172,7 +173,7 @@ export function renderChat(id) {
       chat.messages.push({ role: 'user', text });
       recordVocab(text, 'u', Date.now(), { saveNow: false });
       save();
-      msgs.innerHTML = messagesHtml(s, chat) + `<div class="msg a typing"><span class="avatar sm" style="${hueStyle(s.hue)}">${esc(s.name[0])}</span><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
+      msgs.innerHTML = messagesHtml(s, chat) + `<div class="msg a typing">${avatar(s.id, { name: s.name, hue: s.hue, size: 'sm' })}<div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
       root.querySelector('#suggest').innerHTML = '';
       scroll();
       try {

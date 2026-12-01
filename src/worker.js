@@ -2,7 +2,7 @@
 // itself) is static and served straight from the edge; only /api/* runs this code.
 
 import { HttpError, json, readJson, checkOrigin, clientIp, rateLimit } from './http.js';
-import { chatTurn, sayItBetter, spotPatterns, explainSelection } from './coach.js';
+import { chatTurn, sayItBetter, spotPatterns, explainSelection, defineWord } from './coach.js';
 import { placementTurn, placementReport } from './placement.js';
 import { handleAuth, me } from './auth.js';
 import { getSessionUser } from './session.js';
@@ -16,6 +16,7 @@ const AI_ROUTES = {
   '/api/upgrade': sayItBetter,
   '/api/analyze': spotPatterns,
   '/api/explain': explainSelection,
+  '/api/define': defineWord,
   '/api/placement/turn': placementTurn,
   '/api/placement/report': placementReport,
 };

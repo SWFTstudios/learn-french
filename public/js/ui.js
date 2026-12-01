@@ -13,7 +13,8 @@ export const frPlain = (s) => esc(typography(s));
 
 // Every French phrase in the app goes through fr(): with sentence anatomy on,
 // frames, slots, slang, verb forms and spoken shortcuts are marked.
-export const fr = (s) => (state.settings?.anatomy === false ? frPlain(s) : annotate(s));
+// Wrapped in lang="fr" so screen readers say it in French and the dictionary knows it's French.
+export const fr = (s) => `<span lang="fr">${state.settings?.anatomy === false ? frPlain(s) : annotate(s)}</span>`;
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -98,11 +99,15 @@ export function toast(msg) {
 }
 
 // A bottom sheet (phones) / centred dialog (desktop). Returns a close function.
-export function sheet(html, { onMount } = {}) {
+export function sheet(html, { onMount, onClose } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap';
   wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x" data-close aria-label="Close">${icon('x')}</button>${html}</div>`;
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
+    onClose?.();
     wrap.classList.remove('open');
     setTimeout(() => wrap.remove(), 200);
     document.removeEventListener('keydown', onKey);
