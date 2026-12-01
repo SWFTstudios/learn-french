@@ -86,6 +86,7 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
 
 ## What's in it
 
+- **Streak calendar:** tap the flame (top bar or Today) to see your current and best streak and a month-by-month calendar of the days you practised, with the days you met your goal lit up.
 - **Today:** the Sprint, then a rail of next steps (spot the moves in today's dialogue, the move of the day, a 2-minute speaking prompt, scene progress), a daily XP goal, a streak and a weekly chart.
 - **Double-tap any French word** anywhere in the app: it glows blue and a dictionary card opens with the word's translations, what it means in that sentence, its form (e.g. "1st person of aller"), register, a usage note, examples and related words, plus where you've already met it in the course. The course matches show offline; the full entry comes from the AI (`/api/define`) and is kept on the device.
 - **My words** (Library): your own word and phrase library that fills itself. Every word gets a level, *Known*, *Getting there* or *New to you*, from what you do: using a word in a chat lifts it, getting it right in a lesson lifts it, looking it up or missing it drops it. After a placement conversation the most common words below your level start as known (`public/js/data/common-words.js`). Phrases take their level from their review cards. You can change any level by hand from the dictionary card.
