@@ -1,5 +1,5 @@
-// Library → Conversations: every chat you've had (coach partners and placement
-// conversations), with the XP each message earned.
+// Library → Conversations: every AI conversation you've had (AI partners and placement
+// conversations), with the XP each message earned. Chats with friends live in Chat → Friends.
 
 import { SCENARIO_BY_ID } from '../data/scenarios.js';
 import { state, save } from '../store.js';
@@ -43,13 +43,13 @@ export function conversationsHtml() {
   const xp = all.reduce((n, c) => n + (c.xp || 0), 0);
   const msgs = all.reduce((n, c) => n + userCount(c.messages), 0);
   return `
-  <p class="lede">Every conversation you've had, kept here to reread. Texting earns XP for effort and quality: real sentences, natural French, new moves and patterns used on your own. Very short, repeated or copied messages earn little or nothing.</p>
+  <p class="lede">Your conversations with the AI partners and your placement chats, kept here to reread (chats with friends are in Chat → Friends). Texting earns XP for effort and quality: real sentences, natural French, new moves and patterns used on your own. Very short, repeated or copied messages earn little or nothing.</p>
   ${
     all.length
       ? `<div class="convo-stats"><div><strong>${all.length}</strong><span>conversations</span></div><div><strong>${msgs}</strong><span>messages sent</span></div><div><strong>${xp}</strong><span>xp from talking</span></div></div>
-        <div class="tabs" role="tablist" id="convoFilter"><button class="tab active" data-f="all">All</button><button class="tab" data-f="chat">Coach chats</button><button class="tab" data-f="placement">Placements</button></div>
+        <div class="tabs" role="tablist" id="convoFilter"><button class="tab active" data-f="all">All</button><button class="tab" data-f="chat">AI partners</button><button class="tab" data-f="placement">Placements</button></div>
         <div class="list" id="convoList">${all.map(row).join('')}</div>`
-      : `<div class="card empty-card"><p>No conversations yet.</p><div class="row-actions"><a class="btn go" href="#/placement">${icon('go')}Placement conversation</a><a class="btn" href="#/coach">Chat with the coach</a></div></div>`
+      : `<div class="card empty-card"><p>No conversations yet.</p><div class="row-actions"><a class="btn go" href="#/placement">${icon('go')}Placement conversation</a><a class="btn" href="#/chat?with=ai">Talk to an AI partner</a></div></div>`
   }`;
 }
 
@@ -73,7 +73,7 @@ export function renderConversation(id) {
   <a href="#/library/conversations" class="back">${icon('back')}Conversations</a>
   <header class="chat-head" style="${hueStyle(s.hue)}">
     ${avatar(s.id, { name: s.name, hue: s.hue })}
-    <div><h1>${esc(s.name)}</h1><span class="muted">${esc(s.role)} · ${when(c.startedAt)} · ${plural(userCount(c.messages), 'message')}${c.xp ? ` · +${c.xp} xp` : ''}</span></div>
+    <div><h1>${esc(s.name)}</h1><span class="muted">AI partner · ${esc(s.role)} · ${when(c.startedAt)} · ${plural(userCount(c.messages), 'message')}${c.xp ? ` · +${c.xp} xp` : ''}</span></div>
   </header>
   <div class="row-actions">
     ${c.live ? `<a class="btn primary" href="#/coach/chat/${esc(s.id)}">${icon('coach')}Continue</a>` : `<a class="btn" href="#/coach/chat/${esc(s.id)}">New chat with ${esc(s.name)}</a><button class="btn danger" data-act="delete">${icon('trash')}Delete</button>`}

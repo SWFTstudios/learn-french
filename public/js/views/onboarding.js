@@ -72,7 +72,7 @@ const STEPS = [
         <div>${icon('home')}<strong>Today</strong><span>The 5-minute Sprint, your streak and what to do next</span></div>
         <div>${icon('library')}<strong>Library</strong><span>Moves, scenes, dialogues to read, spot and shadow, your notebook</span></div>
         <div>${icon('practice')}<strong>Practice</strong><span>Spaced repetition and “Fill the frame” drills</span></div>
-        <div>${icon('coach')}<strong>Coach</strong><span>Partners, “say it naturally”, a pattern spotter, speaking prompts</span></div>
+        <div>${icon('coach')}<strong>Chat</strong><span>Text friends in French, or practise with AI partners and tools</span></div>
       </div>`,
   },
   {

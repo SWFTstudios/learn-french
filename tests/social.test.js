@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import worker from '../src/worker.js';
 import { handleAuth } from '../src/auth.js';
-import { cleanName, newInviteCode, cleanInviteCode, shapeMessage } from '../src/social.js';
+import { cleanName, newInviteCode, cleanInviteCode, shapeMessage, maskEmail } from '../src/social.js';
 import { inviteMessage } from '../src/mail.js';
 import { fakeEnv, req, cookieFrom } from './support/fake-cloudflare.js';
 
@@ -28,10 +28,11 @@ async function call(env, path, { method = 'POST', body, cookie } = {}) {
 async function friends(env = fakeEnv()) {
   const ada = await account(env, 'ada@example.com');
   const ben = await account(env, 'ben@example.com');
-  const named = await call(env, '/api/friends/name', { body: { name: 'Ada' }, cookie: ada });
+  await call(env, '/api/friends/name', { body: { name: 'Ada' }, cookie: ada });
   await call(env, '/api/friends/name', { body: { name: 'Ben' }, cookie: ben });
-  const accepted = await call(env, '/api/friends/accept', { body: { code: named.body.code }, cookie: ben });
-  return { env, ada, ben, code: named.body.code, room: accepted.body.room };
+  const { code } = (await call(env, '/api/friends/code', { cookie: ada })).body;
+  const accepted = await call(env, '/api/friends/accept', { body: { code }, cookie: ben });
+  return { env, ada, ben, code, room: accepted.body.room };
 }
 
 test('names are plain: letters, numbers, a little punctuation, no links', () => {
@@ -50,13 +51,21 @@ test('an invite link makes two learners friends with a private conversation', as
   // Signed out: no friends list. A name is needed before an invite link exists.
   assert.equal((await call(env, '/api/friends', { method: 'GET' })).status, 401);
   const before = await call(env, '/api/friends', { method: 'GET', cookie: ada });
-  assert.deepEqual(before.body.me, { name: null, code: null });
+  assert.deepEqual(before.body.me, { name: null });
+  assert.deepEqual(before.body.invites, []);
   assert.equal((await call(env, '/api/friends/code', { cookie: ada })).body.error, 'name-needed');
 
   const named = await call(env, '/api/friends/name', { body: { name: 'Ada' }, cookie: ada });
   assert.equal(named.body.name, 'Ada');
-  const code = named.body.code;
+  assert.equal(named.body.code, undefined, 'a name alone makes no invite');
+  const made = await call(env, '/api/friends/code', { cookie: ada });
+  const code = made.body.code;
   assert.ok(code);
+  assert.equal(made.body.invite.kind, 'link');
+  // Ada sees it waiting for an answer.
+  const waiting = await call(env, '/api/friends', { method: 'GET', cookie: ada });
+  assert.deepEqual(waiting.body.invites.map((i) => i.code), [code]);
+  assert.equal(waiting.body.friends.length, 0, 'no friendship before the invite is accepted');
 
   // The invite page can say who it's from, even signed out. Emails are never shown.
   const preview = await call(env, `/api/friends/invite?code=${code}`, { method: 'GET' });
@@ -71,8 +80,14 @@ test('an invite link makes two learners friends with a private conversation', as
   assert.equal(accepted.body.name, 'Ada');
   assert.equal(accepted.body.existing, false);
 
-  // Accepting again is harmless and lands in the same conversation.
-  const again = await call(env, '/api/friends/accept', { body: { code }, cookie: ben });
+  // The invite is spent: nobody (not even Ben again) can use it a second time.
+  assert.equal((await call(env, '/api/friends/accept', { body: { code }, cookie: ben })).body.error, 'invite-invalid');
+  assert.equal((await call(env, `/api/friends/invite?code=${code}`, { method: 'GET' })).status, 404);
+  assert.deepEqual((await call(env, '/api/friends', { method: 'GET', cookie: ada })).body.invites, [], 'no longer waiting');
+
+  // A second invite to someone who is already a friend lands in the same conversation (and is spent).
+  const second = await call(env, '/api/friends/code', { cookie: ada });
+  const again = await call(env, '/api/friends/accept', { body: { code: second.body.code }, cookie: ben });
   assert.equal(again.body.room, accepted.body.room);
   assert.equal(again.body.existing, true);
 
@@ -80,11 +95,44 @@ test('an invite link makes two learners friends with a private conversation', as
   assert.equal(list.body.friends.length, 1);
   assert.equal(list.body.friends[0].name, 'Ben');
   assert.ok(!JSON.stringify(list.body).includes('@'), 'no email addresses');
+});
 
-  // A new link retires the old one.
-  const fresh = await call(env, '/api/friends/code', { cookie: ada });
-  assert.notEqual(fresh.body.code, code);
-  assert.equal((await call(env, `/api/friends/invite?code=${code}`, { method: 'GET' })).status, 404);
+test('consent: no conversation without an accepted invite; spent, cancelled and expired invites are refused', async () => {
+  const env = fakeEnv({ ANTHROPIC_API_KEY: 'sk-ant-test' });
+  const ada = await account(env, 'ada@example.com');
+  const ben = await account(env, 'ben@example.com');
+  const cy = await account(env, 'cy@example.com');
+  for (const [cookie, name] of [[ada, 'Ada'], [ben, 'Ben'], [cy, 'Cy']]) await call(env, '/api/friends/name', { body: { name }, cookie });
+
+  // Ada invites Ben but he hasn't accepted: there is no room to write to, read or coach in.
+  const pending = (await call(env, '/api/friends/code', { cookie: ada })).body.code;
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM friendships').get().n, 0);
+  for (const room of [pending, 'made-up-room']) {
+    assert.equal((await call(env, `/api/rooms/${room}/messages`, { body: { text: 'Salut !' }, cookie: ada })).status, 404);
+    assert.equal((await call(env, `/api/rooms/${room}`, { method: 'GET', cookie: ben })).status, 404);
+    assert.equal((await call(env, '/api/rooms/coach', { body: { room, message: 'x' }, cookie: ada })).status, 404);
+  }
+
+  // Ben accepts; Cy, who got the same link forwarded, can't use it after him.
+  const accepted = await call(env, '/api/friends/accept', { body: { code: pending }, cookie: ben });
+  assert.equal(accepted.status, 200);
+  assert.equal((await call(env, '/api/friends/accept', { body: { code: pending }, cookie: cy })).body.error, 'invite-invalid');
+  assert.equal((await call(env, `/api/rooms/${accepted.body.room}/messages`, { body: { text: 'Coucou !' }, cookie: cy })).status, 404, 'Cy is not in it');
+
+  // A cancelled invite can't be accepted (and only its owner can cancel it).
+  const cancelled = (await call(env, '/api/friends/code', { cookie: ada })).body.code;
+  assert.equal((await call(env, '/api/friends/cancel', { body: { code: cancelled }, cookie: cy })).status, 404);
+  assert.equal((await call(env, '/api/friends/cancel', { body: { code: cancelled }, cookie: ada })).status, 200);
+  assert.equal((await call(env, `/api/friends/invite?code=${cancelled}`, { method: 'GET' })).status, 404);
+  assert.equal((await call(env, '/api/friends/accept', { body: { code: cancelled }, cookie: cy })).body.error, 'invite-invalid');
+  assert.equal((await call(env, '/api/friends/cancel', { body: { code: pending }, cookie: ada })).status, 404, 'an accepted invite is not pending any more');
+
+  // An expired invite can't be accepted either (14 days).
+  const old = (await call(env, '/api/friends/code', { cookie: ada })).body.code;
+  env.DB.raw.prepare('UPDATE invites SET expires_at = ? WHERE code = ?').run(Date.now() - 1, old);
+  assert.equal((await call(env, '/api/friends/accept', { body: { code: old }, cookie: cy })).body.error, 'invite-invalid');
+  assert.ok(!(await call(env, '/api/friends', { method: 'GET', cookie: ada })).body.invites.some((i) => i.code === old), 'expired invites drop off the list');
+  assert.equal((await call(env, '/api/friends', { method: 'GET', cookie: cy })).body.friends.length, 0, 'Cy never became anyone’s friend');
 });
 
 test('messages: polling, unread counts, read receipts and XP for effort', async () => {
@@ -134,7 +182,8 @@ test('only the two friends can read or write their conversation', async () => {
 });
 
 test('removing with block ends the conversation and stops an old link working', async () => {
-  const { env, ada, ben, code, room } = await friends();
+  const { env, ada, ben, room } = await friends();
+  const code = (await call(env, '/api/friends/code', { cookie: ada })).body.code; // a link Ben could still have
   await call(env, `/api/rooms/${room}/messages`, { body: { text: 'Bonjour, ça va ?' }, cookie: ben });
   const removed = await call(env, `/api/rooms/${room}/remove`, { body: { block: true }, cookie: ada });
   assert.equal(removed.status, 200);
@@ -147,10 +196,12 @@ test('deleting an account removes its friendships, conversations and invites', a
   const { env, ada, ben, room } = await friends();
   await call(env, `/api/rooms/${room}/messages`, { body: { text: 'Bonjour tout le monde' }, cookie: ada });
   await handleAuth(env, req('/api/auth/delete', { body: { password: PASSWORD }, cookie: ada }), URL_, 'delete');
+  await call(env, '/api/friends/code', { cookie: ben });
   for (const t of ['friendships', 'messages', 'invites']) {
     const n = env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
     assert.equal(n, t === 'invites' ? 1 : 0, `${t} cleared`); // Ben's own invite stays
   }
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM invites WHERE accepted_by IS NOT NULL').get().n, 0);
   assert.equal((await call(env, '/api/friends', { method: 'GET', cookie: ben })).body.friends.length, 0);
 });
 
@@ -158,14 +209,20 @@ test('invite emails: sent from your name, once per address per day, capped', asy
   const env = fakeEnv();
   const ada = await account(env, 'ada@example.com');
   assert.equal((await call(env, '/api/friends/email', { body: { email: 'zoe@example.com' }, cookie: ada })).body.error, 'name-needed');
-  const { body } = await call(env, '/api/friends/name', { body: { name: 'Ada' }, cookie: ada });
+  await call(env, '/api/friends/name', { body: { name: 'Ada' }, cookie: ada });
   const before = env.EMAIL.sent.length;
-  assert.equal((await call(env, '/api/friends/email', { body: { email: 'Zoe@Example.com' }, cookie: ada })).status, 200);
+  const sent = await call(env, '/api/friends/email', { body: { email: 'Zoe@Example.com' }, cookie: ada });
+  assert.equal(sent.status, 200);
   assert.equal(env.EMAIL.sent.length, before + 1);
   const mail = env.EMAIL.sent.at(-1);
   assert.equal(mail.to, 'zoe@example.com');
   assert.match(mail.subject, /^Ada invited you/);
-  assert.ok(mail.text.includes(`https://parlons.test/#/invite/${body.code}`));
+  assert.ok(mail.text.includes(`https://parlons.test/#/invite/${sent.body.invite.code}`), 'her own single-use invite');
+  // Ada sees it waiting, by a masked address only. The full address is stored nowhere.
+  const waiting = (await call(env, '/api/friends', { method: 'GET', cookie: ada })).body.invites;
+  assert.deepEqual(waiting.map((i) => [i.kind, i.to]), [['email', 'z••@example.com']]);
+  assert.equal(maskEmail('ben@example.com'), 'b••@example.com');
+  assert.ok(!JSON.stringify(env.DB.raw.prepare('SELECT * FROM invites').all()).includes('zoe@'), 'no address in invites');
   assert.equal((await call(env, '/api/friends/email', { body: { email: 'zoe@example.com' }, cookie: ada })).body.already, true);
   assert.equal(env.EMAIL.sent.length, before + 1, 'no second email to the same address today');
   assert.equal((await call(env, '/api/friends/email', { body: { email: 'ada@example.com' }, cookie: ada })).body.error, 'invite-self');

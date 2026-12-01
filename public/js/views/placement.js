@@ -46,7 +46,7 @@ export function renderPlacement(id) {
   const known = LANGS.includes(native);
   const past = state.placements || [];
   const html = `
-  <a href="#/coach" class="back">${icon('back')}Coach</a>
+  <a href="#/chat?with=ai" class="back">${icon('back')}Chat</a>
   <header class="page-head">
     <p class="eyebrow">Placement conversation</p>
     <h1>Just talk.<br>We'll find your level.</h1>

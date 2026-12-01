@@ -13,14 +13,15 @@ import { speak, stop, canSpeak, frenchVoices } from './speech.js';
 import { esc, fr, frPlain, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, plural } from './ui.js';
 import { renderDialogues, renderDialogue } from './views/dialogue.js';
 import { renderPractice, renderSession } from './views/practice.js';
-import { renderCoach, renderChat, renderSay, renderSpot, renderPrompts, renderPrompt } from './views/coach.js';
+import { renderChat, renderSay, renderSpot, renderPrompts, renderPrompt } from './views/coach.js';
+import { renderChatHub } from './views/chat.js';
 import { renderSprint, nextScene } from './views/sprint.js';
 import { renderPlacement } from './views/placement.js';
 import { conversationsHtml, bindConversations, renderConversation } from './views/conversations.js';
 import { structuresHtml, legendHtml, bindAnatomyPopover } from './views/structures.js';
 import { renderGrammar, renderGrammarPage } from './views/grammar.js';
 import { startOnboarding, shouldOnboard } from './views/onboarding.js';
-import { account, loadAccount, resetEverything } from './account.js';
+import { account, loadAccount, resetEverything, syncNow } from './account.js';
 import { startConnectivity } from './connectivity.js';
 import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
@@ -32,7 +33,7 @@ import { bindDictionary, onSingleTap } from './dictionary.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
 import { openStreakCalendar } from './views/streak.js';
 import { seedFromPlacement } from './knowledge.js';
-import { renderFriends, renderInvite, renderRoom } from './views/friends.js';
+import { renderInvite, renderRoom } from './views/friends.js';
 import { renderProgress, forecastLine } from './views/progress.js';
 import { social, onSocial, startSocial } from './social.js';
 import { startActivity } from './activity.js';
@@ -48,15 +49,15 @@ const NAV = [
   { id: 'today', href: '#/', label: 'Today', icon: 'home' },
   { id: 'library', href: '#/library', label: 'Library', icon: 'library' },
   { id: 'practice', href: '#/practice', label: 'Practice', icon: 'practice' },
-  { id: 'coach', href: '#/coach', label: 'Coach', icon: 'coach' },
+  { id: 'chat', href: '#/chat', label: 'Chat', icon: 'coach' }, // #/coach still works
 ];
 
 // Each place has its own colour glow: Klein blue for today, violet for the library,
-// teal for practice, coral for the coach. Yellow stays for French captions.
-const TAB_FOR = { notebook: 'library', resources: 'library', friends: 'coach', progress: 'today' };
-const glowFor = (active) => ({ library: 'library', practice: 'practice', coach: 'coach' })[TAB_FOR[active] || active] || 'today';
+// teal for practice, coral for chat. Yellow stays for French captions.
+const TAB_FOR = { notebook: 'library', resources: 'library', friends: 'chat', coach: 'chat', progress: 'today' };
+const glowFor = (active) => ({ library: 'library', practice: 'practice', chat: 'coach' })[TAB_FOR[active] || active] || 'today';
 
-// Unread messages from friends, on the Coach tab.
+// Unread messages from friends, on the Chat tab.
 const unreadBadge = () => `<b class="badge nav-badge"${social.unread ? '' : ' hidden'} aria-label="${social.unread} unread">${social.unread > 9 ? '9+' : social.unread}</b>`;
 
 function shell(active, content, { wide = false, bare = false } = {}) {
@@ -64,7 +65,7 @@ function shell(active, content, { wide = false, bare = false } = {}) {
   if (bare) return `<main class="bare">${content}</main>`;
   const tab = TAB_FOR[active] || active;
   const nav = NAV.map(
-    (n) => `<a href="${n.href}" class="nav-item${tab === n.id ? ' active' : ''}"${tab === n.id ? ' aria-current="page"' : ''}>${icon(n.icon)}<span>${n.label}</span>${n.id === 'coach' ? unreadBadge() : ''}</a>`,
+    (n) => `<a href="${n.href}" class="nav-item${tab === n.id ? ' active' : ''}"${tab === n.id ? ' aria-current="page"' : ''}>${icon(n.icon)}<span>${n.label}</span>${n.id === 'chat' ? unreadBadge() : ''}</a>`,
   ).join('');
   const s = streak();
   const me = account.user?.email?.[0]?.toUpperCase();
@@ -258,7 +259,7 @@ const LIB_TABS = [
   { id: 'words', label: 'Vocabulary', icon: 'book', glow: 'violet', sub: () => `${WORD_SETS.reduce((n, s) => n + s.items.length, 0)} words` },
   { id: 'notebook', label: 'Notebook', icon: 'bookmark', glow: 'white', sub: () => (state.notebook.length ? plural(state.notebook.length, 'line') + ' kept' : 'Lines you kept') },
   { id: 'structures', label: 'Sentence frames', icon: 'pen', glow: 'blue', sub: () => 'Frame + slot' },
-  { id: 'conversations', label: 'Conversations', icon: 'dialogue', glow: 'teal', sub: () => 'Your saved chats' },
+  { id: 'conversations', label: 'Conversations', icon: 'dialogue', glow: 'teal', sub: () => 'Your AI chats, saved' },
   { id: 'resources', label: 'Resources', icon: 'globe', glow: 'white', sub: () => 'Podcasts, series, books' },
 ];
 
@@ -621,6 +622,10 @@ function renderSettings() {
       <select name="anatomy"><option value="on"${s.anatomy !== false ? ' selected' : ''}>On: highlight frames, slots, slang and verb forms</option><option value="off"${s.anatomy === false ? ' selected' : ''}>Off: plain text</option></select>
       <small>Marks French everywhere in the app so you see each sentence as a frame plus a slot. <a class="link" href="#/library/structures">How to read them</a></small>
     </label>
+    <label>Share my progress with friends
+      <select name="share"><option value="on"${s.shareProgress !== false ? ' selected' : ''}>On: friends see my streak, level, XP this week and words known</option><option value="off"${s.shareProgress === false ? ' selected' : ''}>Off: keep my progress private</option></select>
+      <small>Only friends who accepted your invite (or whose invite you accepted) can see it. Never your email, notebook or chats.</small>
+    </label>
     <label>Coach access code
       <input name="accessCode" type="password" value="${esc(s.accessCode)}" autocomplete="off">
       <small>Only needed if the Worker has an ACCESS_CODE set.</small>
@@ -644,10 +649,12 @@ function bindSettings(root) {
   const form = root.querySelector('#settings');
   form.addEventListener('change', () => {
     const f = new FormData(form);
-    Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim(), anatomy: f.get('anatomy') !== 'off', theme: f.get('theme') || 'auto' });
+    const sharing = state.settings.shareProgress !== false;
+    Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim(), anatomy: f.get('anatomy') !== 'off', theme: f.get('theme') || 'auto', shareProgress: f.get('share') !== 'off' });
     touchSettings();
     applyTheme();
     save();
+    if (sharing !== state.settings.shareProgress) syncNow(); // friends stop (or start) seeing it right away
     toast('Saved.');
   });
   on(root, 'click', '[data-act]', (el) => {
@@ -742,20 +749,21 @@ export function route() {
   else if (a === 'sprint') ({ html, bind } = renderSprint(query)), (opts = { bare: true });
   else if (a === 'practice' && b === 'go') ({ html, bind } = renderSession(query)), (active = 'practice'), (opts = { bare: true });
   else if (a === 'practice') ({ html, bind } = renderPractice()), (active = 'practice');
-  else if (a === 'coach') {
-    active = 'coach';
-    if (!b) ({ html, bind } = renderCoach());
+  else if (a === 'coach' || a === 'chat') {
+    // #/coach is the old address of the Chat tab: it and its sub-pages keep working.
+    active = 'chat';
+    if (!b) ({ html, bind } = renderChatHub(query.get('with')));
     else if (b === 'chat') ({ html, bind } = renderChat(parts[2]));
     else if (b === 'say') ({ html, bind } = renderSay());
     else if (b === 'spot') ({ html, bind } = renderSpot());
     else if (b === 'prompts') ({ html, bind } = renderPrompts());
     else if (b === 'prompt') ({ html, bind } = renderPrompt(parts[2]));
     else html = notFound();
-  } else if (a === 'friends') ({ html, bind } = b ? renderRoom(decodeURIComponent(b)) : renderFriends()), (active = 'friends');
-  else if (a === 'invite') ({ html, bind } = renderInvite(b)), (active = 'friends');
+  } else if (a === 'friends') ({ html, bind } = b ? renderRoom(decodeURIComponent(b)) : renderChatHub('friends')), (active = 'chat');
+  else if (a === 'invite') ({ html, bind } = renderInvite(b)), (active = 'chat');
   else if (a === 'progress') ({ html, bind } = renderProgress()), (active = 'progress');
   else if (a === 'conversation') ({ html, bind } = renderConversation(b)), (active = 'library');
-  else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'coach');
+  else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'chat');
   else if (a === 'account') ({ html, bind } = renderAccount()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else html = notFound();
@@ -779,7 +787,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { friends: 'Friends', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings', account: 'Account' };
+const TITLES = { chat: 'Chat', friends: 'Chat', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 // Light / Dark / Auto. Auto leaves data-theme unset so the CSS follows the device.
@@ -824,7 +832,7 @@ onChange(() => {
   const s = document.querySelector('.topbar .streak');
   if (s) s.innerHTML = `${icon('flame')}<span>${streak()}</span>`;
 });
-// Keep the unread badge on the Coach tab (and the Today card) current.
+// Keep the unread badge on the Chat tab (and the Today card) current.
 onSocial(() => {
   const card = document.querySelector('.friends-card > span');
   if (card) card.innerHTML = friendsCardInner();

@@ -1902,3 +1902,96 @@ mark.mv.learning { box-shadow: inset 0 -3px 0 var(--sub); }
 @media (min-width: 640px) { .next-grid.two { grid-template-columns: 1fr 1fr; } }
 a.streak { text-decoration: none; }
 a.stat-streak { color: inherit; text-decoration: none; }
+
+/* =====================================================================================
+   Chat: Friends and AI partners (the Chat tab, invites that need consent, friend progress).
+   Prefixes: chat-* (the page), fp-* (friend progress), invite-* (invites). Tokens only.
+   ===================================================================================== */
+
+/* The two-way switch at the top of Chat. */
+.chat-hub-head { margin-bottom: 8px; }
+.chat-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 420px; margin: 10px 0 22px; }
+.chat-switch .tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; height: auto; border: 0; cursor: pointer; font: 650 1rem var(--ui); }
+.chat-switch .tab .badge { vertical-align: 0; }
+.section-title.first { margin-top: 8px; margin-bottom: 4px; }
+.half-note { margin: 0 0 14px; color: var(--muted); font-size: 0.9375rem; }
+
+/* AI partners keep their portraits, with a small "AI" label. */
+.partner-card { position: relative; }
+.ai-tag { display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 7px; border-radius: 11px; font: 700 0.6875rem/1 var(--mono); letter-spacing: 0.04em; }
+.partner-card .ai-tag { position: absolute; top: 18px; right: 18px; background: rgba(255, 255, 255, 0.16); color: #f4f1ea; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
+.ai-tag.inline { margin-right: 6px; height: 18px; min-width: 24px; padding: 0 5px; background: var(--soft-flat); color: var(--ink-2); vertical-align: 1px; }
+
+/* Add a friend */
+.add-friend .hero-foot .btn { flex: none; }
+.invite-card .consent, .friends-intro .consent { margin: 0; color: var(--ink-2); line-height: 1.45; }
+.invite-card { display: grid; gap: 14px; }
+.invite-card .row-actions { flex-wrap: wrap; margin: 0; }
+.invite-card #inviteName .muted { margin: 0 0 8px; }
+
+/* Waiting for them to accept */
+.invite-list { display: grid; gap: 10px; }
+.invite-row { flex-wrap: wrap; row-gap: 10px; }
+.invite-row > div { flex: 1 1 140px; }
+.invite-row > div strong { overflow-wrap: anywhere; }
+.invite-row > div span { color: var(--muted); font-size: 0.875rem; }
+.invite-ic { width: 40px; height: 40px; border-radius: 50%; background: var(--soft-flat); color: var(--coral-ink); }
+.invite-ic .ic { width: 18px; height: 18px; }
+.invite-acts { display: flex; gap: 8px; margin-left: auto; }
+.invite-acts .btn { min-height: 44px; }
+@media (max-width: 380px) { .hide-xs { display: none; } }
+
+/* A friend's progress, compact in the list. */
+.fp-line { display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; color: var(--muted); font-size: 0.875rem; white-space: normal !important; }
+.friend-row .fp-line span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: inherit; }
+.fp-line.none { font-style: italic; }
+.fp-flame { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fp-flame .ic { width: 15px; height: 15px; }
+.fp-flame.lit { color: var(--streak-ink); }
+.fp-flame.lit .ic { fill: var(--sub); stroke: var(--streak-ink); }
+.friend-row .fr-last { color: var(--ink) !important; font-weight: 600; }
+
+/* Share my progress */
+.friends-prefs { display: grid; gap: 16px; margin-top: 24px; }
+.friends-prefs > .btn { justify-self: start; }
+.share-row { display: flex; align-items: center; gap: 16px; cursor: pointer; }
+.share-row > span { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.share-row > span > span { color: var(--muted); font-size: 0.9375rem; }
+.toggle { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: var(--well); box-shadow: var(--well-shadow); cursor: pointer; transition: background 0.2s; }
+.toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--surface); box-shadow: var(--soft-shadow); transition: transform 0.25s var(--spring); }
+.toggle:checked { background: var(--klein); box-shadow: none; }
+.toggle:checked::after { transform: translateX(20px); background: #fff; }
+.toggle:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 45%, transparent); outline-offset: 2px; }
+
+/* In a conversation: the progress button in the header. */
+.friend-chat .chat-head > div { min-width: 0; }
+.friend-chat .chat-head h1 { overflow-wrap: anywhere; }
+.fp-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--soft); box-shadow: var(--soft-shadow); color: var(--ink); font: 650 0.9375rem var(--ui); cursor: pointer; flex: none; }
+.fp-chip > .ic { width: 16px; height: 16px; color: var(--muted); }
+
+/* The progress panel (a sheet). */
+.fp-panel { display: grid; gap: 16px; }
+.fp-head { display: flex; align-items: center; gap: 14px; }
+.fp-head .avatar { border-radius: 50%; }
+.fp-head h3 { margin: 0; overflow-wrap: anywhere; }
+.fp-head p { margin: 2px 0 0; font-size: 0.9375rem; }
+.fp-empty { padding: 18px; border-radius: 20px; background: var(--soft-flat); }
+.fp-empty p { margin: 6px 0 0; }
+.fp-both, .fp-cheer { margin: 0; }
+.fp-both { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 18px; background: var(--streak-bg); color: var(--streak-ink); font-weight: 650; }
+.fp-both .ic { width: 20px; height: 20px; flex: none; fill: var(--sub); }
+.fp-cheer { color: var(--ink-2); }
+.fp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; padding: 16px 8px; border-radius: 22px; background: var(--glass); box-shadow: var(--glass-shadow); text-align: center; }
+.fp-stats .stat b { font-size: 1.625rem; }
+.fp-stats .fp-lvl { color: var(--blue-ink); }
+@media (min-width: 520px) { .fp-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.fp-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.fp-day { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fp-day i { width: 28px; height: 28px; border-radius: 50%; background: var(--track); }
+.fp-day.on i { background: linear-gradient(180deg, #ffe27d, #f0c016); box-shadow: 0 4px 10px -4px rgba(255, 200, 40, 0.6); }
+.fp-day small { color: var(--muted); font: 600 0.75rem var(--mono); }
+.fp-day:last-child small { color: var(--ink); }
+/* Line icons on the yellow buttons here (the default .btn.go icon is a filled "play"). */
+.btn.go[data-act="new-invite"] .ic, .sheet .btn.go[data-s] .ic { fill: none; stroke: currentColor; stroke-width: 2.2; }
+.friends-prefs .share-row { flex-direction: row; font-size: 1rem; }
+.fp-stats .stat { display: flex; flex-direction: column; align-items: center; }
