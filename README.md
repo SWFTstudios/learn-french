@@ -47,6 +47,30 @@ Behind the scenes the app also writes scenes for *you*, from what you choose to 
 
 The conversation runs on `claude-sonnet-5-5` for quick replies. The report uses `claude-opus-5-5` at medium effort (`src/placement.js`).
 
+## Friends: practise with real people
+
+**Coach → Talk with friends** (also on Today). Learners with an account invite each other and text in French, and the conversation works like the AI partners:
+
+- **Invite:** everyone has a personal invite link (share or copy it), or can email it from the app. Opening the link while signed in makes you friends and opens your conversation; signed out, it asks you to create an account and brings you back. Friends see the name you choose, never your email. A new link retires the old one; **Remove and block** deletes the conversation and stops an old link working.
+- **Live:** an open chat checks for new messages every 2.5 seconds (slower when the app is in the background), with "Seen" receipts and an unread badge on the Coach tab.
+- **Highlights as you go:** phrases from the course light up in both people's messages the moment they're sent, found on the device with no AI (accents optional). Phrases already in your reviews get a yellow underline; tap any highlight for its meaning and *Add to reviews*.
+- **Private coaching:** after you send a message, the coach (`claude-sonnet-5-5`) reviews *your* message: a more natural version, the conversation moves you used, a vocabulary upgrade. Your friend sees your words and the moves highlighted, never your corrections or XP. It uses the same trial, limits and billing as the coach, and each message is coached (and charged) once.
+- **XP and progress in real time:** every message earns XP (effort first, more for natural French and new moves, the same rules as the AI chats), and a strip at the top of the chat shows what you've practised in it: XP, moves used, course phrases spotted (by you or them), and new words.
+- **Reply ideas** and **Suggest a topic** (a speaking prompt with phrases to try) when the conversation stalls. *Explain selection* works on either person's messages.
+
+Server: `src/social.js` (friends, invites, messages) and `src/peer.js` (coaching and reply ideas), tables in `migrations/0002_friends.sql`. Messages are stored in D1 so both people can read them; deleting an account deletes its friendships and conversations.
+
+## Progress: streak calendar and fluency forecast
+
+**Today → your calendar** (or tap the streak).
+
+- **Calendar:** practised days join into a band that gets hotter the longer the streak runs (yellow → orange → red → magenta at 30+ days). A ring marks days you met your goal; today pulses if your streak is waiting on it. Future days show your next placement test, when you should reach each level, and upcoming streak milestones (7, 14, 30…).
+- **Fluency forecast:** "Fluent (C1) around May 2030 at 16 min a day". It starts from your last placement result (where within the level too) plus the practice since, and assumes your average over the last two weeks, rest days included. Choose *Conversational (B2)* or *Fluent (C1)* as your goal, and drag the *What if* slider to see how more practice moves the date. Levels use typical guided-learning hours for French, so dates are shown as months.
+- **Placement tests:** suggested when your forecast says you're reaching the next level, and at least monthly, but never sooner than two weeks after the last one. Pick another day (in the card or by tapping the calendar), go back to the suggestion, or take it right now.
+- **Study time** is measured while the app is on screen and you're using it (idle after 90 seconds); older days are estimated from XP. It syncs with the rest of your progress.
+
+The rules (hours per level, pace window, test spacing, streak milestones) are all at the top of `public/js/forecast.js`.
+
 ## Design
 
 The brand is "conversation as subtitles": ink-black stages, subtitle-yellow captions for the French you're aiming for, and Yves Klein blue for actions.
@@ -126,7 +150,10 @@ public/              Static app (no build step), served from Cloudflare's edge
   index.html, app.css, sw.js, manifest.webmanifest
   js/main.js         Shell, router, Today, Library, Settings
   js/views/          sprint.js (the daily loop), practice.js (shared player),
-                     dialogue.js (Read/Spot/Shadow), coach.js
+                     dialogue.js (Read/Spot/Shadow), coach.js, friends.js, progress.js
+  js/forecast.js     Fluency forecast, placement-test plan, streaks (pure, tested)
+  js/highlight.js    Finds course phrases in chat messages, on the device
+  js/social.js       Friends API client and unread checks; activity.js measures study time
   js/anim.js         Motion helpers and page transitions
   js/adaptive.js     Evidence from chats feeding practice
   js/data/scenes.js  Intention-first scenes used by the Sprint, A1 to C1
@@ -146,7 +173,8 @@ public/              Static app (no build step), served from Cloudflare's edge
   js/account.js      Signed-in state and background sync (merge.js holds the merge rules)
   js/vocab.js        Vocabulary tracking, CSV import and export
   js/speech.js       Text-to-speech and speech recognition
-src/worker.js        API Worker: the AI routes, /api/auth/*, /api/me, /api/sync, /api/status
+src/worker.js        API Worker: the AI routes, /api/auth/*, /api/me, /api/sync, /api/friends*, /api/rooms/*, /api/status
+src/social.js        Friends, invites and conversations; peer.js: coaching and reply ideas in them
 src/auth.js          Accounts: sign-up, email code, login, reset, delete (sessions in session.js)
 src/sync.js          Progress sync to R2; usage.js, gate.js, entitlement.js: AI trial, limits, cost records
 migrations/          D1 schema (users, sessions, profiles, AI usage)
@@ -181,7 +209,7 @@ Or connect the repository in the Cloudflare dashboard (**Workers & Pages → Cre
 
 ### Accounts
 
-The Worker needs a D1 database (`DB`), an R2 bucket (`PROGRESS`) and the Email Service binding (`EMAIL`); all three are declared in `wrangler.jsonc`. Create the tables with `npx wrangler d1 migrations apply parlons-db --remote`. The free trial length and spending limits are `vars` in the same file. Full details: [`docs/accounts.md`](docs/accounts.md).
+The Worker needs a D1 database (`DB`), an R2 bucket (`PROGRESS`) and the Email Service binding (`EMAIL`); all three are declared in `wrangler.jsonc`. Create the tables with `npx wrangler d1 migrations apply parlons-db --remote` (run it again after pulling new migrations, such as `0002_friends.sql` for friends). The free trial length and spending limits are `vars` in the same file. Full details: [`docs/accounts.md`](docs/accounts.md).
 
 ### Turn on the AI coach
 

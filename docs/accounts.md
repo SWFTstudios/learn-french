@@ -34,6 +34,10 @@ A signed-in learner may use the AI when they are on the trial, on `plan = 'pro'`
 - **Export:** Account or Settings → Export vocabulary (CSV): word, times used, last used, first seen, source.
 - **Import:** Account or Settings → Import a word list. It reads a CSV (with a `french` / `word` / `front` column and optional `english` / `meaning` / `back`), an Anki or spreadsheet export, or a plain text file with one word or phrase per line, up to 2 MB. Words go into the vocabulary, phrases with a meaning go to the notebook to practise, and the app suggests a starting level from the vocabulary size (a rough guide: the placement conversation is the real test). Word documents and PDFs are not read; export them as text or CSV first.
 
+## Friends
+
+Signed-in learners can invite each other and text in French (see the README). Messages live in D1 (`messages`, `friendships`), not in R2, because both people read them. The server never shows one learner another's email; corrections and XP on a message are only returned to its sender. Invite emails are limited to 10 a day per learner and one per address per day, and addresses are stored only as hashes. **Delete account** also removes the learner's friendships, conversations, invites and blocks.
+
 ## Offline
 
 The app shell is cached by the service worker and all progress is on the device, so lessons, reviews, dialogues and the notebook work with no connection. A small indicator at the top shows the connection: a red dot with a short message when offline (it tucks itself away after a few seconds; tap or swipe it up to dismiss, tap the dot to read it again), then green with "Back online" before it fades. AI features need a connection and say so.
@@ -57,9 +61,11 @@ npx wrangler d1 migrations apply parlons-db --remote     # done: creates the tab
 
 ```
 migrations/0001_init.sql   users, sessions, email_codes, profiles, usage_events
+migrations/0002_friends.sql display names, invites, friendships, blocks, messages
 src/auth.js                sign-up, verify, login, forgot/reset, logout, delete, /api/me
 src/session.js, crypto.js  cookie sessions, PBKDF2, codes (Web Crypto only)
-src/mail.js                verification and reset emails
+src/mail.js                verification, reset and invite emails
+src/social.js, peer.js     friends, invites and conversations; coaching on them
 src/sync.js                progress sync to R2 with conditional writes and daily snapshots
 src/entitlement.js, gate.js, usage.js   who may use AI, trial and budget limits, cost recording
 public/js/merge.js         the merge rules (shared)
