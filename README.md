@@ -72,6 +72,7 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
 - **Conversation partners have faces:** an original illustrated portrait for each character (`public/js/avatars.js`).
 - **Library:** a front page with where you left off and one card per shelf.
   - **Moves:** 199 phrases in 16 conversation moves, each with a register label (casual / everyday / formal), an example in context, audio and usage notes. Searchable in French or English.
+  - **How French works:** the patterns underneath the phrases, in four groups. **Tenses & moods** (10: présent to impératif, each with when to use it, how it's built, endings, signal words, examples and a common trap), **Contrasts** (5, where the choice changes the meaning: imparfait vs passé composé, futur proche vs futur simple, conditionnel vs futur, être vs avoir, indicatif vs subjonctif), **Irregular verbs** (18, each with its présent table, key stems, all six tenses and the verbs that share its pattern) and **Word patterns** (16 English → French endings with false friends, gender by ending, prefixes, suffixes and word families). Every table comes from the conjugation engine, and each page has a *Drill this* button.
   - **Say it better:** 40 plain "textbook" sentences, each with a casual and a refined native alternative (*Je suis très fatigué* → *Je suis crevé* / *Je suis épuisé*).
   - **Spoken French:** the 10 rules textbooks skip (dropped *ne*, *on* for *nous*, *t'as*, questions by intonation, "Mon frère, il…", clefts, *ça*, *faut que*, tags, verlan), written vs spoken side by side.
   - **Vocabulary:** 94 words in 6 sets: power verbs (*aborder, susciter, s'avérer…*), idioms, casual French, nuanced adjectives, words for discussions, and false friends.
@@ -82,6 +83,7 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
   - **Spot:** the highlights are hidden and you hunt for them, either all moves or one kind ("find the 4 concessions"). This trains your ear to notice patterns.
   - **Shadow:** each line is spoken, then you get a timed pause to repeat it. If your browser supports speech recognition, it scores your pronunciation.
 - **Practice:** spaced repetition (an SM-2-style scheduler) across moves, vocabulary, upgrades and your notebook. Exercises get harder as you learn: meaning → *what is this phrase doing?* → fill the gap in context → type it in French → say it aloud. Misses come back later in the same session. Typing is forgiving: accents are optional, and *(e)* endings and small typos are accepted.
+  - **Conjugation:** 26 verbs (the 18 irregulars plus parler, finir, vendre, manger, commencer, appeler, acheter, préférer) in six tenses (présent, passé composé, imparfait, futur simple, conditionnel, subjonctif): 936 forms on the same spaced repetition. A new form is a choice between neighbours (*nous irons* or *nous irions*?); once known, you type it. Typing is strict on endings (one letter separates futur and conditionnel) but forgiving on accents, pronouns and *(e)* agreement, and if you type a real form of the wrong tense it tells you which.
 - **Coach (AI)**
   - **Conversation partners:** 8 characters (a friend at a café, a contrarian at dinner, a job interviewer, your landlord…). Each gives you a **mission** that needs specific moves. Every message you send gets a more natural version, the moves you used, a vocabulary upgrade and reply ideas.
   - **Say it naturally:** type what you want to say (in English or rough French) and get it back in three registers, with the reusable chunks and vocabulary upgrades pulled out.
@@ -112,6 +114,9 @@ public/              Static app (no build step), served from Cloudflare's edge
                      prompts.js, scenarios.js
   js/content.js      All practisable items and practice tracks
   js/session.js      Builds practice sessions (pure, tested)
+  js/conjugate.js    Conjugation engine: forms, stems, glosses, strict answer check (pure, tested)
+  js/data/grammar.js "How French works": tenses, contrasts, irregular verbs, word patterns
+  js/views/grammar.js  The How French works shelf and its pages
   js/srs.js          Spaced-repetition scheduler
   js/answer.js       Forgiving answer checking for typed French
   js/store.js        Local storage, streaks, XP, notebook, backup
@@ -125,12 +130,12 @@ migrations/          D1 schema (users, sessions, profiles, AI usage)
 src/coach.js         Prompts and JSON schemas for the coach features
 src/placement.js     Placement conversation: per-turn partner and the final CEFR report
 src/claude.js        Shared Claude API call (structured output, refusal fallbacks, errors)
-tests/               Content integrity, answer checking, scheduler, session builder
+tests/               Content integrity, answer checking, scheduler, session builder, conjugation
 ```
 
 **AI models:** chat replies run on `claude-sonnet-5-5` for speed. "Say it naturally" and the pattern spotter run on `claude-opus-5-5`, where nuance matters most. All three use structured JSON output, low effort for quick responses, prompt caching, and server-side refusal fallbacks. The AI tags phrases with the same move ids as the library, so its output links back to the course.
 
-**Content rules:** dialogue markup is `[move:phrase]`. Never change an existing item `id` (`react.1`, `idioms.4`, …): saved progress is keyed by it. `npm test` checks that ids are unique, that every dialogue tag is a real move, and that every multiple-choice question has exactly one right answer.
+**Content rules:** dialogue markup is `[move:phrase]`. Never change an existing item `id` (`react.1`, `idioms.4`, `conj.aller.futur.nous`, …): saved progress is keyed by it. `npm test` checks that ids are unique, that every dialogue tag is a real move, and that every multiple-choice question has exactly one right answer.
 
 ## Develop
 
