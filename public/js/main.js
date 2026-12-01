@@ -30,6 +30,7 @@ import { maybeGenerateScene } from './custom-scenes.js';
 import { enter, transition, countUp, swapIn } from './anim.js';
 import { bindDictionary, onSingleTap } from './dictionary.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
+import { openStreakCalendar } from './views/streak.js';
 import { seedFromPlacement } from './knowledge.js';
 
 const app = document.getElementById('app');
@@ -69,7 +70,7 @@ function shell(active, content, { wide = false, bare = false } = {}) {
   <header class="topbar">
     ${BRAND}
     <div class="topbar-right">
-      <span class="streak" title="Day streak">${icon('flame')}<span>${s}</span></span>
+      <button type="button" class="streak" data-act="streak" aria-label="${s}-day streak: open the calendar">${icon('flame')}<span>${s}</span></button>
       <a href="#/account" class="me-btn" aria-label="Account and settings">${me ? `<b>${esc(me)}</b>` : icon('user')}</a>
     </div>
   </header>
@@ -162,7 +163,7 @@ function renderToday() {
       <p class="dateline" lang="fr">${esc(dateline)}</p>
       <h1 class="display" lang="fr">${hello}.</h1>
     </div>
-    <span class="streak big" title="Day streak">${icon('flame')}<span><span data-count="${streak()}">${streak()}</span> day streak</span></span>
+    <button type="button" class="streak big" data-act="streak" aria-label="${streak()}-day streak: open the calendar">${icon('flame')}<span><span data-count="${streak()}">${streak()}</span> day streak</span></button>
   </section>
 
   <div class="today-top">
@@ -193,7 +194,7 @@ function renderToday() {
         </svg>
         <span class="stat"><b><span data-count="${xp}">${xp}</span><small>/${goal}</small></b><span>XP today</span></span>
       </div>
-      <span class="stat stat-streak"><b class="sub" data-count="${streak()}">${streak()}</b><span>day streak</span></span>
+      <button type="button" class="stat stat-streak" data-act="streak" aria-label="${streak()}-day streak: open the calendar"><b class="sub" data-count="${streak()}">${streak()}</b><span>day streak</span></button>
       <a class="stat stat-due" href="#/practice"><b class="teal" data-count="${due}">${due}</b><span>to review</span>${icon('next', 'chev')}</a>
     </div>
   </div>
@@ -781,6 +782,7 @@ bindDictionary();
   if (pl && !state.knowSeeded) seedFromPlacement(pl.report.level);
 }
 on(document, 'click', '[data-act="tour"]', () => startOnboarding());
+on(document, 'click', '[data-act="streak"]', () => openStreakCalendar());
 if (shouldOnboard()) setTimeout(startOnboarding, 350);
 on(document, 'click', '[data-act="hide-legend"]', () => {
   state.settings.seenLegend = true;
