@@ -26,6 +26,10 @@ import { renderAccount } from './views/account.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
 import { SCENES } from './data/scenes.js';
 import { enter, transition, countUp, swapIn } from './anim.js';
+import { renderFriends, renderInvite, renderRoom } from './views/friends.js';
+import { renderProgress, forecastLine } from './views/progress.js';
+import { social, onSocial, startSocial } from './social.js';
+import { startActivity } from './activity.js';
 
 const app = document.getElementById('app');
 
@@ -43,15 +47,18 @@ const NAV = [
 
 // Each place has its own colour glow: Klein blue for today, violet for the library,
 // teal for practice, coral for the coach. Yellow stays for French captions.
-const TAB_FOR = { notebook: 'library', resources: 'library' };
+const TAB_FOR = { notebook: 'library', resources: 'library', friends: 'coach', progress: 'today' };
 const glowFor = (active) => ({ library: 'library', practice: 'practice', coach: 'coach' })[TAB_FOR[active] || active] || 'today';
+
+// Unread messages from friends, on the Coach tab.
+const unreadBadge = () => `<b class="badge nav-badge"${social.unread ? '' : ' hidden'} aria-label="${social.unread} unread">${social.unread > 9 ? '9+' : social.unread}</b>`;
 
 function shell(active, content, { wide = false, bare = false } = {}) {
   document.body.dataset.glow = glowFor(active);
   if (bare) return `<main class="bare">${content}</main>`;
   const tab = TAB_FOR[active] || active;
   const nav = NAV.map(
-    (n) => `<a href="${n.href}" class="nav-item${tab === n.id ? ' active' : ''}"${tab === n.id ? ' aria-current="page"' : ''}>${icon(n.icon)}<span>${n.label}</span></a>`,
+    (n) => `<a href="${n.href}" class="nav-item${tab === n.id ? ' active' : ''}"${tab === n.id ? ' aria-current="page"' : ''}>${icon(n.icon)}<span>${n.label}</span>${n.id === 'coach' ? unreadBadge() : ''}</a>`,
   ).join('');
   const s = streak();
   const me = account.user?.email?.[0]?.toUpperCase();
@@ -64,7 +71,7 @@ function shell(active, content, { wide = false, bare = false } = {}) {
   <header class="topbar">
     ${BRAND}
     <div class="topbar-right">
-      <span class="streak" title="Day streak">${icon('flame')}<span>${s}</span></span>
+      <a href="#/progress" class="streak" title="Day streak: see your calendar">${icon('flame')}<span>${s}</span></a>
       <a href="#/account" class="me-btn" aria-label="Account and settings">${me ? `<b>${esc(me)}</b>` : icon('user')}</a>
     </div>
   </header>
@@ -131,6 +138,11 @@ function dayIndex(n) {
   return Math.floor(d.getTime() / 86_400_000) % n;
 }
 
+const friendsCardInner = () => {
+  const sub = !account.user ? 'Invite someone and text in French' : social.unread ? plural(social.unread, 'new message') : social.friends.length ? `${plural(social.friends.length, 'friend')} to text` : 'Invite someone to text in French';
+  return `<strong>Talk with friends${social.unread ? ` <b class="badge">${social.unread}</b>` : ''}</strong><span>${esc(sub)}</span>`;
+};
+
 function renderToday() {
   const due = dueCount();
   const xp = state.days[today()] || 0;
@@ -150,6 +162,7 @@ function renderToday() {
   const mins = 4 + Math.ceil(warm / 2);
   const sprintDone = Object.values(state.scenes || {}).some((s) => s.at && new Date(s.at).toDateString() === now.toDateString());
   const C = 151; // ring circumference (r = 24)
+  const fc = forecastLine();
 
   return `
   <section class="today-head">
@@ -157,7 +170,7 @@ function renderToday() {
       <p class="dateline" lang="fr">${esc(dateline)}</p>
       <h1 class="display" lang="fr">${hello}.</h1>
     </div>
-    <span class="streak big" title="Day streak">${icon('flame')}<span><span data-count="${streak()}">${streak()}</span> day streak</span></span>
+    <a href="#/progress" class="streak big" title="See your streak calendar">${icon('flame')}<span><span data-count="${streak()}">${streak()}</span> day streak</span></a>
   </section>
 
   <div class="today-top">
@@ -188,7 +201,7 @@ function renderToday() {
         </svg>
         <span class="stat"><b><span data-count="${xp}">${xp}</span><small>/${goal}</small></b><span>XP today</span></span>
       </div>
-      <span class="stat stat-streak"><b class="sub" data-count="${streak()}">${streak()}</b><span>day streak</span></span>
+      <a class="stat stat-streak" href="#/progress"><b class="sub" data-count="${streak()}">${streak()}</b><span>day streak</span></a>
       <a class="stat stat-due" href="#/practice"><b class="teal" data-count="${due}">${due}</b><span>to review</span>${icon('next', 'chev')}</a>
     </div>
   </div>
@@ -198,6 +211,15 @@ function renderToday() {
     ${legendHtml()}
     <p class="hint">Tap any marked word to see what it is and what you could swap in. <a class="link" href="#/library/structures">How to read them</a></p>
   </section>` : ''}
+
+  <div class="next-grid two">
+    <a class="row-card glow-yellow progress-card" href="#/progress">
+      <span><strong>${esc(fc.head)}</strong><span>${esc(fc.sub)} · your calendar</span></span>${icon('next', 'chev')}
+    </a>
+    <a class="row-card glow-coral friends-card" href="#/friends">
+      <span>${friendsCardInner()}</span>${icon('next', 'chev')}
+    </a>
+  </div>
 
   <h2 class="section-title">When you have a minute</h2>
   <div class="next-grid">
@@ -732,7 +754,10 @@ export function route() {
     else if (b === 'prompts') ({ html, bind } = renderPrompts());
     else if (b === 'prompt') ({ html, bind } = renderPrompt(parts[2]));
     else html = notFound();
-  } else if (a === 'conversation') ({ html, bind } = renderConversation(b)), (active = 'library');
+  } else if (a === 'friends') ({ html, bind } = b ? renderRoom(decodeURIComponent(b)) : renderFriends()), (active = 'friends');
+  else if (a === 'invite') ({ html, bind } = renderInvite(b)), (active = 'friends');
+  else if (a === 'progress') ({ html, bind } = renderProgress()), (active = 'progress');
+  else if (a === 'conversation') ({ html, bind } = renderConversation(b)), (active = 'library');
   else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'coach');
   else if (a === 'account') ({ html, bind } = renderAccount()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
@@ -757,7 +782,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings', account: 'Account' };
+const TITLES = { friends: 'Friends', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Coach', settings: 'Settings', account: 'Account' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 // Light / Dark / Auto. Auto leaves data-theme unset so the CSS follows the device.
@@ -795,11 +820,23 @@ onChange(() => {
   const s = document.querySelector('.topbar .streak');
   if (s) s.innerHTML = `${icon('flame')}<span>${streak()}</span>`;
 });
+// Keep the unread badge on the Coach tab (and the Today card) current.
+onSocial(() => {
+  const card = document.querySelector('.friends-card > span');
+  if (card) card.innerHTML = friendsCardInner();
+  document.querySelectorAll('.nav-badge').forEach((b) => {
+    b.hidden = !social.unread;
+    b.textContent = social.unread > 9 ? '9+' : social.unread;
+    b.setAttribute('aria-label', `${social.unread} unread`);
+  });
+});
 route();
 
 // Offline indicator, connection tracking and the learner's account (sync starts once signed in).
 startConnectivity();
 mountNetIndicator();
+startActivity();
+startSocial();
 loadAccount();
 
 // An AI request was refused for an account reason: say why, and what to do.

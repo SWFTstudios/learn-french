@@ -28,7 +28,8 @@ export function aiStatus() {
   return statusPromise;
 }
 
-export async function post(path, body) {
+// `quiet`: don't pop up the account sheet on a refusal (for background calls).
+export async function post(path, body, { quiet = false } = {}) {
   if (!navigator.onLine) throw new Error("You're offline. The AI coach needs a connection.");
   let res;
   try {
@@ -45,8 +46,10 @@ export async function post(path, body) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     // Account reasons (not signed in, trial over, daily limit) open a friendly sheet from main.js.
-    if (['login', 'trial-ended', 'daily-limit', 'budget'].includes(data.error)) window.dispatchEvent(new CustomEvent('parlons:gate', { detail: data.error }));
-    throw new Error(errorText(data.error));
+    if (!quiet && ['login', 'trial-ended', 'daily-limit', 'budget'].includes(data.error)) window.dispatchEvent(new CustomEvent('parlons:gate', { detail: data.error }));
+    const err = new Error(errorText(data.error));
+    err.code = data.error;
+    throw err;
   }
   return data;
 }

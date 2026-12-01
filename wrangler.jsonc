@@ -39,7 +39,9 @@
     // Sign-up, login and code requests per IP.
     { "name": "AUTH_LIMITER", "namespace_id": "5102", "simple": { "limit": 10, "period": 60 } },
     // Progress syncs per learner.
-    { "name": "SYNC_LIMITER", "namespace_id": "5103", "simple": { "limit": 30, "period": 60 } }
+    { "name": "SYNC_LIMITER", "namespace_id": "5103", "simple": { "limit": 30, "period": 60 } },
+    // Friends and their conversations per learner. An open chat checks for new messages every few seconds.
+    { "name": "SOCIAL_LIMITER", "namespace_id": "5104", "simple": { "limit": 120, "period": 60 } }
   ],
   // The AI coach needs a Claude API key: `npx wrangler secret put ANTHROPIC_API_KEY`.
   // Protect it with an access code so only you can use it: `npx wrangler secret put ACCESS_CODE`.

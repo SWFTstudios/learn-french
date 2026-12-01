@@ -4,7 +4,8 @@
 //
 //   cards / evidence / XP    keep the furthest progress
 //   notebook / conversations keep everything (union), minus anything deleted on purpose
-//   settings                 the most recently changed copy wins; device-only keys stay put
+//   settings / plan          the most recently changed copy wins; device-only keys stay put
+//   study time               the most minutes recorded for each day
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -91,6 +92,7 @@ export function mergeState(a = {}, b = {}) {
     skillEvidence: mapMerge(a.skillEvidence, b.skillEvidence, pickEvidence),
     days: mapMerge(a.days, b.days, maxNum),
     chatXp: mapMerge(a.chatXp, b.chatXp, maxNum),
+    studyTime: mapMerge(a.studyTime, b.studyTime, maxNum),
     removed: mapMerge(a.removed, b.removed, maxNum),
     notebook: unionById(a.notebook, b.notebook, {
       prefer: later('updated'),
@@ -106,6 +108,18 @@ export function mergeState(a = {}, b = {}) {
     vocab: mapMerge(a.vocab, b.vocab, pickWord),
     coachHistory: (b.coachHistory?.length || 0) > (a.coachHistory?.length || 0) ? b.coachHistory : a.coachHistory || [],
     settings: mergeSettings(a.settings, b.settings),
+    plan: cleanPlan(later('setAt')(a.plan, b.plan)),
+  };
+}
+
+const TARGET_LEVELS = new Set(['B2', 'C1']);
+function cleanPlan(p) {
+  const v = isObj(p) ? p : {};
+  return {
+    testDate: typeof v.testDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.testDate) ? v.testDate : null,
+    testSetAt: num(v.testSetAt), // when the test day was picked (a placement after this fulfils it)
+    setAt: num(v.setAt),
+    target: TARGET_LEVELS.has(v.target) ? v.target : 'C1',
   };
 }
 
@@ -132,6 +146,7 @@ export function sanitizeState(input) {
     skillEvidence: map(s.skillEvidence, LIMITS.cards),
     days: map(s.days, LIMITS.days),
     chatXp: map(s.chatXp, LIMITS.days),
+    studyTime: map(s.studyTime, LIMITS.days),
     removed: map(s.removed, LIMITS.notebook),
     notebook: list(s.notebook, LIMITS.notebook),
     chats: map(s.chats, 200),
@@ -142,6 +157,7 @@ export function sanitizeState(input) {
     vocab,
     coachHistory: Array.isArray(s.coachHistory) ? s.coachHistory.slice(0, 200) : [],
     settings,
+    plan: cleanPlan(s.plan),
   };
 }
 

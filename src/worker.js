@@ -10,6 +10,8 @@ import { gateAi } from './gate.js';
 import { recordUsage } from './usage.js';
 import { handleSync } from './sync.js';
 import { trialDays } from './entitlement.js';
+import { handleSocial, invitePreview } from './social.js';
+import { coachMessage, replyIdeas } from './peer.js';
 
 const AI_ROUTES = {
   '/api/chat': chatTurn,
@@ -18,6 +20,9 @@ const AI_ROUTES = {
   '/api/explain': explainSelection,
   '/api/placement/turn': placementTurn,
   '/api/placement/report': placementReport,
+  // Conversations between friends: coaching on your own message, and reply ideas.
+  '/api/rooms/coach': coachMessage,
+  '/api/rooms/ideas': replyIdeas,
 };
 
 // Constant-time comparison of the owner's access code (hash both sides to equal length first).
@@ -47,7 +52,7 @@ async function aiRequest(env, request, url, ctx, route, path) {
 
   const body = await readJson(request, 64 * 1024);
   const scoped = Object.assign(Object.create(env), { meter: [] }); // each Claude call adds its usage here
-  const result = await route(scoped, body);
+  const result = await route(scoped, body, user);
   ctx?.waitUntil?.(recordUsage(env, { userId: user?.id, route: path, calls: scoped.meter, chargeCredit: ent?.state === 'credit' }).catch((e) => console.error('usage record failed', e)));
   return json(result);
 }
@@ -73,6 +78,21 @@ export default {
         }
         checkOrigin(request, url);
         return await handleAuth(env, request, url, path.slice('/api/auth/'.length));
+      }
+
+      // Friends and their conversations (the AI coaching on them is in AI_ROUTES above).
+      if (path === '/api/friends/invite') {
+        if (!env.DB) throw new HttpError(503, 'off');
+        await rateLimit(env.AUTH_LIMITER, clientIp(request));
+        return await invitePreview(env, url);
+      }
+      if ((path === '/api/friends' || path.startsWith('/api/friends/') || path.startsWith('/api/rooms/')) && !AI_ROUTES[path]) {
+        if (!env.DB) throw new HttpError(503, 'off');
+        checkOrigin(request, url);
+        const user = await getSessionUser(env, request);
+        if (!user) throw new HttpError(401, 'login');
+        await rateLimit(env.SOCIAL_LIMITER, user.id);
+        return await handleSocial(env, request, url, user);
       }
 
       const route = AI_ROUTES[path];
