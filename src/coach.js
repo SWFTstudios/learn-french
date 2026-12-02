@@ -6,6 +6,7 @@ import { FUNCTIONS, FN_IDS, PATTERNS } from '../public/js/data/functions.js';
 import { SCENARIO_BY_ID } from '../public/js/data/scenarios.js';
 import { HttpError } from './http.js';
 import { claudeJson, CHAT_MODEL, COACH_MODEL } from './claude.js';
+import { cleanFeedback, locateIssues, ISSUE_KINDS } from '../public/js/tips.js';
 
 export const LEVELS = {
   A1: 'A1 (beginner): knows everyday words and simple present-tense sentences; needs very short sentences, very common words, simple questions, and no idioms',
@@ -49,6 +50,15 @@ const CHAT_SCHEMA = obj({
     verdict: { type: 'string', enum: ['great', 'ok', 'fix'] },
     natural: str("How a native speaker would naturally say what the learner meant. Empty string if verdict is great."),
     note: str('One or two short sentences in English: the key correction, or what was natural.'),
+    issues: arr(
+      obj({
+        wrong: str("The exact words from the learner's last message that are wrong or unnatural, as short as possible (a word or a short phrase)."),
+        fix: str('What to write instead for just those words.'),
+        why: str('One short sentence in English on what was off.'),
+        kind: { type: 'string', enum: ISSUE_KINDS },
+      }),
+      'Each separate mistake in the last message, most important first (at most four). Empty if the verdict is great.',
+    ),
   }),
   moves_used: arr(obj({ text: str("The exact words from the learner's message."), fn: fnField }), "Conversation moves the learner used in their last message (may be empty)."),
   upgrade: obj({
@@ -78,6 +88,7 @@ Feedback on the learner's last message
 - verdict "great" if a native would say it that way (natural = ""); "ok" if understandable but unnatural or plain; "fix" if it has a real error.
 - natural: the most natural way to say what they meant, in the register of the scenario. Keep their meaning.
 - Ignore missing accents and typos that don't change meaning.
+- feedback.issues: list each separate mistake in the learner's last message once, with "wrong" copied exactly from it (as few words as possible) and "fix" for just those words. Only real errors or clearly unnatural choices, never accents or texting style. Empty when the verdict is "great".
 - In the feedback note, explain the most important meaning-changing grammar contrast, if any. In suggestions, include a natural chance to reuse the corrected construction in a different situation when it fits the conversation.
 - moves_used: list the conversation moves the learner actually used (exact text). Praise good use in the note when relevant.
 - upgrade: if they used a plain word ("très bien", "faire", "beaucoup") suggest one richer alternative; otherwise leave all three fields empty.
@@ -138,7 +149,10 @@ The learner's level: ${LEVELS[level]}.`;
   const last = history[history.length-1].content;
   const evidence = (reply.evidence||[]).filter(e=>SKILLS.has(e.id) && e.quote && (e.kind==='seen'?reply.reply:last).includes(e.quote)).slice(0,4);
   const challenge = SKILLS.has(reply.challenge?.id) && reply.challenge.title && reply.challenge.task ? reply.challenge : null;
-  return { ...reply, evidence, challenge, suggestions: reply.suggestions.slice(0, 3), moves_used: reply.moves_used.slice(0, 8) };
+  // Keep only mistakes that really appear in their message, so they can be highlighted.
+  const feedback = cleanFeedback(reply.feedback);
+  feedback.issues = locateIssues(last, feedback.issues).map(({ start, end, ...issue }) => issue);
+  return { ...reply, feedback, evidence, challenge, suggestions: reply.suggestions.slice(0, 3), moves_used: reply.moves_used.slice(0, 8) };
 }
 
 // --- Say it naturally ------------------------------------------------------------

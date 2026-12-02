@@ -2322,3 +2322,78 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .pt-skip { margin-top: 4px; }
 .dict-credit { margin: 12px 0 0; font-size: 0.8rem; color: var(--muted, inherit); opacity: 0.8; }
 .dict-credit a { text-decoration: underline; }
+
+/* XP rewards */
+.adaptive-chat.theme-violet .msg.b .bubble { background: linear-gradient(180deg, #8a63ff, #5a2fe0); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 12px 24px -10px rgba(106, 61, 240, 0.55); }
+.adaptive-chat.theme-sunset .msg.b .bubble { background: linear-gradient(180deg, #ff8f66, #e0522b); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 12px 24px -10px rgba(232, 102, 61, 0.55); }
+.rw-card { display: grid; gap: 4px; }
+.rw-item { display: flex; align-items: center; gap: 14px; padding: 10px 0; }
+.rw-item + .rw-item { border-top: 1px solid var(--line, rgba(128,128,128,.2)); }
+.rw-swatch { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; }
+.rw-ice { background: linear-gradient(180deg, #7fd4ff, #3f8cff); }
+.rw-ice .ic { width: 22px; height: 22px; }
+.rw-text { flex: 1; min-width: 0; display: grid; }
+.rw-text small { color: var(--muted, inherit); opacity: 0.85; }
+.rw-foot { margin-top: 14px; }
+
+/* --- Chat redesign: inbox, conversation header, bubbles, composer ------------------------------ */
+
+/* Inbox: a search pill and filter chips above rounded conversation cards. */
+.inbox-tools { display: grid; gap: 12px; margin: 4px 0 14px; }
+.inbox-search { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 16px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
+.inbox-search:focus-within { border-color: var(--klein); color: var(--ink); }
+.inbox-search .ic { width: 20px; height: 20px; flex: none; }
+.inbox-search input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none !important; padding: 12px 0; color: var(--ink); font: inherit; outline: none; }
+.inbox-filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.inbox-filters::-webkit-scrollbar { display: none; }
+.inbox-filters .chip { cursor: pointer; background: transparent; color: var(--ink); font: 650 0.875rem var(--ui); padding: 7px 14px; gap: 8px; }
+.inbox-filters .chip b { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--muted); font: 700 0.75rem/1 var(--ui); font-variant-numeric: tabular-nums; }
+.inbox-filters .chip.on { outline: 0; background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.inbox-filters .chip.on b { background: color-mix(in srgb, var(--bg) 22%, transparent); color: var(--bg); }
+.inbox-empty { text-align: center; padding: 28px 0; }
+
+.convo-list { gap: 10px; }
+.convo-row { border-radius: 22px; min-height: 80px; transition: transform 0.2s var(--spring), background 0.2s, border-color 0.2s; }
+.convo-row:active { transform: scale(0.985); }
+.convo-row .avatar { width: 54px; height: 54px; }
+.convo-main strong { font-size: 1.0625rem; letter-spacing: -0.01em; }
+.convo-row.has-unread { background: color-mix(in srgb, var(--klein) 9%, var(--surface)); border-color: color-mix(in srgb, var(--klein) 28%, var(--line)); }
+.convo-side time { font-variant-numeric: tabular-nums; }
+.convo-row.has-unread .convo-side time { color: var(--klein); font-weight: 650; }
+.unread-pill { background: var(--klein); color: var(--on-klein, #fff); min-width: 26px; height: 26px; border-radius: 9px; font-size: 0.8125rem; vertical-align: baseline; box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--klein) 70%, transparent); }
+
+/* Conversation header: one rounded bar with the person, how they're doing, and actions. */
+.friend-chat .chat-head { position: sticky; top: 8px; z-index: 6; gap: 12px; margin: 6px 0 14px; padding: 10px 12px 10px 14px; border-radius: 26px; background: var(--bar-bg, var(--surface)); box-shadow: var(--bar-shadow, 0 12px 30px -18px rgba(0, 0, 0, 0.45)); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+.friend-chat .chat-head h1 { font-size: 1.1875rem; letter-spacing: -0.015em; line-height: 1.2; }
+.friend-chat .chat-head .muted { font-size: 0.8125rem; }
+.friend-chat .chat-head .avatar, .friend-chat .chat-head .avatar.pic { width: 46px; height: 46px; }
+.friend-chat .chat-head .icon-btn { flex: none; }
+
+/* Messages: a calmer canvas, softer day dividers, the time tucked into each bubble. */
+.friend-chat.adaptive-chat .chat { background: transparent; padding: 4px 0 12px; display: grid; gap: 8px; }
+.day-sep { display: flex; justify-content: center; margin: 14px 0 6px; }
+.day-sep span { padding: 5px 14px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font: 600 0.78rem var(--ui); letter-spacing: 0.01em; }
+.friend-chat .bubble { position: relative; }
+.friend-chat .bubble .bt { display: block; margin-top: 4px; text-align: right; font: 500 0.6875rem/1 var(--ui); font-variant-numeric: tabular-nums; opacity: 0.62; }
+.friend-chat .msg.b .bubble .bt { color: inherit; }
+.friend-chat .msg { gap: 8px; }
+
+/* Composer: a rounded field with a round send button. */
+.friend-chat .composer { align-items: center; padding: 6px 6px 6px 14px; border-radius: 30px; }
+.friend-chat .composer textarea { padding: 12px 4px; }
+.friend-chat .composer .send-btn { flex: none; width: 46px; height: 46px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.friend-chat .composer .send-btn .ic { width: 22px; height: 22px; transform: translateX(-1px); }
+.friend-chat .composer .icon-btn { flex: none; }
+
+/* Reply ideas, topics and word sharing: quiet pills instead of a button row. */
+.friend-chat .chat-tools { gap: 8px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; padding-bottom: 4px; }
+.friend-chat .chat-tools::-webkit-scrollbar { display: none; }
+.friend-chat .chat-tools .btn { flex: none; border-radius: 999px; }
+.inbox-tools .inbox-search { display: flex; flex-direction: row; align-items: center; }
+.friend-chat .chat-head > div { min-width: 0; }
+.friend-chat .chat-head h1, .friend-chat .chat-head #roomSub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-chat .bubble .bt { font-family: var(--ui); letter-spacing: 0; text-transform: none; }
+.friend-chat .chat-head { background: color-mix(in srgb, var(--surface, #fff) 94%, transparent); }
+.friend-chat .chat-head { background: var(--surface, #fff); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.friend-chat .learn-strip { position: relative; z-index: 1; }
+.friend-chat .chat-head > div > span.muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -93,3 +93,32 @@ export async function sendFriendMessagesEmail(env, to, senders, appLink, setting
     throw new HttpError(502, 'mail');
   }
 }
+
+// "Your 5-day streak is waiting." One short nudge; `streak` is the current run (0 or 1 means none worth mentioning).
+export function practiceReminderMessage(streak, appLink, settingsLink) {
+  const hasStreak = streak >= 2;
+  const subject = hasStreak ? `Keep your ${streak}-day streak going` : 'A few minutes of French today?';
+  const lead = hasStreak
+    ? `You're on a ${streak}-day streak. A few minutes today keeps it going.`
+    : 'A few minutes of French today keeps your progress fresh.';
+  const text = `${lead}\n\nPick up where you left off: ${appLink}\n\nYou're getting this because you allowed practice reminders. Turn it off any time: ${settingsLink}\n\n— Parlons`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f2f0ea;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0e0f14">
+<div style="max-width:440px;margin:0 auto;padding:32px 24px">
+<p style="font-weight:700;font-size:18px;margin:0 0 24px">parlons</p>
+<p style="font-size:16px;line-height:1.5;margin:0 0 24px">${escHtml(lead)}</p>
+<p style="margin:0 0 24px"><a href="${escHtml(appLink)}" style="display:inline-block;background:#2338ff;color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:999px">Practise now</a></p>
+<p style="font-size:14px;line-height:1.5;color:#72737d;margin:0">You're getting this because you allowed practice reminders. <a href="${escHtml(settingsLink)}" style="color:#72737d">Turn it off</a> any time.</p>
+</div></body></html>`;
+  return { subject, text, html };
+}
+
+export async function sendPracticeReminderEmail(env, to, streak, appLink, settingsLink) {
+  if (!env.EMAIL) throw new HttpError(503, 'mail');
+  const from = env.MAIL_FROM ? { email: env.MAIL_FROM, name: 'Parlons' } : MAIL_FROM;
+  try {
+    await env.EMAIL.send({ from, to, ...practiceReminderMessage(streak, appLink, settingsLink) });
+  } catch (err) {
+    console.error('Practice reminder email failed', err?.code || '', err?.message || err);
+    throw new HttpError(502, 'mail');
+  }
+}

@@ -69,7 +69,7 @@ export function tipPanelHtml(m, { editing = false } = {}) {
     if (up?.better) html += `<div class="tip-natural"><span class="tip-k">Upgrade</span><span class="tip-nat-text" lang="fr">${up.plain ? `<s>${frPlain(up.plain)}</s> → ` : ''}<b>${frPlain(up.better)}</b>${up.why ? `<small>${esc(up.why)}</small>` : ''}</span><span class="tip-nat-acts">${saveBtn(m, 'upgrade')}</span></div>`;
   }
   if (m.edited) html += originalHtml(m);
-  const canRewrite = m.mine && !m.pending && (m.edited?.count || 0) < MAX_EDITS;
+  const canRewrite = m.mine && !m.pending && !m.noRewrite && (m.edited?.count || 0) < MAX_EDITS;
   if (!editing) html += `<div class="tip-acts"><button type="button" class="tip-act" data-tip-close="${esc(m.id)}">Close</button>${canRewrite ? `<button type="button" class="tip-act primary" data-tip-edit="${esc(m.id)}">${icon('pen')}Rewrite</button>` : ''}</div>`;
   return `<div class="tip-panel" role="region" aria-label="Language tip">${html}</div>`;
 }

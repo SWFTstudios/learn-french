@@ -25,6 +25,8 @@ import { account, loadAccount, resetEverything, syncNow } from './account.js';
 import { startConnectivity } from './connectivity.js';
 import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
+import { renderRewards } from './views/rewards.js';
+import { applyFreezes, balance } from './rewards.js';
 import { notificationsHtml, mountNotifications } from './views/notifications.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
 import { scenesShelfHtml, sceneProgress } from './views/scenes.js';
@@ -235,6 +237,9 @@ function renderToday() {
   <div class="next-grid">
     <a class="row-card glow-violet" href="#/move/${fn.id}?open=${encodeURIComponent(move.id)}">
       <span><strong>Move of the day</strong><span class="sub-fr" lang="fr">${frPlain(move.fr.split(' / ')[0])}</span></span>${icon('next', 'chev')}
+    </a>
+    <a class="row-card glow-violet" href="#/rewards">
+      <span><strong>Spend your XP</strong><span>${balance(state)} XP: streak freezes and chat colours.</span></span>${icon('next', 'chev')}
     </a>
     <a class="row-card glow-teal" href="#/placement">
       <span><strong>${lastPl?.report ? `Your level: ${esc(lastPl.report.level)}` : 'Find your level'}</strong><span>${lastPl?.report ? 'Retake it any time.' : 'A 5-minute chat. No corrections.'}</span></span>${icon('next', 'chev')}
@@ -772,6 +777,7 @@ export function route() {
   else if (a === 'conversation') ({ html, bind } = renderConversation(b)), (active = 'library');
   else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'chat');
   else if (a === 'account') ({ html, bind } = renderAccount()), (active = 'account');
+  else if (a === 'rewards') ({ html, bind } = renderRewards()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else html = notFound();
 
@@ -794,7 +800,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account' };
+const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 // Light / Dark / Auto. Auto leaves data-theme unset so the CSS follows the device.
@@ -810,6 +816,7 @@ function applyTheme() {
     m.content = dark ? '#0b0c10' : '#f2f0ea';
   });
 }
+if (applyFreezes(state)) save(); // a missed day is covered by a streak freeze you hold
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 

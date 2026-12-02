@@ -20,6 +20,8 @@ const defaults = () => ({
   settings: { level: 'B2', goal: 30, rate: 0.95, voice: '', accessCode: '', showEn: false, chatTheme: 'blue', nativeLanguage: 'English', anatomy: true, theme: 'auto', shareProgress: true, shareWords: true },
   conversations: [], // archived coach chats: [{ id, scenario, startedAt, endedAt, messages, xp, done }]
   chatXp: {}, // 'YYYY-MM-DD' → XP earned by texting (for the daily half-rate)
+  ledger: {}, // XP rewards bought: id → { c: cost, t: when }; see rewards.js
+  frozen: {}, // 'YYYY-MM-DD' → id of the streak freeze that covered that missed day
   placements: [], // [{ id, at, topic, minutes, native, elapsed, messages, report }]
   coachHistory: [],
   vocab: {}, // word → [times used, last used, first seen, source]; see vocab.js
@@ -100,8 +102,9 @@ export function streak() {
   let n = 0;
   const d = new Date();
   if (!state.days[today(d)]) d.setDate(d.getDate() - 1); // today not done yet doesn't break it
-  while (state.days[today(d)]) {
-    n += 1;
+  // A day covered by a streak freeze keeps the run going without adding to it.
+  while (state.days[today(d)] || state.frozen?.[today(d)]) {
+    if (state.days[today(d)]) n += 1;
     d.setDate(d.getDate() - 1);
   }
   return n;

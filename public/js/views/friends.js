@@ -18,6 +18,8 @@
 //   #/friends/<room>   a conversation with a friend, or a group (group rooms start with "g-")
 //   #/invite/<code>    an invite someone sent you: nothing happens until you tap Accept
 
+import { FILTERS, filterConversations, filterCounts, withDayDividers, timeLabel } from '../chat-ui.js';
+import { chatTheme, ownedThemes } from '../rewards.js';
 import { account, onAccount } from '../account.js';
 import { social, onSocial, refreshFriends, socialApi, socialError, rememberInvite, forgetInvite, inviteLink, saveProfile } from '../social.js';
 import { state, save, addChatXp, chatXpToday, today, touchSettings, addToNotebook } from '../store.js';
@@ -30,7 +32,8 @@ import { canListen } from '../speech.js';
 import { findSpans, highlightHtml } from '../highlight.js';
 import { FN_BY_ID } from '../data/functions.js';
 import { SPEAKING_PROMPTS } from '../data/prompts.js';
-import { xpChip, dictate } from './coach.js';
+import { dictate } from './coach.js';
+import { messageHtml, learningSummary, learningHtml, bindMessageTools } from './message.js';
 import { personAvatar, myProfileHtml, openProfileSheet } from '../profile.js';
 import { hasTip, bubbleTint, bubbleTone, tipButtonHtml, tipPanelHtml, editedChipHtml, editFormHtml } from './tip-panel.js';
 import { esc, fr, on, icon, hueStyle, toast, sheet, plural, playBtn } from '../ui.js';
@@ -163,8 +166,25 @@ function convoRowHtml(c) {
       <strong>${esc(c.name)}${c.username ? ` <span class="uname">@${esc(c.username)}</span>` : ''}</strong>
       <span class="convo-last${last ? '' : ' none'}">${last || esc(quiet)}</span>
     </div>
-    <span class="convo-side">${c.lastAt ? `<time>${ago(c.lastAt)}</time>` : ''}${unread ? `<b class="badge" aria-label="${plural(unread, 'unread message')}">${unread}</b>` : streak}</span>
+    <span class="convo-side">${c.lastAt ? `<time>${ago(c.lastAt)}</time>` : ''}${unread ? `<b class="badge unread-pill" aria-label="${plural(unread, 'unread message')}">${unread}</b>` : streak}</span>
   </a>`;
+}
+
+// Search and filter tabs above the list. The state lives here so a repaint (a new message arriving)
+// keeps what you typed and the tab you picked.
+const inbox = { q: '', f: 'all' };
+function inboxToolsHtml(rows) {
+  const n = filterCounts(rows);
+  return `<div class="inbox-tools">
+    <label class="inbox-search">${icon('search')}<input type="search" id="inboxSearch" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off" value="${esc(inbox.q)}"></label>
+    <div class="inbox-filters" role="group" aria-label="Show">${FILTERS.map(([id, label]) => `<button type="button" class="chip${inbox.f === id ? ' on' : ''}" data-filter="${id}" aria-pressed="${inbox.f === id}">${label}<b>${n[id]}</b></button>`).join('')}</div>
+  </div>`;
+}
+function inboxListHtml(rows) {
+  const shown = filterConversations(rows, inbox);
+  return shown.length
+    ? `<div class="list convo-list">${shown.map(convoRowHtml).join('')}</div>`
+    : `<p class="empty inbox-empty">${inbox.q ? `No conversations match “${esc(inbox.q)}”.` : inbox.f === 'unread' ? 'You’re all caught up.' : 'Nothing here yet.'}</p>`;
 }
 
 // The AI partners as a row of faces: a quick way into a conversation without leaving the list.
@@ -207,7 +227,7 @@ function messagesBodyHtml() {
   ${waitingRowHtml()}
   ${
     rows.length
-      ? `<div class="list convo-list">${rows.map(convoRowHtml).join('')}</div>`
+      ? `${inboxToolsHtml(rows)}<div id="inboxList">${inboxListHtml(rows)}</div>`
       : `<section class="hero hero-coach invite-hero add-friend">
     <span class="hero-label">Add a friend</span>
     <span class="hero-title sm">Practise with someone you know</span>
@@ -467,6 +487,24 @@ export function messagesHalf() {
       }
     });
     on(body, 'click', '[data-act="new"]', () => openNewSheet({ onChange: paint }));
+    // Search and filter only redraw the list, so the search box keeps focus while you type.
+    const relist = () => {
+      const list = body.querySelector('#inboxList');
+      if (list) list.innerHTML = inboxListHtml(conversationList(social.friends, social.groups));
+    };
+    body.addEventListener('input', (e) => {
+      if (e.target.id !== 'inboxSearch') return;
+      inbox.q = e.target.value;
+      relist();
+    });
+    on(body, 'click', '[data-filter]', (el) => {
+      inbox.f = el.dataset.filter;
+      body.querySelectorAll('[data-filter]').forEach((b) => {
+        b.classList.toggle('on', b === el);
+        b.setAttribute('aria-pressed', b === el);
+      });
+      relist();
+    });
     off.repaint = paint;
     return off;
   };
@@ -539,51 +577,6 @@ export function renderInvite(code) {
 
 // --- #/friends/<room> ---------------------------------------------------------------------------
 
-// What you're learning in this conversation, worked out from the messages so far.
-export function learningSummary(messages, vocab = state.vocab || {}) {
-  const texts = messages.filter((m) => m.kind === 'text');
-  const mine = texts.filter((m) => m.mine);
-  const xp = mine.reduce((n, m) => n + (Number(m.coach?.xp) || 0), 0);
-  const moves = [...new Set(mine.flatMap((m) => (m.coach?.moves || []).map((x) => x.fn)))].filter((f) => FN_BY_ID.has(f));
-  const phrases = new Map();
-  for (const m of texts) {
-    for (const s of findSpans(m.text, m.coach?.moves)) {
-      if (s.kind === 'move' || !s.id) continue;
-      const p = phrases.get(s.id) || { id: s.id, fr: s.fr, en: s.en, fn: s.fn, learning: s.learning, from: s.kind, byMe: 0, byThem: 0 };
-      if (m.mine) p.byMe += 1;
-      else p.byThem += 1;
-      phrases.set(s.id, p);
-    }
-  }
-  const firstMine = mine.length ? Math.min(...mine.map((m) => m.at)) : Infinity;
-  const words = [...new Set(mine.flatMap((m) => tokenize(m.text)))];
-  const newWords = words.filter((w) => Object.prototype.hasOwnProperty.call(vocab, w) && Number(vocab[w]?.[2]) >= firstMine - 2000);
-  return { xp, moves, phrases: [...phrases.values()], words: words.length, newWords };
-}
-
-function learningHtml(sum, open) {
-  const bits = [`<b>+${sum.xp}</b> xp`, plural(sum.moves.length, 'move'), plural(sum.phrases.length, 'phrase'), plural(sum.newWords.length, 'new word')];
-  return `<details class="learn-strip"${open ? ' open' : ''}>
-    <summary>${icon('sparkle')}<span>${bits.join(' · ')}</span></summary>
-    <div class="learn-body">
-      ${sum.moves.length ? `<p class="muted">Moves you've used</p><div class="chips">${sum.moves.map((f) => `<a class="chip fn sm" style="${hueStyle(FN_BY_ID.get(f).hue)}" href="#/move/${f}">${esc(FN_BY_ID.get(f).name)}</a>`).join('')}</div>` : ''}
-      ${
-        sum.phrases.length
-          ? `<p class="muted">Phrases from your course in this chat</p><ul class="chunks">${sum.phrases
-              .map((p) => {
-                const inReviews = p.from === 'notebook' || !!state.cards[p.id];
-                const who = [p.byMe ? 'you' : '', p.byThem ? 'them' : ''].filter(Boolean).join(' & ');
-                return `<li><div><strong>${fr(p.fr.split(' / ')[0])}</strong><span>${esc(p.en || '')} · used by ${who}</span></div>${playBtn(p.fr.split(' / ')[0])}<button class="btn sm${inReviews ? ' done' : ''}" data-add="${esc(p.id)}"${inReviews ? ' disabled' : ''}>${inReviews ? `${icon('check')}Learning` : `${icon('plus')}Review`}</button></li>`;
-              })
-              .join('')}</ul>`
-          : ''
-      }
-      ${sum.newWords.length ? `<p class="muted">New words you've used here</p><div class="chips">${sum.newWords.slice(0, 40).map((w) => `<span class="chip sm" lang="fr">${esc(w)}</span>`).join('')}</div>` : ''}
-      ${!sum.moves.length && !sum.phrases.length && !sum.newWords.length ? '<p class="muted">As you chat, the phrases and moves you use collect here.</p>' : ''}
-    </div>
-  </details>`;
-}
-
 const ideasHtml = (list) =>
   list?.length
     ? `<span class="muted">Ideas:</span>${list.map((x) => `<button class="suggestion" data-act="use" data-text="${esc(x.fr)}" ${FN_BY_ID.has(x.fn) ? `style="${hueStyle(FN_BY_ID.get(x.fn).hue)}"` : ''}><span>${fr(x.fr)}</span><small>${esc(x.en)}</small></button>`).join('')}`
@@ -596,40 +589,6 @@ function topicHtml(messages, friendName) {
   return `<div class="mission topic-banner">${icon('target')}<div><strong>${t.mine ? 'You suggested' : `${esc(t.by || friendName)} suggested`}: talk about</strong><p lang="fr">${fr(t.text)}</p>${p ? `<p class="muted">${esc(p.en)}</p><div class="chips">${p.use.map((u) => `<span class="chip sm" lang="fr">${fr(u)}</span>`).join('')}</div>` : ''}</div></div>`;
 }
 
-// One message. `friend`: who you're talking to ({ name, photo? }; in a group just a name, and `by` names the sender).
-// `ui`: which tips are open and which message is being rewritten.
-function messageHtml(m, friend, { seen, group = false, ui }) {
-  const friendName = friend.name;
-  const from = group ? m.by || 'Someone' : friendName;
-  const sender = group ? { name: from } : friend; // groups show initials; a friend chat shows their photo
-  if (m.kind === 'event') return `<p class="event-msg">${esc(m.text)}</p>`;
-  if (m.kind === 'topic') {
-    return `<div class="topic-msg"><span class="mono">${m.mine ? 'You' : esc(from)} suggested a topic</span><strong lang="fr">${fr(m.text)}</strong></div>`;
-  }
-  const by = group && !m.mine ? `<span class="msg-by">${esc(from)}</span>` : '';
-  if (m.kind === 'words') {
-    if (!m.mine) return `<div class="msg a ws-msg" data-id="${esc(m.id)}">${avatar(sender, 'sm')}<div class="bubble">${by}${wordShareHtml(m, from)}</div></div>`;
-    return `<div class="msg b ws-msg" data-id="${esc(m.id)}"><div class="bubble">${wordShareHtml(m, from)}</div></div>${seen ? `<span class="msg-status">${esc(seen)}</span>` : ''}`;
-  }
-
-  // A text message. Its bubble carries the language tip: a faint wash, a small "i" and, when opened, the details.
-  const open = ui.open.has(m.id);
-  const editing = ui.editing?.id === m.id;
-  const tip = hasTip(m);
-  const tint = bubbleTint(m);
-  const cls = `bubble${bubbleTone(m)}${tip && !editing ? ' has-tip' : ''}${open ? ' tip-open' : ''}${editing ? ' editing' : ''}`;
-  const style = tint ? ` style="${tint}"` : '';
-  const line = `<div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${highlightHtml(m.text, m.coach?.moves, m.coach?.feedback?.issues)}</div>`;
-  const inner = editing
-    ? `${editFormHtml(m, ui.editing.draft, ui.editing.busy)}${open ? tipPanelHtml(m, { editing: true }) : ''}`
-    : `${tip ? tipButtonHtml(m, open) : ''}${line}${open ? tipPanelHtml(m) : ''}`;
-  const edited = m.edited ? editedChipHtml(m, open) : '';
-  const wide = open || editing ? ' wide' : ''; // an open tip uses the whole row
-  if (!m.mine) return `<div class="msg a${wide}" data-id="${esc(m.id)}">${avatar(sender, 'sm')}<div class="${cls}"${style}>${by}${inner}</div>${wide ? '' : playBtn(m.text)}</div>${edited}`;
-  const c = m.coach || {};
-  const status = m.pending ? '<span class="msg-status">Sending…</span>' : m.coaching ? '<span class="msg-status">Coach is reading…</span>' : seen ? `<span class="msg-status">${esc(seen)}</span>` : '';
-  return `<div class="msg b${m.pending ? ' pending' : ''}${wide}" data-id="${esc(m.id)}"><div class="${cls}"${style}>${inner}</div></div>${xpChip({ xp: c.xp, xpWhy: c.why })}${status}${edited}`;
-}
 
 // The button in a conversation's header that opens the friend's progress panel.
 const progressChip = (p) =>
@@ -645,7 +604,7 @@ export function renderRoom(roomId) {
   const group = isGroup ? (social.groups || []).find((g) => g.room === roomId) : null;
   const title = (isGroup ? group?.name : friend?.name) || '…';
   const html = `
-  <div class="chat-page adaptive-chat friend-chat${isGroup ? ' group-chat' : ''} theme-${state.settings.chatTheme === 'green' ? 'green' : 'blue'}">
+  <div class="chat-page adaptive-chat friend-chat${isGroup ? ' group-chat' : ''} theme-${chatTheme(state)}">
     <a href="#/chat?with=friends" class="back">${icon('back')}Chat</a>
     <header class="chat-head" id="roomHead">
       ${isGroup ? groupAvatar(title) : `<a href="#/friend/${encodeURIComponent(roomId)}" class="head-av" aria-label="${esc(title)}’s profile">${avatar(friend || title)}</a>`}
@@ -671,7 +630,7 @@ export function renderRoom(roomId) {
     <form class="composer" id="composer">
       ${canListen() ? `<button type="button" class="icon-btn" data-act="mic" aria-label="Dictate in French">${icon('mic')}</button>` : ''}
       <textarea id="input" rows="1" maxlength="600" placeholder="Écris en français…" lang="fr" autocomplete="off"></textarea>
-      <button class="btn primary" type="submit" id="send">Send</button>
+      <button class="btn primary send-btn" type="submit" id="send" aria-label="Send">${icon('send')}</button>
     </form>
   </div>`;
 
@@ -718,8 +677,8 @@ export function renderRoom(roomId) {
         const by = (friendInfo.members || []).filter((x) => !x.me && x.readAt >= m.at).map((x) => x.name);
         return by.length ? `Seen by ${by.join(', ')}` : '';
       };
-      if (!messages.some((m) => m.kind !== 'event')) msgs.innerHTML = `${messages.map((m) => messageHtml(m, friendInfo, { group: isGroup, ui })).join('')}<p class="empty">Say bonjour to ${esc(isGroup ? 'everyone' : friendInfo.name)}! Write in French: the phrases you're learning will light up as you use them.</p>`;
-      else msgs.innerHTML = messages.map((m) => messageHtml(m, friendInfo, { seen: seenText(m), group: isGroup, ui })).join('');
+      if (!messages.some((m) => m.kind !== 'event')) msgs.innerHTML = `${withDayDividers(messages, (m) => messageHtml(m, friendInfo, { group: isGroup, ui }))}<p class="empty">Say bonjour to ${esc(isGroup ? 'everyone' : friendInfo.name)}! Write in French: the phrases you're learning will light up as you use them.</p>`;
+      else msgs.innerHTML = withDayDividers(messages, (m) => messageHtml(m, friendInfo, { seen: seenText(m), group: isGroup, ui }));
       const box = msgs.querySelector('[data-edit-input]');
       if (box) {
         autosize(box);
@@ -893,69 +852,9 @@ export function renderRoom(roomId) {
     root.querySelector('#explainSelected').addEventListener('pointerdown', capture);
     root.querySelector('#explainSelected').addEventListener('click', explain);
 
-    // Tap a highlight: what it is, and keep it.
-    on(msgs, 'click', 'mark[data-hl]', (el) => {
-      if (window.getSelection()?.toString()) return;
-      const f = FN_BY_ID.get(el.dataset.fn);
-      const id = el.dataset.id;
-      const sp = id ? findSpans(el.closest('[data-inspect]').dataset.inspect).find((s) => s.id === id) : null;
-      const inReviews = id && (state.cards[id] || sp?.kind === 'notebook');
-      sheet(`<section class="hl-sheet">
-        ${f ? `<span class="chip fn sm" style="${hueStyle(f.hue)}">${esc(f.name)}</span>` : ''}
-        <h2 lang="fr">${fr(sp?.fr?.split(' / ')[0] || el.textContent)}</h2>
-        ${sp?.en ? `<p>${esc(sp.en)}</p>` : ''}
-        ${f ? `<p class="muted">${esc(f.what)}</p>` : ''}
-        <div class="row-actions">
-          ${playBtn(sp?.fr?.split(' / ')[0] || el.textContent)}
-          ${id && sp?.kind === 'course' ? `<button class="btn primary" data-hl-add="${esc(id)}"${inReviews ? ' disabled' : ''}>${inReviews ? `${icon('check')}In your reviews` : `${icon('plus')}Add to reviews`}</button>` : ''}
-          ${f ? `<a class="btn" href="#/move/${esc(f.id)}" data-close>More like this</a>` : ''}
-        </div>
-      </section>`, {
-        onMount: (s) =>
-          s.querySelector('[data-hl-add]')?.addEventListener('click', (b) => {
-            addToReviews(id);
-            b.currentTarget.disabled = true;
-            b.currentTarget.innerHTML = `${icon('check')}In your reviews`;
-          }),
-      });
-    });
-
-    function addToReviews(id) {
-      if (!state.cards[id]) {
-        state.cards[id] = newCard(id);
-        save();
-        toast('Added: it will come up in your next review.');
-      }
-      paint();
-    }
-
-    on(root, 'click', '[data-add]', (el) => addToReviews(el.dataset.add));
-
     // --- Language tips: open one, close it, keep a phrase, rewrite your message ----------------------
     const find = (id) => messages.find((x) => x.id === id);
-    const focusTip = (id) => requestAnimationFrame(() => msgs.querySelector(`[data-tip="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }));
-    const toggleTip = (id, show) => {
-      if (show ?? !ui.open.has(id)) ui.open.add(id);
-      else ui.open.delete(id);
-      paint();
-      focusTip(id);
-    };
-    on(msgs, 'click', '[data-tip]', (el) => {
-      if (ui.editing?.id === el.dataset.tip) return; // the panel is part of the rewrite
-      toggleTip(el.dataset.tip);
-    });
-    on(msgs, 'click', '[data-tip-close]', (el) => toggleTip(el.dataset.tipClose, false));
-    on(msgs, 'click', '[data-tip-save]', (el) => {
-      const [id, what] = el.dataset.tipSave.split(':');
-      const m = find(id);
-      const text = what === 'upgrade' ? m?.coach?.upgrade?.better : m?.coach?.feedback?.natural;
-      if (!text) return;
-      addToNotebook({ fr: text, en: '', source: `A language tip in ${isGroup ? `the group “${friendInfo.name}”` : `your chat with ${friendInfo.name}`}` });
-      el.innerHTML = icon('check');
-      el.disabled = true;
-      toast('Saved to your notebook.');
-    });
-
+    bindMessageTools(root, msgs, { ui, find, paint, source: isGroup ? `the group “${friendInfo.name}”` : `your chat with ${friendInfo.name}` });
     on(msgs, 'click', '[data-tip-edit]', (el) => {
       const m = find(el.dataset.tipEdit);
       if (!m || !m.mine) return;
