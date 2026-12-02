@@ -89,6 +89,8 @@ Tables in `migrations/0005_social.sql`.
 
 **Practice reminders.** Same hourly cron, for people who switched on *Practice reminders*: one short email once they've been away a day, at most one per three days, only between 10:00 and 19:00 UTC (time zones aren't stored), and none to anyone away more than two weeks. It mentions their streak only while it's still alive. Needs migration `0009` and `APP_URL`; without them nothing is sent.
 
+**Photos on cards.** Any notebook card can carry an optional photo: add one when you save a phrase (camera or photo library), or later with the camera button on its row (`public/js/photos.js`, `views/card-media.js`). A card with a photo is sometimes asked as the picture itself ("Which word is this?", then type it), and the picture shows when the card is introduced. Photos are shrunk to about 700 px and kept in this device's IndexedDB, so they work offline; they are not synced (the card's words and schedule are, and a card whose photo is on another device simply shows without it). For offline help, *Save definitions* in the Notebook fetches dictionary entries onto the device: free from the shared library first, and only words nobody has looked up go to the AI, at most 8 per tap and only when pressed. Each answer is kept on the device and in the shared library, so it's paid for once.
+
 ## Progress: streak calendar and fluency forecast
 
 **Today → your calendar** (or tap the streak).

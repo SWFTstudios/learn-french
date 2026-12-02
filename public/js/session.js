@@ -56,6 +56,21 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
     q.answer = q.cloze.answer;
   } else if (type === 'fill') {
     q.answer = item.fill;
+  } else if (type === 'photo') {
+    // Which word is this picture? The other choices: your other photo cards, then your other cards, then course words.
+    const others = pool.filter((o) => o.id !== item.id && o.fr && o.fr !== item.fr);
+    const pick = (list) => sample(list.filter((o) => !wrongSet.has(o.fr)), 3, rand);
+    const wrongSet = new Set();
+    const wrong = [];
+    for (const tier of [others.filter((o) => o.photo), others.filter((o) => o.kind === 'mine'), others.filter((o) => o.kind === 'word')]) {
+      for (const o of pick(tier)) {
+        if (wrong.length < 3 && !wrongSet.has(o.fr)) (wrong.push(o), wrongSet.add(o.fr));
+      }
+    }
+    q.options = shuffle([item.fr, ...wrong.map((o) => o.fr)], rand);
+    q.answer = item.fr;
+  } else if (type === 'photo-type') {
+    q.answer = item.fr;
   } else if (type === 'produce') {
     q.answer = item.fr;
   } else if (type === 'conj-pick') {
@@ -70,6 +85,16 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
 
 // Which exercise to give a card, from how well it's known.
 export function pickType(item, card, rand = Math.random) {
+  const type = pickPlain(item, card, rand);
+  // A photo on the card is an extra: now and then the question is the picture itself.
+  if (item.photo && rand() < 0.6) {
+    if (type === 'meaning') return 'photo';
+    if (type === 'produce' || type === 'speak') return 'photo-type';
+  }
+  return type;
+}
+
+function pickPlain(item, card, rand) {
   if (item.kind === 'upgrade') return 'upgrade';
   if (item.kind === 'frame') return 'fill';
   if (item.kind === 'conj') return (card?.reps ?? 0) === 0 ? 'conj-pick' : 'conj';
@@ -145,6 +170,8 @@ export const TYPE_LABEL = {
   meaning: 'What does it mean?',
   function: 'What is this phrase doing?',
   cloze: 'Complete the sentence',
+  photo: 'Which word is this?',
+  'photo-type': 'What is this in French?',
   produce: 'Say it in French',
   speak: 'Say it out loud',
   upgrade: 'Say it better',

@@ -35,6 +35,8 @@ import { enter, transition, countUp, swapIn } from './anim.js';
 import { bindDictionary, bindLibrary, onSingleTap } from './dictionary.js';
 import { bindSelectLookup } from './select-lookup.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
+import { deletePhoto } from './photos.js';
+import { thumbHtml, hydratePhotos, bindPhotoField, pickerHtml, photoSheet, storePhoto, bindOffline } from './views/card-media.js';
 import { openStreakCalendar } from './views/streak.js';
 import { seedFromPlacement } from './knowledge.js';
 import { renderInvite, renderRoom, progressPanelHtml } from './views/friends.js';
@@ -547,24 +549,41 @@ function renderNotebook() {
       <label>French<input name="fr" required placeholder="e.g. Ça me fait une belle jambe" autocomplete="off"></label>
       <label>Meaning<input name="en" placeholder="e.g. A lot of good that does me" autocomplete="off"></label>
       <label class="span2">Where you heard it (optional)<input name="context" placeholder="The sentence, the show, the person…" autocomplete="off"></label>
+      <div class="span2 photo-field"><span class="photo-label">Photo (optional)</span>${pickerHtml()}<div class="photo-preview"></div></div>
     </div>
     <button class="btn primary" type="submit">${icon('plus')}Add to notebook</button>
   </form>
+  <div id="nbOffline"></div>
   ${list.length ? `<div class="head-actions"><a class="btn" href="#/practice/go?track=notebook">${icon('practice')}Practise my notebook</a><span class="muted">${plural(list.length, 'phrase')}</span></div>` : ''}
   <ul class="phrases">
-    ${list.length ? list.map((n) => `<li class="phrase open" data-id="${esc(n.id)}"><div class="phrase-main"><div class="phrase-text"><div class="phrase-fr">${fr(n.fr)}</div><div class="phrase-en">${esc(n.en)}</div></div><div class="phrase-tools">${n.fn ? fnChip(n.fn, { small: true }) : ''}${playBtn(n.fr)}<button class="icon-btn" data-act="remove" aria-label="Remove">${icon('trash')}</button></div></div>${n.context || n.source ? `<div class="phrase-more"><p class="note">${n.context ? fr(n.context) : ''}${n.source ? ` <span class="muted">· ${esc(n.source)}</span>` : ''}</p></div>` : ''}</li>`).join('') : '<p class="empty">Nothing yet. Save phrases from the coach and dialogues with the bookmark button, or add one above.</p>'}
+    ${list.length ? list.map((n) => `<li class="phrase open" data-id="${esc(n.id)}"><div class="phrase-main">${thumbHtml(n)}<div class="phrase-text"><div class="phrase-fr">${fr(n.fr)}</div><div class="phrase-en">${esc(n.en)}</div></div><div class="phrase-tools">${n.fn ? fnChip(n.fn, { small: true }) : ''}${playBtn(n.fr)}<button class="icon-btn" data-act="photo" aria-label="${n.photo ? 'Change photo' : 'Add a photo'}" title="${n.photo ? 'Change photo' : 'Add a photo'}">${icon('camera')}</button><button class="icon-btn" data-act="remove" aria-label="Remove">${icon('trash')}</button></div></div>${n.context || n.source ? `<div class="phrase-more"><p class="note">${n.context ? fr(n.context) : ''}${n.source ? ` <span class="muted">· ${esc(n.source)}</span>` : ''}</p></div>` : ''}</li>`).join('') : '<p class="empty">Nothing yet. Save phrases from the coach and dialogues with the bookmark button, or add one above.</p>'}
   </ul>`;
 }
 
 function bindNotebook(root) {
-  root.querySelector('#addForm').addEventListener('submit', (e) => {
+  const photo = bindPhotoField(root.querySelector('.photo-field'));
+  root.querySelector('#addForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    addToNotebook({ fr: f.get('fr'), en: f.get('en'), context: f.get('context'), source: 'Added by you' });
+    let id = '';
+    try {
+      if (photo.blob()) id = await storePhoto(photo.blob());
+    } catch (err) {
+      return toast(err.message || 'That photo could not be saved.');
+    }
+    addToNotebook({ fr: f.get('fr'), en: f.get('en'), context: f.get('context'), source: 'Added by you', photo: id });
     route();
     toast('Saved to your notebook.');
   });
+  hydratePhotos(root);
+  bindOffline(root.querySelector('#nbOffline'), state.notebook);
+  on(root, 'click', '[data-act="photo"]', (el) => {
+    const n = state.notebook.find((x) => x.id === el.closest('.phrase').dataset.id);
+    if (n) photoSheet(n, route);
+  });
   on(root, 'click', '[data-act="remove"]', (el) => {
+    const n = state.notebook.find((x) => x.id === el.closest('.phrase').dataset.id);
+    if (n?.photo) deletePhoto(n.photo);
     removeFromNotebook(el.closest('.phrase').dataset.id);
     route();
   });

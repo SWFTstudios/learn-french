@@ -219,3 +219,16 @@ test('/api/me reports the plan and what has been used today', async () => {
   assert.equal((await (await me(env, req('/api/me', { method: 'GET' }))).json()).user, null);
   assert.equal(body.user.verified, true);
 });
+
+test('admins listed in ADMIN_EMAILS always have AI, with no trial or daily cap; unverified addresses do not count', async () => {
+  const env = fakeEnv({ TRIAL_DAYS: '3', TRIAL_DAILY_AI_CALLS: '1', ADMIN_EMAILS: 'Boss@Example.com, other@example.com' });
+  const t = Date.UTC(2026, 11, 1, 9);
+  const { body } = await signUpAndVerify(env, 'boss@example.com', t);
+  const user = env.DB.raw.prepare('SELECT * FROM users WHERE id = ?').get(body.user.id);
+  const later = t + 30 * DAY_MS; // long after the trial
+  assert.equal((await gateAi(env, user, later)).state, 'admin');
+  assert.equal(entitlement(user, later, env).ai, true);
+  assert.equal(entitlement(user, later).state, 'ended'); // not an admin without the setting
+  assert.equal(entitlement({ ...user, email_verified: 0 }, later, env).ai, false);
+  assert.equal(entitlement({ ...user, email: 'someone@example.com' }, later, env).ai, false);
+});

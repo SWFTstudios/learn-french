@@ -8,7 +8,7 @@ import { dayTotals, utcDay } from './usage.js';
 
 export async function gateAi(env, user, now = Date.now()) {
   if (!user) throw new HttpError(401, 'login');
-  const ent = entitlement(user, now);
+  const ent = entitlement(user, now, env);
   if (!ent.ai) throw new HttpError(402, user.email_verified ? 'trial-ended' : 'verify');
   const day = utcDay(now);
 

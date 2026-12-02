@@ -7,13 +7,19 @@ export const DEFAULTS = { TRIAL_DAYS: 3, TRIAL_DAILY_AI_CALLS: 60, DAILY_BUDGET_
 export const num = (value, fallback) => (value !== '' && value != null && Number.isFinite(Number(value)) ? Number(value) : fallback);
 export const trialDays = (env) => num(env.TRIAL_DAYS, DEFAULTS.TRIAL_DAYS);
 
-export function entitlement(user, now = Date.now()) {
+// Admins are listed by email in ADMIN_EMAILS (comma separated). Only a verified address counts, so
+// nobody can claim an admin's address by signing up with it.
+export const isAdmin = (user, env) =>
+  !!user?.email_verified && String(env?.ADMIN_EMAILS || '').toLowerCase().split(',').map((e) => e.trim()).filter(Boolean).includes(String(user.email || '').toLowerCase());
+
+export function entitlement(user, now = Date.now(), env) {
+  if (isAdmin(user, env)) return { state: 'admin', ai: true, trialEndsAt: null, trialDaysLeft: 0, paidUntil: null, creditMicros: user.credit_micros || 0 };
   const pro = user.plan === 'pro' && (!user.paid_until || user.paid_until > now);
   const credit = (user.credit_micros || 0) > 0;
   const trial = !!user.trial_ends_at && now < user.trial_ends_at;
   const state = pro ? 'pro' : credit ? 'credit' : trial ? 'trial' : user.trial_ends_at ? 'ended' : 'unverified';
   return {
-    state, // 'trial' | 'pro' | 'credit' | 'ended' | 'unverified'
+    state, // 'admin' | 'trial' | 'pro' | 'credit' | 'ended' | 'unverified'
     ai: pro || credit || trial,
     trialEndsAt: user.trial_ends_at || null,
     trialDaysLeft: trial ? Math.max(0, Math.ceil((user.trial_ends_at - now) / DAY_MS)) : 0,

@@ -23,9 +23,10 @@
   // Verification and password-reset emails (Cloudflare Email Service, sent from MAIL_FROM below).
   "send_email": [{ "name": "EMAIL" }],
   "vars": {
-    "MAIL_FROM": "no-reply@swftstudios.com",
+    "MAIL_FROM": "no-reply@parlons.swftstudios.com",
     // The site's public address, used for links in notification emails. Without it, those emails are not sent.
     "APP_URL": "https://parlons.swftstudios.com",
+    "ADMIN_EMAILS": "elombekisala@gmail.com",
     // Free AI trial, in days from the moment the email is verified. Everything else in the app stays free.
     "TRIAL_DAYS": "3",
     // During the trial, how many AI messages a learner can send per day.
@@ -64,6 +65,6 @@
   // database, R2 progress, email or the AI key. Pages and static files work; accounts, sync and
   // the AI show as switched off. Point these at staging resources if Previews need them.
   "previews": {
-    "vars": { "MAIL_FROM": "no-reply@swftstudios.com", "TRIAL_DAYS": "3", "TRIAL_DAILY_AI_CALLS": "40", "DAILY_BUDGET_USD": "5", "CREDIT_MARKUP": "2" }
+    "vars": { "MAIL_FROM": "no-reply@parlons.swftstudios.com", "TRIAL_DAYS": "3", "TRIAL_DAILY_AI_CALLS": "40", "DAILY_BUDGET_USD": "5", "CREDIT_MARKUP": "2" }
   }
 }

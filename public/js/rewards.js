@@ -75,3 +75,15 @@ export function applyFreezes(s, now = new Date()) {
   missed.forEach((key, i) => (s.frozen[key] = free[i]));
   return missed.length;
 }
+
+// What you've bought, newest first: { id, name, cost, at, usedOn }. A freeze shows the day it covered, once used.
+export function history(s) {
+  const usedOn = {};
+  for (const [day, id] of Object.entries(s.frozen || {})) usedOn[id] = day;
+  return Object.entries(s.ledger || {})
+    .map(([id, e]) => {
+      const item = CATALOG.find((i) => i.id === (id.startsWith('fz.') ? 'freeze' : id));
+      return { id, name: item?.name || 'Reward', cost: Math.max(0, num(e?.c)), at: num(e?.t), usedOn: usedOn[id] || null };
+    })
+    .sort((a, b) => b.at - a.at);
+}

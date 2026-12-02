@@ -3,7 +3,7 @@
 
 import { HttpError } from './http.js';
 
-export const MAIL_FROM = { email: 'no-reply@swftstudios.com', name: 'Parlons' };
+export const MAIL_FROM = { email: 'no-reply@parlons.swftstudios.com', name: 'Parlons' };
 
 const COPY = {
   verify: { subject: (c) => `${c} is your Parlons verification code`, lead: 'Welcome to Parlons! Enter this code to confirm your email and finish creating your account.' },
