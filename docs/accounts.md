@@ -55,7 +55,7 @@ npx wrangler r2 bucket create parlons-data               # done
 npx wrangler d1 migrations apply parlons-db --remote     # done: creates the tables
 ```
 
-- **Email:** `swftstudios.com` is onboarded to Cloudflare Email Service. Codes are sent from `MAIL_FROM` (`no-reply@swftstudios.com`); change it in `wrangler.jsonc` to use another address on an onboarded domain.
+- **Email:** `parlons.swftstudios.com` (and `swftstudios.com`) are onboarded to Cloudflare Email Service. Codes are sent from `MAIL_FROM` (`no-reply@parlons.swftstudios.com`); change it in `wrangler.jsonc` to use another address on an onboarded domain.
 - **New migrations:** add `migrations/0002_….sql` and run the apply command above.
 - **Local testing:** `npm run dev` runs the Worker with local copies of D1 and R2, and prints each email (with its code) in the terminal instead of sending it. Run `npx wrangler d1 migrations apply parlons-db --local` once first.
 - **Before you launch to the public:** add a privacy policy and terms (you now store email addresses), and decide on the trial and daily limits in [`pricing.md`](pricing.md).
