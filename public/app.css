@@ -2301,3 +2301,24 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .tip-bonus .ic { width: 16px; height: 16px; flex: none; }
 .friend-chat .bubble.perfect .tip-bonus { color: var(--ink); }
 .friend-chat .bubble.perfect .tip-bonus .ic { color: rgb(var(--g)); }
+
+/* Settings → Notifications */
+.notify h3 { display: flex; align-items: center; gap: 8px; }
+.nt-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 10px 0; }
+.nt-row small { display: block; color: var(--muted, inherit); }
+.nt-row input { flex: none; margin-top: 4px; }
+.nt-consent { padding: 14px; border: 1px solid var(--klein); border-radius: 14px; margin-bottom: 10px; }
+
+/* Placement test (no AI) */
+.pt-top { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.pt-bar { height: 6px; border-radius: 6px; background: var(--line, rgba(128,128,128,.25)); overflow: hidden; margin-bottom: 16px; }
+.pt-bar i { display: block; height: 100%; width: 0; background: var(--klein); transition: width 0.3s; }
+.pt-passage { margin: 0 0 14px; padding: 12px 14px; border-left: 3px solid var(--klein); border-radius: 8px; font-size: 1.05rem; line-height: 1.5; }
+.pt-q { margin: 0 0 4px; font-size: 1.25rem; }
+.pt-opts { display: grid; gap: 10px; margin: 14px 0 8px; }
+.pt-opt { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px; border-radius: 14px; border: 1px solid var(--line, rgba(128,128,128,.3)); background: transparent; color: inherit; font: inherit; cursor: pointer; transition: transform 0.15s, border-color 0.15s; }
+.pt-opt:hover, .pt-opt:focus-visible { border-color: var(--klein); transform: translateY(-1px); }
+.pt-opt kbd { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; font-size: 0.8rem; background: rgba(128,128,128,.18); }
+.pt-skip { margin-top: 4px; }
+.dict-credit { margin: 12px 0 0; font-size: 0.8rem; color: var(--muted, inherit); opacity: 0.8; }
+.dict-credit a { text-decoration: underline; }

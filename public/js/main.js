@@ -25,6 +25,7 @@ import { account, loadAccount, resetEverything, syncNow } from './account.js';
 import { startConnectivity } from './connectivity.js';
 import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
+import { notificationsHtml, mountNotifications } from './views/notifications.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
 import { scenesShelfHtml, sceneProgress } from './views/scenes.js';
 import { maybeGenerateScene } from './custom-scenes.js';
@@ -634,6 +635,7 @@ function renderSettings() {
     </label>
     <div class="row-actions"><button type="button" class="btn" data-act="test-voice">${icon('play')}Test voice</button><button type="button" class="btn" data-act="tour">${icon('help')}Replay the tour</button></div>
   </form>
+  ${notificationsHtml()}
   <section class="card">
     <h3>Your data</h3>
     <p class="muted">Progress is saved on this device only. Export a backup to keep it safe or move it to another device.</p>
@@ -649,6 +651,7 @@ function renderSettings() {
 
 function bindSettings(root) {
   const form = root.querySelector('#settings');
+  mountNotifications(root.querySelector('#notifyCard'));
   form.addEventListener('change', () => {
     const f = new FormData(form);
     const sharing = state.settings.shareProgress !== false;

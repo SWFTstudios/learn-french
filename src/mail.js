@@ -63,3 +63,33 @@ export async function sendInviteEmail(env, to, name, link) {
     throw new HttpError(502, 'mail');
   }
 }
+
+// "Ada sent you 2 messages." A digest, and it never includes what the messages say.
+// `senders` is [{ name, count }]; `settingsLink` opens Settings → Notifications.
+export function friendMessagesMessage(senders, appLink, settingsLink) {
+  const total = senders.reduce((n, s) => n + s.count, 0);
+  const names = senders.map((s) => s.name);
+  const who = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  const subject = `${who} wrote to you on Parlons`;
+  const lead = `You have ${total} new ${total === 1 ? 'message' : 'messages'} from ${who}.`;
+  const text = `${lead}\n\nOpen Parlons to read and reply: ${appLink}\n\nYou're getting this because you allowed emails about messages from friends. Turn it off any time: ${settingsLink}\n\n— Parlons`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f2f0ea;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0e0f14">
+<div style="max-width:440px;margin:0 auto;padding:32px 24px">
+<p style="font-weight:700;font-size:18px;margin:0 0 24px">parlons</p>
+<p style="font-size:16px;line-height:1.5;margin:0 0 24px">${escHtml(lead)}</p>
+<p style="margin:0 0 24px"><a href="${escHtml(appLink)}" style="display:inline-block;background:#2338ff;color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:999px">Read and reply</a></p>
+<p style="font-size:14px;line-height:1.5;color:#72737d;margin:0">You're getting this because you allowed emails about messages from friends. <a href="${escHtml(settingsLink)}" style="color:#72737d">Turn it off</a> any time.</p>
+</div></body></html>`;
+  return { subject, text, html };
+}
+
+export async function sendFriendMessagesEmail(env, to, senders, appLink, settingsLink) {
+  if (!env.EMAIL) throw new HttpError(503, 'mail');
+  const from = env.MAIL_FROM ? { email: env.MAIL_FROM, name: 'Parlons' } : MAIL_FROM;
+  try {
+    await env.EMAIL.send({ from, to, ...friendMessagesMessage(senders, appLink, settingsLink) });
+  } catch (err) {
+    console.error('Friend message email failed', err?.code || '', err?.message || err);
+    throw new HttpError(502, 'mail');
+  }
+}

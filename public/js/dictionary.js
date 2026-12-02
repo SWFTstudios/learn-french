@@ -196,7 +196,8 @@ function aiHtml(e, context) {
     ${e.form ? `<p class="dict-form">${icon('pen')}<span>${esc(e.form)}${e.headword && norm(e.headword) !== norm(e.word || '') ? ` · <span lang="fr" class="dict-head-fr">${esc(e.headword)}</span>` : ''}</span></p>` : ''}
     ${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}
     ${e.examples?.length ? `<h3 class="dict-h">Examples</h3><ul class="swaps">${list(e.examples)}</ul>` : ''}
-    ${e.related?.length ? `<h3 class="dict-h">Related</h3><ul class="swaps">${list(e.related)}</ul>` : ''}`;
+    ${e.related?.length ? `<h3 class="dict-h">Related</h3><ul class="swaps">${list(e.related)}</ul>` : ''}
+    ${e.credit?.url && /^https:\/\/[a-z.]*wiktionary\.org\//.test(e.credit.url) ? `<p class="dict-credit">Definition from <a href="${esc(e.credit.url)}" target="_blank" rel="noopener">${esc(e.credit.name || 'Wiktionary')}</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA</a>.</p>` : ''}`;
 }
 
 const tagsHtml = (e) =>
@@ -289,7 +290,7 @@ async function lookUp(word, key, context, ckey, show, fail) {
   } catch (err) {
     if (local) return; // the entry is showing; only the in-this-sentence line is missing
     if (['login', 'trial-ended', 'daily-limit', 'budget'].includes(err.code))
-      return fail(`${err.message} Words nobody has looked up yet need the AI coach.`, err.code === 'login' ? ' <a class="link" href="#/account" data-close>Create a free account</a>' : '');
+      return fail(`${err.message} We couldn’t find this one in the dictionary. The AI coach can explain it.`, err.code === 'login' ? ' <a class="link" href="#/account" data-close>Create a free account</a>' : '');
     fail(err.message);
   }
 }

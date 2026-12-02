@@ -14,6 +14,7 @@ import { seedFromPlacement } from '../knowledge.js';
 import { enter, pop } from '../anim.js';
 import { esc, fr, frPlain, on, icon, hueStyle, toast, plural } from '../ui.js';
 import { avatar } from '../avatars.js';
+import { renderPlacementTest, renderTestReport } from './placement-test.js';
 
 export const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const CEFR_NAME = { A1: 'Beginner', A2: 'Elementary', B1: 'Intermediate', B2: 'Upper intermediate', C1: 'Advanced', C2: 'Mastery' };
@@ -40,6 +41,7 @@ export function chatStats(messages) {
 // --- Setup ---------------------------------------------------------------------------
 
 export function renderPlacement(id) {
+  if (id === 'test') return renderPlacementTest();
   if (id) return renderReportPage(id);
   const s = state.settings;
   const native = s.nativeLanguage || 'English';
@@ -53,6 +55,7 @@ export function renderPlacement(id) {
     <p class="lede">Pick any topic and a time limit. Chat with a native speaker like you would with a new friend. There are no corrections and no hints: it's assessed quietly in the background. If you get lost, they'll say it more simply, and only translate if you really need it.</p>
   </header>
   ${'<div id="aiStatus"></div>'}
+  <a class="card acct-link" href="#/placement/test">${icon('go')}<span><strong>Take the placement test (no AI)</strong><small>Adaptive questions on vocabulary, grammar and reading, in 3 to 15 minutes. Works offline and doesn’t use your AI allowance.</small></span>${icon('next')}</a>
   <form class="card setup" id="setup">
     <label>What do you want to talk about?
       <input name="topic" id="topic" maxlength="200" placeholder="Anything: your job, football, a film, your city…" autocomplete="off" required>
@@ -298,6 +301,7 @@ function applyLevel(report) {
 function renderReportPage(id) {
   const p = (state.placements || []).find((x) => x.id === id);
   if (!p) return { html: '' };
+  if (p.kind === 'test') return renderTestReport(p);
   const stats = chatStats(p.messages);
   if (!p.report) {
     return {

@@ -213,6 +213,8 @@ export async function deleteUserData(env, userId) {
     } while (cursor);
     await env.PROGRESS.delete(`avatars/${userId}`); // their profile photo
   }
+  // Migration 0007 is applied by hand, so the table may not exist yet.
+  await env.DB.prepare('DELETE FROM notify_prefs WHERE user_id = ?').bind(userId).run().catch(() => {});
   await env.DB.batch([
     ...deleteSocialStatements(env, userId), // friends, conversations, invites
     env.DB.prepare('DELETE FROM usage_events WHERE user_id = ?').bind(userId),
