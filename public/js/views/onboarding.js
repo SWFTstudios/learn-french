@@ -1,4 +1,4 @@
-// First-run walkthrough: six short steps that show how the app works, using the
+// First-run walkthrough: nine short steps that show how the app works, using the
 // app's own components (live sentence anatomy, a chat bubble with feedback).
 // Full-screen on phones, a centred card on larger screens. Swipe, arrow keys,
 // Back/Next, Skip and Esc all work. Replay it from Settings or the "?" button.
@@ -62,6 +62,42 @@ const STEPS = [
         <div class="fb-card ok"><div class="fb-row"><span class="fb-verdict">${icon('sparkle')}More natural:</span><span class="fb-natural">${annotate('Je bosse dans une start-up, c’est top.')}</span></div></div>
       </div>
       <p class="ob-note">${icon('target')}<span><strong>Placement conversation:</strong> chat about anything for a few minutes and get your CEFR level. No corrections during the test. The AI features are free to try for a few days with a free account.</span></p>`,
+  },
+  {
+    id: 'ways',
+    eyebrow: 'Ways to learn',
+    title: 'Pick the way that fits your day.',
+    body: 'Everything feeds the same reviews, so mix them freely. Short and daily beats long and rare.',
+    visual: () => `<div class="ob-tiles">
+        <div>${icon('go')}<strong>Sprint</strong><span>7 minutes, start to finish. Best for building a daily habit</span></div>
+        <div>${icon('dialogue')}<strong>Scenes and dialogues</strong><span>Read, spot and shadow real conversations in the Library</span></div>
+        <div>${icon('practice')}<strong>Practice</strong><span>Spaced reviews and “Fill the frame” drills for the phrases you’re about to forget</span></div>
+        <div>${icon('book')}<strong>Grammar patterns</strong><span>Short, levelled explanations, linked from the sentences you meet</span></div>
+      </div>`,
+  },
+  {
+    id: 'friends',
+    eyebrow: 'What’s new',
+    title: 'Learn with friends.',
+    body: 'Chat is now one inbox: text friends in French, join group chats, and see what everyone has practised.',
+    visual: () => `<div class="ob-tiles">
+        <div>${icon('user')}<strong>Profiles</strong><span>Add a photo and an @username, then invite friends with a link</span></div>
+        <div>${icon('coach')}<strong>Graded bubbles</strong><span>Every message gets an accuracy colour and a language tip. A perfect one earns bonus XP</span></div>
+        <div>${icon('flame')}<strong>Activity</strong><span>See friends’ streaks and send a Bravo</span></div>
+        <div>${icon('link')}<strong>Shared words</strong><span>Browse a friend’s words and save the ones you like</span></div>
+      </div>`,
+  },
+  {
+    id: 'lookup',
+    eyebrow: 'What’s new',
+    title: 'Look up anything, anywhere.',
+    body: 'Double-tap a word, or highlight a phrase, in any French text to see what it means and save it to My words.',
+    visual: () => `<div class="ob-sentence">${annotate('Ça te dit de prendre un verre ?')}</div>
+      <div class="ob-tiles">
+        <div>${icon('search')}<strong>Dictionary</strong><span>Meaning, register and an example, shared across the whole app</span></div>
+        <div>${icon('bookmark')}<strong>My words</strong><span>Saved in the Library and added to your reviews</span></div>
+        <div>${icon('flame')}<strong>Progress</strong><span>Tap your streak for a practice calendar and fluency forecast</span></div>
+      </div>`,
   },
   {
     id: 'library',
