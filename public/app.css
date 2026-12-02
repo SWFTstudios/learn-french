@@ -2396,3 +2396,4 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .friend-chat .chat-head { background: color-mix(in srgb, var(--surface, #fff) 94%, transparent); }
 .friend-chat .chat-head { background: var(--surface, #fff); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .friend-chat .learn-strip { position: relative; z-index: 1; }
+.friend-chat .chat-head > div > span.muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

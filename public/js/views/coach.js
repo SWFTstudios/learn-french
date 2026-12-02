@@ -15,6 +15,9 @@ import { speak, canListen, listen } from '../speech.js';
 import { recordVocab } from '../vocab.js';
 import { normalize } from '../answer.js';
 import { avatar } from '../avatars.js';
+import { presentFeedback } from '../tips.js';
+import { withDayDividers } from '../chat-ui.js';
+import { messageHtml, learningSummary, learningHtml, bindMessageTools, xpChip } from './message.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, plural } from '../ui.js';
 
 const statusBanner = () => `<div id="aiStatus"></div>`;
@@ -80,28 +83,36 @@ function chatOf(s) {
   return chat;
 }
 
-export function feedbackHtml(fb) {
-  if (!fb) return '';
-  const v = fb.feedback?.verdict;
-  const label = v === 'great' ? 'Natural!' : v === 'ok' ? 'More natural:' : 'Correction:';
-  return `<details class="fb-card ${v}"><summary>${v === 'great' ? 'Natural · feedback' : 'Language tip · tap to expand'}</summary>
-    <div class="fb-row"><span class="fb-verdict">${v === 'great' ? icon('check') : icon('sparkle')}${label}</span>${fb.feedback?.natural ? `<span class="fb-natural">${fr(fb.feedback.natural)}</span>${playBtn(fb.feedback.natural)}${saveBtn(fb.feedback.natural, '', '', '')}` : ''}</div>
-    ${fb.feedback?.note ? `<p>${esc(fb.feedback.note)}</p>` : ''}
-    ${fb.moves_used?.length ? `<div class="fb-moves"><span class="muted">Moves you used:</span>${fb.moves_used.map((m) => (FN_BY_ID.has(m.fn) ? `<span class="chip fn sm" style="${hueStyle(FN_BY_ID.get(m.fn).hue)}">${fr(m.text)}</span>` : '')).join('')}</div>` : ''}
-    ${fb.upgrade?.better ? `<p class="fb-up">${icon('sparkle')}<span>Upgrade: <span class="strike">${fr(fb.upgrade.plain)}</span> → <strong>${fr(fb.upgrade.better)}</strong>${fb.upgrade.why ? ` · ${esc(fb.upgrade.why)}` : ''}</span>${saveBtn(fb.upgrade.better, '', '', '')}</p>` : ''}
-  </details>`;
+export { xpChip };
+
+// A conversation with an AI partner, as the same kind of messages a chat with a friend is made of
+// (views/message.js), so both look and behave alike: highlighted phrases and moves, the coach's tip
+// in the bubble, XP under your messages. Older saved chats have no times or located mistakes; they
+// still show, with what they have.
+export function roomMessages(s, chat, { coaching = false } = {}) {
+  const lastUser = chat.messages.map((m) => m.role).lastIndexOf('user');
+  return chat.messages.map((m, i) => {
+    const base = { id: `${chat.id || 'chat'}.${i}`, kind: 'text', text: m.text, at: m.at || 0 };
+    if (m.role === 'assistant') return { ...base, mine: false, en: m.en };
+    const fb = m.fb?.feedback ? presentFeedback(m.text, m.fb.feedback) : null;
+    return {
+      ...base,
+      mine: true,
+      noRewrite: true, // an AI partner's chat has no second person to show an edit to
+      coaching: coaching && i === lastUser && !m.fb,
+      coach: m.fb || m.xp != null ? { xp: m.xp, why: m.xpWhy, moves: m.fb?.moves_used || [], feedback: fb, upgrade: m.fb?.upgrade?.better ? m.fb.upgrade : null } : null,
+    };
+  });
 }
 
-export const xpChip = (m) => (m.xp != null ? `<span class="xp-chip${m.xp ? '' : ' zero'}" title="${esc((m.xpWhy || []).join(' · '))}">${m.xp ? `+${m.xp} xp` : '0 xp'}<span class="xp-why">${esc((m.xpWhy || []).join(' · '))}</span></span>` : '');
-
-export function messagesHtml(s, chat) {
-  return chat.messages
-    .map((m) =>
-      m.role === 'assistant'
-        ? `<div class="msg a">${avatar(s.id, { name: s.name, hue: s.hue, size: 'sm' })}<div class="bubble" data-act="en"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div>${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}</div>${playBtn(m.text)}</div>`
-        : `<div class="msg b"><div class="bubble"><div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${fr(m.text)}</div></div></div>${xpChip(m)}${feedbackHtml(m.fb)}`,
-    )
-    .join('');
+export function messagesHtml(s, chat, { ui = { open: new Set() }, typing = false } = {}) {
+  const partner = { name: s.name };
+  const avatarHtml = avatar(s.id, { name: s.name, hue: s.hue, size: 'sm' });
+  const list = roomMessages(s, chat, { coaching: typing });
+  return (
+    withDayDividers(list, (m) => messageHtml(m, partner, { ui, avatarHtml })) +
+    (typing ? `<div class="msg a typing">${avatarHtml}<div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '')
+  );
 }
 
 export function renderChat(id) {
@@ -110,7 +121,7 @@ export function renderChat(id) {
   const chat = chatOf(s);
   const last = [...chat.messages].reverse().find((m) => m.role === 'user' && m.suggestions);
   const html = `
-  <div class="chat-page adaptive-chat theme-${chatTheme(state)}">
+  <div class="chat-page adaptive-chat friend-chat theme-${chatTheme(state)}">
     <a href="#/chat?with=ai" class="back">${icon('back')}Chat</a>
     <header class="chat-head" style="${hueStyle(s.hue)}">
       ${avatar(s.id, { name: s.name, hue: s.hue })}
@@ -119,19 +130,22 @@ export function renderChat(id) {
     </header>
     ${s.mission ? `<div class="mission${chat.done ? ' done' : ''}" id="mission">${icon(chat.done ? 'check' : 'target')}<div><strong>${chat.done ? 'Mission complete!' : 'Your mission'}</strong><p>${esc(s.mission)}</p><div class="chips">${s.targets.map((f) => `<a class="chip fn sm" style="${hueStyle(FN_BY_ID.get(f).hue)}" href="#/move/${f}">${esc(FN_BY_ID.get(f).name)}</a>`).join('')}</div></div></div>` : ''}
     ${statusBanner()}
+    <div id="learn"></div>
     <div class="chat-controls">
       <button class="btn sm" type="button" id="explainSelected">${icon('search')}Explain selection</button>
-      <span class="muted hide-sm">Select any words, or double-tap one.</span>
-      <label class="chat-theme"><span class="sr-only">Bubble colour</span><select id="chatTheme" aria-label="Bubble colour">${ownedThemes(state).map((t) => `<option value="${t}"${chatTheme(state) === t ? ' selected' : ''}>${({ blue: 'Klein', green: 'Menthe', violet: 'Violet', sunset: 'Sunset' })[t]}</option>`).join('')}</select></label>
+      <span class="muted hide-sm">Select any words, or double-tap one. Tap a highlight to see what it is. Tap a reply for its English.</span>
     </div>
     <div id="inspectPanel" aria-live="polite"></div>
-    <div class="convo chat" id="msgs">${messagesHtml(s, chat)}</div>
+    <div class="convo chat" id="msgs" aria-live="polite"></div>
     <div id="challenge" aria-live="polite">${challengeHtml(chat)}</div>
-    <details class="chat-ideas"><summary>Reply ideas (optional)</summary><div class="suggest" id="suggest">${last?.suggestions ? suggestionsHtml(last.suggestions) : ''}</div></details>
+    <div class="suggest" id="suggest" hidden>${last?.suggestions ? suggestionsHtml(last.suggestions) : ''}</div>
+    <div class="chat-tools">
+      <button class="btn sm" type="button" data-act="ideas">${icon('sparkle')}Reply ideas</button>
+    </div>
     <form class="composer" id="composer">
       ${canListen() ? `<button type="button" class="icon-btn" data-act="mic" aria-label="Dictate in French">${icon('mic')}</button>` : ''}
       <textarea id="input" rows="1" maxlength="600" placeholder="Écris en français…" lang="fr" autocomplete="off"></textarea>
-      <button class="btn primary" type="submit" id="send">Send</button>
+      <button class="btn primary send-btn" type="submit" id="send" aria-label="Send">${icon('send')}</button>
     </form>
   </div>`;
 
@@ -143,15 +157,24 @@ export function renderChat(id) {
     let usedHint = false;
     const challengeBox = root.querySelector('#challenge');
     const panel = root.querySelector('#inspectPanel');
-    const theme = root.querySelector('#chatTheme');
-    theme.addEventListener('change',()=>{state.settings.chatTheme=theme.value;const c=root.querySelector('.adaptive-chat');c.className=c.className.replace(/theme-\w+/,`theme-${chatTheme(state)}`);touchSettings();save();});
+    const ui = { open: new Set(), editing: null };
+    let typing = false;
+    let learnOpen = false;
+    const find = (id) => roomMessages(s, chat).find((m) => m.id === id);
+    const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
+    function paint() {
+      msgs.innerHTML = messagesHtml(s, chat, { ui, typing });
+      learnOpen = root.querySelector('.learn-strip')?.open || learnOpen;
+      root.querySelector('#learn').innerHTML = learningHtml(learningSummary(roomMessages(s, chat)), learnOpen);
+    }
+    paint();
+    bindMessageTools(root, msgs, { ui, find, paint, source: `your chat with ${s.name}` });
     let selected = null;
     const capture = ()=>{const sel=window.getSelection();const el=sel?.anchorNode?.parentElement?.closest('[data-inspect]');const text=sel?.toString().replace(/[\u202f\u00a0]/g,' ').replace(/\s+/g,' ').trim();if(el && root.contains(el) && text && el.dataset.inspect.includes(text))selected={text,context:el.dataset.inspect};return selected;};
     let requestId=0;
     async function explain(){const pick=capture();if(!pick){toast('Select a word or phrase in a message first.');return;}const n=++requestId;panel.innerHTML='<p class="muted">Explaining…</p>';try{const r=await post('/api/explain',pick);if(n!==requestId)return;recordEvidence(state,r.skill,'help');usedHint=true;save();panel.innerHTML=`<div class="card"><strong>${esc(pick.text)}</strong><p>${esc(r.meaning)}</p><p>${esc(r.why)}</p><p lang="fr">${fr(r.example)}</p>${saveBtn(pick.text,r.meaning,'',pick.context)}<button class="btn sm" data-act="close-explain">Close</button></div>`;}catch(e){if(n===requestId)panel.textContent=e.message;}}
     msgs.addEventListener('mouseup',capture);msgs.addEventListener('touchend',()=>setTimeout(capture,0));
     root.querySelector('#explainSelected').addEventListener('pointerdown',capture);root.querySelector('#explainSelected').addEventListener('click',explain);
-    const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
     scroll();
     input.addEventListener('input', () => {
       input.style.height = 'auto';
@@ -172,10 +195,11 @@ export function renderChat(id) {
       busy = true;
       input.value = '';
       input.style.height = 'auto';
-      chat.messages.push({ role: 'user', text });
+      chat.messages.push({ role: 'user', text, at: Date.now() });
       recordVocab(text, 'u', Date.now(), { saveNow: false });
       save();
-      msgs.innerHTML = messagesHtml(s, chat) + `<div class="msg a typing">${avatar(s.id, { name: s.name, hue: s.hue, size: 'sm' })}<div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>`;
+      typing = true;
+      paint();
       root.querySelector('#suggest').innerHTML = '';
       scroll();
       try {
@@ -205,7 +229,7 @@ export function renderChat(id) {
         if(!chat.challenge && res.challenge && chat.turns%3===1) chat.challenge={...res.challenge,accepted:false};
         usedHint=false;
         challengeBox.innerHTML=challengeHtml(chat);
-        chat.messages.push({ role: 'assistant', text: res.reply, en: res.translation });
+        chat.messages.push({ role: 'assistant', text: res.reply, en: res.translation, at: Date.now() });
         addChatXp(score.xp);
         chat.xp += score.xp;
         chat.updatedAt = Date.now();
@@ -223,13 +247,15 @@ export function renderChat(id) {
         save();
         // A finished mission, or a few turns in: enough to shape a personal Sprint scene.
         if (chat.done || chat.turns % 4 === 0) maybeGenerateScene('chat');
-        msgs.innerHTML = messagesHtml(s, chat);
+        typing = false;
+        paint();
         root.querySelector('#suggest').innerHTML = suggestionsHtml(res.suggestions);
         // Text chat stays quiet; use the existing play button to listen.
       } catch (err) {
         chat.messages.pop();
         save();
-        msgs.innerHTML = messagesHtml(s, chat);
+        typing = false;
+        paint();
         input.value = text;
         toast(err.message);
       }
@@ -255,6 +281,7 @@ export function renderChat(id) {
         input.focus();
       }
       if (act === 'mic') dictate(el, input);
+      if (act === 'ideas') root.querySelector('#suggest').hidden = !root.querySelector('#suggest').hidden;
     });
   };
   return { html, bind };
