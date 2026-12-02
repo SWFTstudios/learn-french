@@ -34,7 +34,8 @@ import { bindSelectLookup } from './select-lookup.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
 import { openStreakCalendar } from './views/streak.js';
 import { seedFromPlacement } from './knowledge.js';
-import { renderInvite, renderRoom } from './views/friends.js';
+import { renderInvite, renderRoom, progressPanelHtml } from './views/friends.js';
+import { renderFeed, renderFriendProfile } from './views/social-feed.js';
 import { renderProgress, forecastLine } from './views/progress.js';
 import { social, onSocial, startSocial } from './social.js';
 import { startActivity } from './activity.js';
@@ -147,7 +148,7 @@ function dayIndex(n) {
 }
 
 const friendsCardInner = () => {
-  const sub = !account.user ? 'Invite someone and text in French' : social.unread ? plural(social.unread, 'new message') : social.friends.length ? `${plural(social.friends.length, 'friend')} to text` : 'Invite someone to text in French';
+  const sub = !account.user ? 'Invite someone and text in French' : social.unread ? plural(social.unread, 'new message') : social.friends.length ? `${plural(social.friends.length, 'friend')}${social.groups?.length ? `, ${plural(social.groups.length, 'group')}` : ''} · see what they’re learning` : 'Invite someone to text in French';
   return `<strong>Talk with friends${social.unread ? ` <b class="badge">${social.unread}</b>` : ''}</strong><span>${esc(sub)}</span>`;
 };
 
@@ -762,6 +763,8 @@ export function route() {
     else html = notFound();
   } else if (a === 'friends') ({ html, bind } = b ? renderRoom(decodeURIComponent(b)) : renderChatHub('friends')), (active = 'chat');
   else if (a === 'invite') ({ html, bind } = renderInvite(b)), (active = 'chat');
+  else if (a === 'feed') ({ html, bind } = renderFeed()), (active = 'chat');
+  else if (a === 'friend') ({ html, bind } = renderFriendProfile(decodeURIComponent(b || ''), { progressPanelHtml })), (active = 'chat');
   else if (a === 'progress') ({ html, bind } = renderProgress()), (active = 'progress');
   else if (a === 'conversation') ({ html, bind } = renderConversation(b)), (active = 'library');
   else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'chat');
@@ -788,7 +791,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { chat: 'Chat', friends: 'Chat', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account' };
+const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 // Light / Dark / Auto. Auto leaves data-theme unset so the CSS follows the device.

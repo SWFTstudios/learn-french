@@ -55,6 +55,77 @@ export function knownWords(state) {
 }
 
 export const sharesProgress = (state) => state?.settings?.shareProgress !== false;
+// "Share my words with friends": only ever while progress is shared too.
+export const sharesWords = (state) => sharesProgress(state) && state?.settings?.shareWords !== false;
+
+export const WORD_LIST_MAX = 600;
+
+// The words friends can browse: from My words (same levels as wordList() in knowledge.js),
+// newest first, at most WORD_LIST_MAX. Each is [word, level 0–2, english, when].
+export function sharedWords(state) {
+  const know = isObj(state?.know) ? state.know : {};
+  const vocab = isObj(state?.vocab) ? state.vocab : {};
+  const out = new Map();
+  for (const w of Object.keys(vocab)) {
+    const v = vocab[w];
+    if (!Array.isArray(v)) continue;
+    out.set(w, [w, v[3] === 'u' && Number(v[0]) >= 3 ? 2 : 1, '', Number(v[1]) || 0]);
+  }
+  for (const w of Object.keys(know)) {
+    const k = know[w];
+    if (!Array.isArray(k) || ![0, 1, 2].includes(k[0])) continue;
+    out.set(w, [w, k[0], String(k[3] || '').slice(0, 80), Number(k[1]) || 0]);
+  }
+  const all = [...out.values()].filter((e) => e[0].length <= 40);
+  all.sort((a, b) => b[3] - a[3] || (a[0] < b[0] ? -1 : 1));
+  return { words: all.slice(0, WORD_LIST_MAX), total: all.length };
+}
+
+// Streak lengths worth telling friends about.
+export const STREAK_MILESTONES = [3, 7, 14, 30, 50, 100, 150, 200, 365, 500, 1000];
+const MAX_XP_EVENT = 5000;
+
+// What changed between two progress summaries, as items for friends' activity feed:
+//   { kind: 'xp', day, xp }   { kind: 'words', day, n, words }   { kind: 'level', day, level }
+//   { kind: 'streak', day, days }
+// Nothing the first time (no earlier summary to compare with) or while sharing is off.
+// `prevWords` / `nextWords`: the shared word lists, to name the newly known words.
+export function progressEvents(prev, next, { prevWords = null, nextWords = null } = {}) {
+  if (!prev || !next || !prev.share || !next.share || !isDay(prev.asOf) || !isDay(next.asOf)) return [];
+  const out = [];
+  const day = next.asOf;
+  const prevWeek = Array.isArray(prev.week) ? prev.week : [];
+  const nextWeek = Array.isArray(next.week) ? next.week : [];
+  let xp = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(day, i - 6);
+    const back = daysBetween(d, prev.asOf); // how many days before the earlier summary's day
+    if (back > 6) continue; // older than the earlier summary saw: can't tell what's new
+    const before = back < 0 ? 0 : Math.max(0, Number(prevWeek[6 - back]) || 0);
+    xp += Math.max(0, (Number(nextWeek[i]) || 0) - before);
+  }
+  if (xp > 0) out.push({ kind: 'xp', day, xp: Math.min(MAX_XP_EVENT, Math.round(xp)) });
+
+  const gained = (Number(next.known) || 0) - (Number(prev.known) || 0);
+  if (gained > 0) {
+    let words = [];
+    if (Array.isArray(nextWords)) {
+      const before = new Set((prevWords || []).filter((e) => e[1] === 2).map((e) => e[0]));
+      words = nextWords.filter((e) => e[1] === 2 && !before.has(e[0])).slice(0, Math.min(gained, 12)).map((e) => e[0]);
+    }
+    out.push({ kind: 'words', day, n: gained, words });
+  }
+
+  const from = LEVELS.indexOf(prev.level);
+  const to = LEVELS.indexOf(next.level);
+  if (from >= 0 && to > from) out.push({ kind: 'level', day, level: next.level });
+
+  const run = Number(next.run) || 0;
+  const was = Number(prev.run) || 0;
+  const hit = STREAK_MILESTONES.filter((m) => was < m && run >= m).at(-1);
+  if (hit && next.lastDay && daysBetween(next.lastDay, day) <= 1) out.push({ kind: 'streak', day, days: hit });
+  return out;
+}
 
 // The summary worked out at sync time. `today` is the learner's local day.
 export function summarizeProgress(state, today) {

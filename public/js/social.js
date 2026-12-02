@@ -8,7 +8,7 @@ import { today } from './store.js';
 const PENDING_INVITE = 'learn-french:invite';
 const CHECK_EVERY = 60_000;
 
-export const social = { ready: false, me: null, friends: [], invites: [], unread: 0, error: null };
+export const social = { ready: false, me: null, friends: [], groups: [], invites: [], unread: 0, error: null, feed: null };
 const subscribers = new Set();
 export const onSocial = (fn) => (subscribers.add(fn), () => subscribers.delete(fn));
 const emit = () => subscribers.forEach((fn) => fn(social));
@@ -44,6 +44,11 @@ const ERRORS = {
   'bad-email': 'That doesn’t look like an email address.',
   'no-room': 'This conversation isn’t available any more.',
   empty: 'Write something first.',
+  'bad-group-name': 'Give the group a name (up to 40 characters, no links).',
+  'group-needs-friends': 'Pick at least one friend.',
+  'group-full': 'That group is full (20 people).',
+  'too-many-groups': 'You’re in 50 groups already. Leave one first.',
+  'no-activity': 'That isn’t available any more.',
   'too-long': 'That message is too long. Try something shorter.',
   mail: 'We couldn’t send the email just now. Please try again.',
   login: 'Log in to talk with friends.',
@@ -59,13 +64,13 @@ export const socialError = (err) => {
 export async function refreshFriends() {
   if (!account.ready) return social; // we don't know who's signed in yet: startSocial asks again once we do
   if (!account.user) {
-    Object.assign(social, { ready: true, me: null, friends: [], invites: [], unread: 0 });
+    Object.assign(social, { ready: true, me: null, friends: [], groups: [], invites: [], unread: 0, feed: null });
     emit();
     return social;
   }
   try {
     const data = await socialApi(`/api/friends?today=${today()}`, { method: 'GET' }); // today: to age friends' streaks
-    Object.assign(social, { ready: true, me: data.me, friends: data.friends, invites: data.invites || [], unread: data.unread, error: null });
+    Object.assign(social, { ready: true, me: data.me, friends: data.friends, groups: data.groups || [], invites: data.invites || [], unread: data.unread, error: null });
   } catch (err) {
     social.error = err.code;
     social.ready = true;

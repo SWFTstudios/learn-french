@@ -6,8 +6,11 @@
 // progress (streak, level, XP this week, words known). New messages arrive every few seconds
 // while the chat is open.
 //
-//   #/chat (Friends)   invites, invites waiting for an answer, your friends (also #/friends)
-//   #/friends/<room>   a conversation
+// Friends can also see each other's activity (XP, new words, levels, streaks) and words, share
+// lists of words, and chat in groups (views/social-feed.js).
+//
+//   #/chat (Friends)   friends' activity, invites, your friends and groups (also #/friends)
+//   #/friends/<room>   a conversation with a friend, or a group (group rooms start with "g-")
 //   #/invite/<code>    an invite someone sent you: nothing happens until you tap Accept
 
 import { account, onAccount } from '../account.js';
@@ -24,6 +27,7 @@ import { FN_BY_ID } from '../data/functions.js';
 import { SPEAKING_PROMPTS } from '../data/prompts.js';
 import { feedbackHtml, xpChip, dictate } from './coach.js';
 import { esc, fr, on, icon, hueStyle, toast, sheet, plural, playBtn } from '../ui.js';
+import { feedCardHtml, loadFeed, bindCheers, wordShareHtml, openWordShare, addSharedWords, shareWordsSheet, newGroupSheet, groupMenu, groupAvatar } from './social-feed.js';
 
 const POLL = 2500;
 const POLL_SLOW = 10_000;
@@ -83,10 +87,11 @@ export function progressLine(p) {
 }
 
 // The small panel that opens from a conversation. Encouraging, never a ranking.
-export function progressPanelHtml(name, p) {
+export function progressPanelHtml(name, p, room = null) {
+  const more = room ? `<a class="btn" href="#/friend/${encodeURIComponent(room)}" data-close>${icon('book')}Their words and activity</a>` : '';
   const head = `<div class="fp-head">${avatar(name, 'big')}<div><h3>${esc(name)}</h3><p class="muted">Their progress, shared with friends</p></div></div>`;
   if (!p) {
-    return `<section class="fp-panel">${head}<div class="fp-empty"><strong>No progress shared yet</strong><p class="muted">It appears here once ${esc(name)} practises and syncs with sharing on.</p></div></section>`;
+    return `<section class="fp-panel">${head}<div class="fp-empty"><strong>No progress shared yet</strong><p class="muted">It appears here once ${esc(name)} practises and syncs with sharing on.</p></div>${more}</section>`;
   }
   const cheer = bothToday(p)
     ? `<p class="fp-both">${icon('flame')}<span>You both practised today. Keep each other going!</span></p>`
@@ -104,10 +109,11 @@ export function progressPanelHtml(name, p) {
     <div class="fp-week" role="img" aria-label="${p.week.filter((d) => d.on).length} of the last 7 days practised">
       ${p.week.map((d) => `<span class="fp-day${d.on ? ' on' : ''}" title="${esc(DAY_LONG(d.day))}${d.on ? ': practised' : ''}"><i></i><small>${esc(DAY_NAME(d.day))}</small></span>`).join('')}
     </div>
+    ${more}
   </section>`;
 }
 
-export const openProgressPanel = (name, p) => sheet(progressPanelHtml(name, p), { onMount: (el) => el.classList.add(FP_SHEET) });
+export const openProgressPanel = (name, p, room) => sheet(progressPanelHtml(name, p, room), { onMount: (el) => el.classList.add(FP_SHEET) });
 
 // --- Chat → Friends -------------------------------------------------------------------------------
 
@@ -138,9 +144,12 @@ function friendsBodyHtml() {
     </section>`;
   }
   const list = social.friends;
+  const groups = social.groups || [];
   const waiting = social.invites || [];
   const share = state.settings.shareProgress !== false;
+  const shareWords = share && state.settings.shareWords !== false;
   return `
+  ${list.length ? `<div id="actCard">${feedCardHtml(social.feed)}</div>` : ''}
   <section class="hero hero-coach invite-hero add-friend">
     <span class="hero-label">Add a friend</span>
     <span class="hero-title sm">Invite someone to practise with you</span>
@@ -181,8 +190,23 @@ function friendsBodyHtml() {
           .join('')}</div>`
       : `<p class="empty">No friends yet. Invite someone you'd like to practise with: a classmate, a French-speaking friend, a language partner.</p>`
   }
+  <div class="section-head"><h2 class="section-title">Groups</h2>${list.length ? `<button class="btn sm" data-act="new-group">${icon('plus')}Start a group</button>` : ''}</div>
+  ${
+    groups.length
+      ? `<div class="list friend-list">${groups
+          .map(
+            (g) => `<a class="list-row friend-row gchat-row${g.unread ? ' has-unread' : ''}" href="#/friends/${encodeURIComponent(g.room)}">
+          ${groupAvatar(g.name)}
+          <div><strong>${esc(g.name)}</strong><span class="gr-members">You, ${esc(g.members.join(', ') || 'nobody else yet')}</span>${g.lastText ? `<span class="fr-last${g.unread ? '' : ' quiet'}">${g.lastBy ? `${esc(g.lastBy)}: ` : ''}${esc(g.lastText)}</span>` : ''}</div>
+          <span class="friend-meta">${g.lastAt ? `<time>${ago(g.lastAt)}</time>` : ''}${g.unread ? `<b class="badge" aria-label="${plural(g.unread, 'unread message')}">${g.unread}</b>` : ''}</span>
+        </a>`,
+          )
+          .join('')}</div>`
+      : `<p class="empty">${list.length ? 'Chat in French with a few friends at once: start a group.' : 'Once you have friends, you can start a group chat with them.'}</p>`
+  }
   <section class="card friends-prefs">
-    <label class="share-row"><span><strong>Share my progress with friends</strong><span>Your streak, level, XP this week and words known. Nothing else.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-progress"${share ? ' checked' : ''}></label>
+    <label class="share-row"><span><strong>Share my progress with friends</strong><span>Your streak, level, XP, new words and milestones, as they happen. Only friends see it.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-progress"${share ? ' checked' : ''}></label>
+    <label class="share-row${share ? '' : ' off'}"><span><strong>Share my words with friends</strong><span>Friends can browse the words in My words and add them to their own notebook.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-words"${shareWords ? ' checked' : ''}${share ? '' : ' disabled'}></label>
     <button class="btn sm" data-act="rename">${icon('pen')}Your name: ${esc(social.me.name)}</button>
   </section>`;
 }
@@ -197,6 +221,14 @@ export function setShareProgress(on) {
   save();
   syncNow();
   toast(on ? 'Friends can see your progress.' : 'Your progress is private now.');
+}
+
+export function setShareWords(on) {
+  state.settings.shareWords = !!on;
+  touchSettings();
+  save();
+  syncNow();
+  toast(on ? 'Friends can see your words.' : 'Your words are private now.');
 }
 
 // The sheet with a fresh invite link: share it, or copy it.
@@ -237,7 +269,7 @@ export function friendsHalf() {
       if (body.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox])')) return; // don't wipe what they're typing
       body.innerHTML = friendsBodyHtml();
     };
-    const offSocial = onSocial(paint);
+    const offSocial = onSocial(() => (paint(), fetchFeed()));
     // Opened straight on Chat: who's signed in is only known a moment later.
     let who = `${account.ready}:${account.user?.id}`;
     const offAccount = onAccount(() => {
@@ -246,6 +278,22 @@ export function friendsHalf() {
     });
     const off = () => (offSocial(), offAccount());
     refreshFriends();
+
+    // Friends' activity: shown from the last load straight away, then refreshed.
+    const paintFeed = () => {
+      const card = body.querySelector('#actCard');
+      if (card) card.innerHTML = feedCardHtml(social.feed);
+    };
+    bindCheers(body, () => social.feed || [], paintFeed);
+    let feedFor = null; // whose feed was last asked for
+    const fetchFeed = () => {
+      if (!account.user || feedFor === account.user.id || !body.isConnected) return;
+      feedFor = account.user.id;
+      loadFeed()
+        .then((items) => ((social.feed = items), paintFeed()))
+        .catch(() => ((feedFor = null), (social.feed ||= []), paintFeed()));
+    };
+    fetchFeed();
 
     body.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -276,7 +324,11 @@ export function friendsHalf() {
     });
 
     body.addEventListener('change', (e) => {
-      if (e.target.matches('[data-act="share-progress"]')) setShareProgress(e.target.checked);
+      if (e.target.matches('[data-act="share-progress"]')) {
+        setShareProgress(e.target.checked);
+        paint();
+      }
+      if (e.target.matches('[data-act="share-words"]')) setShareWords(e.target.checked);
     });
 
     on(body, 'click', '[data-copy]', async (el) => {
@@ -320,6 +372,7 @@ export function friendsHalf() {
         }
         el.disabled = false;
       }
+      if (act === 'new-group') newGroupSheet();
       if (act === 'rename') {
         sheet(`<h3>Your name</h3>${nameForm(social.me.name)}`, {
           onMount: (s, close) =>
@@ -458,18 +511,25 @@ function topicHtml(messages, friendName) {
   const t = [...messages].reverse().find((m) => m.kind === 'topic');
   if (!t) return '';
   const p = SPEAKING_PROMPTS.find((x) => x.fr === t.text);
-  return `<div class="mission topic-banner">${icon('target')}<div><strong>${t.mine ? 'You suggested' : `${esc(friendName)} suggested`}: talk about</strong><p lang="fr">${fr(t.text)}</p>${p ? `<p class="muted">${esc(p.en)}</p><div class="chips">${p.use.map((u) => `<span class="chip sm" lang="fr">${fr(u)}</span>`).join('')}</div>` : ''}</div></div>`;
+  return `<div class="mission topic-banner">${icon('target')}<div><strong>${t.mine ? 'You suggested' : `${esc(t.by || friendName)} suggested`}: talk about</strong><p lang="fr">${fr(t.text)}</p>${p ? `<p class="muted">${esc(p.en)}</p><div class="chips">${p.use.map((u) => `<span class="chip sm" lang="fr">${fr(u)}</span>`).join('')}</div>` : ''}</div></div>`;
 }
 
-function messageHtml(m, friendName, { seen }) {
+function messageHtml(m, friendName, { seen, group = false }) {
+  const from = group ? m.by || 'Someone' : friendName;
+  if (m.kind === 'event') return `<p class="event-msg">${esc(m.text)}</p>`;
   if (m.kind === 'topic') {
-    return `<div class="topic-msg"><span class="mono">${m.mine ? 'You' : esc(friendName)} suggested a topic</span><strong lang="fr">${fr(m.text)}</strong></div>`;
+    return `<div class="topic-msg"><span class="mono">${m.mine ? 'You' : esc(from)} suggested a topic</span><strong lang="fr">${fr(m.text)}</strong></div>`;
+  }
+  const by = group && !m.mine ? `<span class="msg-by">${esc(from)}</span>` : '';
+  if (m.kind === 'words') {
+    if (!m.mine) return `<div class="msg a ws-msg" data-id="${esc(m.id)}">${avatar(from, 'sm')}<div class="bubble">${by}${wordShareHtml(m, from)}</div></div>`;
+    return `<div class="msg b ws-msg" data-id="${esc(m.id)}"><div class="bubble">${wordShareHtml(m, from)}</div></div>${seen ? `<span class="msg-status">${esc(seen)}</span>` : ''}`;
   }
   const body = `<div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${highlightHtml(m.text, m.coach?.moves)}</div>`;
-  if (!m.mine) return `<div class="msg a" data-id="${esc(m.id)}">${avatar(friendName, 'sm')}<div class="bubble">${body}</div>${playBtn(m.text)}</div>`;
+  if (!m.mine) return `<div class="msg a" data-id="${esc(m.id)}">${avatar(from, 'sm')}<div class="bubble">${by}${body}</div>${playBtn(m.text)}</div>`;
   const c = m.coach || {};
   const fb = c.feedback ? feedbackHtml({ feedback: c.feedback, moves_used: c.moves, upgrade: c.upgrade }) : '';
-  const status = m.pending ? '<span class="msg-status">Sending…</span>' : m.coaching ? '<span class="msg-status">Coach is reading…</span>' : seen ? '<span class="msg-status">Seen</span>' : '';
+  const status = m.pending ? '<span class="msg-status">Sending…</span>' : m.coaching ? '<span class="msg-status">Coach is reading…</span>' : seen ? `<span class="msg-status">${esc(seen)}</span>` : '';
   return `<div class="msg b${m.pending ? ' pending' : ''}" data-id="${esc(m.id)}"><div class="bubble">${body}</div></div>${xpChip({ xp: c.xp, xpWhy: c.why })}${status}${fb}`;
 }
 
@@ -479,16 +539,21 @@ const progressChip = (p) =>
     ? `<button class="fp-chip" data-act="progress" aria-label="See their progress: ${p.streak}-day streak${p.level ? `, level ${esc(p.level)}` : ''}"><span class="fp-flame${p.streak ? ' lit' : ''}">${icon('flame')}${p.streak}</span>${p.level ? `<span>${esc(p.level)}</span>` : ''}</button>`
     : `<button class="fp-chip" data-act="progress" aria-label="Their progress">${icon('flame')}<span class="hide-xs">Progress</span></button>`;
 
+const groupSub = (members) => (members?.length ? `You, ${members.filter((m) => !m.me).map((m) => m.name).join(', ')}` : 'Group');
+
 export function renderRoom(roomId) {
-  const friend = social.friends.find((f) => f.room === roomId);
+  const isGroup = String(roomId).startsWith('g-');
+  const friend = isGroup ? null : social.friends.find((f) => f.room === roomId);
+  const group = isGroup ? (social.groups || []).find((g) => g.room === roomId) : null;
+  const title = (isGroup ? group?.name : friend?.name) || '…';
   const html = `
-  <div class="chat-page adaptive-chat friend-chat theme-${state.settings.chatTheme === 'green' ? 'green' : 'blue'}">
+  <div class="chat-page adaptive-chat friend-chat${isGroup ? ' group-chat' : ''} theme-${state.settings.chatTheme === 'green' ? 'green' : 'blue'}">
     <a href="#/chat?with=friends" class="back">${icon('back')}Chat</a>
     <header class="chat-head" id="roomHead">
-      ${avatar(friend?.name || '…')}
-      <div><h1 id="friendName">${esc(friend?.name || '…')}</h1><span class="muted">Friend</span></div>
-      <span id="fpChip">${progressChip(friend?.progress)}</span>
-      <button class="icon-btn" data-act="menu" aria-label="Conversation options">${icon('settings')}</button>
+      ${isGroup ? groupAvatar(title) : `<a href="#/friend/${encodeURIComponent(roomId)}" class="head-av" aria-label="${esc(title)}’s profile">${avatar(title)}</a>`}
+      <div><h1 id="friendName">${esc(title)}</h1><span class="muted" id="roomSub">${isGroup ? esc(group ? `You, ${group.members.join(', ')}` : 'Group') : 'Friend'}</span></div>
+      ${isGroup ? '' : `<span id="fpChip">${progressChip(friend?.progress)}</span>`}
+      <button class="icon-btn" data-act="menu" aria-label="${isGroup ? 'Group options' : 'Conversation options'}">${icon('settings')}</button>
     </header>
     <div id="topic"></div>
     <div id="learn"></div>
@@ -502,6 +567,7 @@ export function renderRoom(roomId) {
     <div class="chat-tools">
       <button class="btn sm" type="button" data-act="ideas">${icon('sparkle')}Reply ideas</button>
       <button class="btn sm" type="button" data-act="topic">${icon('target')}Suggest a topic</button>
+      <button class="btn sm" type="button" data-act="share-words">${icon('book')}Share words</button>
       <span class="muted" id="coachNote"></span>
     </div>
     <form class="composer" id="composer">
@@ -521,7 +587,7 @@ export function renderRoom(roomId) {
     const input = root.querySelector('#input');
     const panel = root.querySelector('#inspectPanel');
     let messages = [];
-    let friendInfo = { name: friend?.name || '…', readAt: 0, progress: friend?.progress || null };
+    let friendInfo = isGroup ? { name: title, members: [], owner: false } : { name: friend?.name || '…', readAt: 0, progress: friend?.progress || null };
     let since = 0;
     let loaded = false;
     let ended = false;
@@ -536,9 +602,16 @@ export function renderRoom(roomId) {
 
     function paint({ stick = false } = {}) {
       const atEnd = stick || nearBottom();
-      const lastMine = [...messages].reverse().find((m) => m.mine && !m.pending);
-      if (!messages.length) msgs.innerHTML = `<p class="empty">Say bonjour to ${esc(friendInfo.name)}! Write in French: the phrases you're learning will light up as you use them.</p>`;
-      else msgs.innerHTML = messages.map((m) => messageHtml(m, friendInfo.name, { seen: m === lastMine && friendInfo.readAt >= m.at })).join('');
+      const lastMine = [...messages].reverse().find((m) => m.mine && !m.pending && m.kind !== 'event');
+      // "Seen" under your latest message (in a group: by whom).
+      const seenText = (m) => {
+        if (m !== lastMine) return '';
+        if (!isGroup) return friendInfo.readAt >= m.at ? 'Seen' : '';
+        const by = (friendInfo.members || []).filter((x) => !x.me && x.readAt >= m.at).map((x) => x.name);
+        return by.length ? `Seen by ${by.join(', ')}` : '';
+      };
+      if (!messages.some((m) => m.kind !== 'event')) msgs.innerHTML = `${messages.map((m) => messageHtml(m, friendInfo.name, { group: isGroup })).join('')}<p class="empty">Say bonjour to ${esc(isGroup ? 'everyone' : friendInfo.name)}! Write in French: the phrases you're learning will light up as you use them.</p>`;
+      else msgs.innerHTML = messages.map((m) => messageHtml(m, friendInfo.name, { seen: seenText(m), group: isGroup })).join('');
       root.querySelector('#topic').innerHTML = topicHtml(messages, friendInfo.name);
       learnOpen = root.querySelector('.learn-strip')?.open || learnOpen;
       root.querySelector('#learn').innerHTML = learningHtml(learningSummary(messages), learnOpen);
@@ -573,10 +646,12 @@ export function renderRoom(roomId) {
       try {
         const data = await socialApi(`/api/rooms/${encodeURIComponent(roomId)}?${since ? `since=${since}` : 'read=1'}&today=${today()}`, { method: 'GET' });
         if (!root.isConnected) return;
-        const nameChanged = data.friend.name !== friendInfo.name;
-        const seenChanged = data.friend.readAt !== friendInfo.readAt;
-        if (JSON.stringify(data.friend.progress || null) !== JSON.stringify(friendInfo.progress || null)) root.querySelector('#fpChip').innerHTML = progressChip(data.friend.progress);
-        friendInfo = data.friend;
+        const info = isGroup ? data.group : data.friend;
+        const nameChanged = info.name !== friendInfo.name;
+        const seenChanged = isGroup ? JSON.stringify(info.members) !== JSON.stringify(friendInfo.members) : info.readAt !== friendInfo.readAt;
+        if (!isGroup && JSON.stringify(info.progress || null) !== JSON.stringify(friendInfo.progress || null)) root.querySelector('#fpChip').innerHTML = progressChip(info.progress);
+        if (isGroup && seenChanged) root.querySelector('#roomSub').textContent = groupSub(info.members);
+        friendInfo = info;
         // Ask again from a little before "now", so a message saved while we were reading isn't missed.
         since = Math.max(1, data.now - 15_000);
         const changed = absorb(data.messages);
@@ -584,7 +659,7 @@ export function renderRoom(roomId) {
           paint({ stick: !loaded });
           if (nameChanged) {
             root.querySelector('#friendName').textContent = friendInfo.name;
-            root.querySelector('#roomHead .avatar').outerHTML = avatar(friendInfo.name);
+            root.querySelector('#roomHead .avatar').outerHTML = isGroup ? groupAvatar(friendInfo.name) : avatar(friendInfo.name);
           }
         }
         loaded = true;
@@ -597,7 +672,7 @@ export function renderRoom(roomId) {
       } catch (err) {
         if (err.code === 'no-room' || err.status === 404) {
           ended = true;
-          msgs.innerHTML = `<p class="empty">This conversation has ended.</p>`;
+          msgs.innerHTML = `<p class="empty">${isGroup ? 'You’re not in this group any more.' : 'This conversation has ended.'}</p>`;
           root.querySelector('#composer')?.remove();
           refreshFriends();
           return;
@@ -742,6 +817,18 @@ export function renderRoom(roomId) {
 
     on(root, 'click', '[data-add]', (el) => addToReviews(el.dataset.add));
 
+    // Words a friend shared: add them to your notebook, or see the whole list.
+    const fromOf = (m) => (isGroup ? m.by || 'a friend' : friendInfo.name);
+    on(msgs, 'click', '[data-ws-add]', (el) => {
+      const m = messages.find((x) => x.id === el.dataset.wsAdd);
+      if (m) addSharedWords(m.words, fromOf(m));
+      paint();
+    });
+    on(msgs, 'click', '[data-ws-all]', (el) => {
+      const m = messages.find((x) => x.id === el.dataset.wsAll);
+      if (m) openWordShare(m, fromOf(m), () => paint());
+    });
+
     on(root, 'click', '[data-act]', async (el) => {
       const act = el.dataset.act;
       if (act === 'close-explain') {
@@ -767,8 +854,16 @@ export function renderRoom(roomId) {
         }
       }
       if (act === 'topic') openTopics();
-      if (act === 'menu') openMenu();
-      if (act === 'progress') openProgressPanel(friendInfo.name, friendInfo.progress);
+      if (act === 'menu') {
+        if (isGroup)
+          groupMenu(roomId, friendInfo, {
+            onChange: () => ((since = Math.max(1, since - 60_000)), poll()),
+            onLeft: () => ((ended = true), (location.hash = '#/chat?with=friends')),
+          });
+        else openMenu();
+      }
+      if (act === 'progress') openProgressPanel(friendInfo.name, friendInfo.progress, roomId);
+      if (act === 'share-words') shareWordsSheet({ to: { room: roomId, name: friendInfo.name }, onSent: (m) => (absorb([m]), paint({ stick: true })) });
     });
 
     function openTopics() {

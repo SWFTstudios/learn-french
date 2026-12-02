@@ -7,6 +7,9 @@ import { state } from '../store.js';
 import { wordList, phraseLevel, counts, whyText, LEVEL_NAME, LEVEL_KEY, KNOWN, SOME, NEW } from '../knowledge.js';
 import { openDictionary } from '../dictionary.js';
 import { esc, fr, on, icon, plural } from '../ui.js';
+import { account } from '../account.js';
+import { social } from '../social.js';
+import { shareWordsSheet } from './social-feed.js';
 
 const PAGE = 120;
 
@@ -44,6 +47,7 @@ export function renderMyWords(head, query) {
   const html = `
   ${head}
   <p class="lede">Every word and phrase you meet lands here, sorted by how well you know it. Double-tap any French word in the app to look it up.</p>
+  ${account.user && social.friends.length + (social.groups?.length || 0) ? `<div class="head-actions"><button type="button" class="btn" data-act="share-my-words">${icon('upload')}Share words with a friend</button></div>` : ''}
   <div class="tabs" role="tablist" aria-label="Words or phrases">
     <a class="tab${tab === 'words' ? ' active' : ''}" role="tab" href="#/library/mine"${tab === 'words' ? ' aria-selected="true"' : ''}>Words · ${words.length}</a>
     <a class="tab${tab === 'phrases' ? ' active' : ''}" role="tab" href="#/library/mine?tab=phrases"${tab === 'phrases' ? ' aria-selected="true"' : ''}>Phrases · ${phrases.length}</a>
@@ -58,6 +62,7 @@ export function renderMyWords(head, query) {
   ${tab === 'phrases' && c[NEW] ? `<div class="row-actions"><a class="btn primary" href="#/practice/go">Practise what's due</a></div>` : ''}`;
 
   const bind = (root) => {
+    root.querySelector('[data-act="share-my-words"]')?.addEventListener('click', () => shareWordsSheet());
     const ul = root.querySelector('#mwl');
     const more = root.querySelector('#mwmore');
     const q = root.querySelector('#mwq');

@@ -65,6 +65,15 @@ The **Chat** tab (formerly Coach; `#/coach` still works) has two halves behind a
 
 Server: `src/social.js` (friends, invites, messages, friend progress) and `src/peer.js` (coaching and reply ideas), tables in `migrations/0002_friends.sql` and `0003_friend_progress.sql`. Messages are stored in D1 so both people can read them; deleting an account deletes its friendships and conversations.
 
+## Friends, together: activity, words and groups
+
+- **Friends' activity** (top of Chat → Friends, and **#/feed** for the last two weeks): when a friend syncs, the Worker compares their new progress summary with the last one and adds what changed: XP earned (added up within two hours), new words they now know (named, if they share their words), a new level, and streak milestones (3, 7, 14, 30… days). Tap **Bravo** to cheer a friend; you see who cheered yours. Only accepted friends see it, only while you share your progress; turning sharing off deletes it. Items are kept 30 days (`src/feed.js`, rules in `progressEvents()` in `public/js/friend-progress.js`).
+- **A friend's profile** (#/friend/<room>, from their avatar or the progress panel): their progress, recent activity and **their words** (the 600 they met most recently in My words, with level and English), searchable, with **+** to add one to your notebook. **Share my words with friends** (on by default, only while progress is shared) controls this.
+- **Share words:** in any conversation (or My words → *Share words with a friend*), pick up to 50 from your notebook or My words, give the list a title, and send it. It arrives as a card the other person can add to their notebook with one tap.
+- **Group chats:** Chat → Friends → *Start a group* with some of your friends. Everything a friend chat has works in a group (highlights, private coaching, XP, reply ideas, topics, shared words), plus who said what and "Seen by…". Anyone in a group can add their own friends, rename it or leave; the last one out deletes it. Being in a group with someone doesn't show you their progress or words: that stays between friends.
+
+Tables in `migrations/0005_social.sql`.
+
 ## Progress: streak calendar and fluency forecast
 
 **Today → your calendar** (or tap the streak).
