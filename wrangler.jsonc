@@ -24,6 +24,8 @@
   "send_email": [{ "name": "EMAIL" }],
   "vars": {
     "MAIL_FROM": "no-reply@swftstudios.com",
+    // The site's public address, used for links in notification emails. Without it, those emails are not sent.
+    "APP_URL": "https://parlons.swftstudios.com",
     // Free AI trial, in days from the moment the email is verified. Everything else in the app stays free.
     "TRIAL_DAYS": "3",
     // During the trial, how many AI messages a learner can send per day.
