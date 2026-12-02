@@ -8,7 +8,7 @@ import { today } from './store.js';
 const PENDING_INVITE = 'learn-french:invite';
 const CHECK_EVERY = 60_000;
 
-export const social = { ready: false, me: null, friends: [], groups: [], invites: [], unread: 0, error: null, feed: null };
+export const social = { ready: false, needsUpdate: false, me: null, friends: [], groups: [], invites: [], unread: 0, error: null, feed: null };
 const subscribers = new Set();
 export const onSocial = (fn) => (subscribers.add(fn), () => subscribers.delete(fn));
 const emit = () => subscribers.forEach((fn) => fn(social));
@@ -58,6 +58,7 @@ const ERRORS = {
   'bad-username': 'Use letters, numbers, “_” or “.”, starting with a letter (no spaces).',
   'username-reserved': 'That username isn’t available. Try another.',
   'username-taken': 'Someone already has that username. Try another.',
+  'update-pending': 'This is being switched on: Parlons is finishing an update. Try again in a few minutes.',
   'bad-photo': 'That file isn’t a picture we can use. Try a JPEG or PNG.',
   'photo-too-big': 'That photo is too big. Try a smaller one.',
   unchanged: 'That’s the same as before. Change something first.',
@@ -99,7 +100,7 @@ export async function refreshFriends() {
   }
   try {
     const data = await socialApi(`/api/friends?today=${today()}`, { method: 'GET' }); // today: to age friends' streaks
-    Object.assign(social, { ready: true, me: data.me, friends: data.friends, groups: data.groups || [], invites: data.invites || [], unread: data.unread, error: null });
+    Object.assign(social, { ready: true, needsUpdate: !!data.needsUpdate, me: data.me, friends: data.friends, groups: data.groups || [], invites: data.invites || [], unread: data.unread, error: null });
   } catch (err) {
     social.error = err.code;
     social.ready = true;

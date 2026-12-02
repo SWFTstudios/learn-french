@@ -99,6 +99,40 @@ async function needName(env, userId) {
   return name;
 }
 
+// --- A database that hasn't had migration 0006 yet ----------------------------------------------
+// Code is deployed the moment it is merged, but migrations are applied by hand
+// (`wrangler d1 migrations apply`), so for a while the new code can be running against the old
+// tables. Rather than fail every friends request on a missing column, the Worker checks for the
+// columns of migration 0006 and, while they're missing, runs the old queries: friends and
+// conversations keep working, and what needs the new columns (usernames, photos, the tips setting,
+// rewriting) answers 'update-pending'. Once the migration is applied it recovers by itself.
+
+export const SCHEMA_RECHECK_MS = 10_000;
+const schemaSeen = new WeakMap(); // the DB binding → { ready, at }
+
+export async function schemaReady(env, now = Date.now()) {
+  const seen = schemaSeen.get(env.DB);
+  if (seen?.ready || (seen && now - seen.at < SCHEMA_RECHECK_MS)) return seen.ready; // once the columns exist they stay
+  let ready = true; // if the check itself fails, assume the database is current: anything else would fail the same way
+  try {
+    const r = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM pragma_table_info('profiles') WHERE name IN ('username', 'avatar_v', 'share_tips')) AS p,
+              (SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name IN ('original_text', 'edited_at', 'edit_count')) AS m,
+              (SELECT COUNT(*) FROM pragma_table_info('group_messages') WHERE name IN ('original_text', 'edited_at', 'edit_count')) AS g`,
+    ).first();
+    if (r) ready = r.p === 3 && r.m === 3 && r.g === 3;
+  } catch (err) {
+    console.error('schema check failed', err);
+  }
+  schemaSeen.set(env.DB, { ready, at: now });
+  return ready;
+}
+
+// Things that need the new columns say so, in a way the app turns into friendly text.
+const needUpdate = (ready) => {
+  if (!ready) throw new HttpError(503, 'update-pending');
+};
+
 // --- Profiles: name, @username, photo ---------------------------------------------------------
 
 const avatarKey = (userId) => `avatars/${userId}`;
@@ -106,9 +140,9 @@ const avatarKey = (userId) => `avatars/${userId}`;
 const photoUrl = (base, v) => (v > 0 ? `${base}?v=${v}` : null);
 
 // What the app shows of your own profile.
-async function myProfile(env, userId) {
-  const r = await env.DB.prepare('SELECT display_name, username, avatar_v, share_tips FROM profiles WHERE user_id = ?').bind(userId).first();
-  return { name: r?.display_name || null, username: r?.username || null, photo: photoUrl('/api/friends/avatar', r?.avatar_v), shareTips: r ? !!r.share_tips : true };
+async function myProfile(env, userId, ready = true) {
+  const r = await env.DB.prepare(`SELECT display_name${ready ? ', username, avatar_v, share_tips' : ''} FROM profiles WHERE user_id = ?`).bind(userId).first();
+  return { name: r?.display_name || null, username: r?.username || null, photo: photoUrl('/api/friends/avatar', r?.avatar_v), shareTips: ready && r ? !!r.share_tips : true };
 }
 
 // Read a request body of at most `max` bytes, stopping as soon as it is clearly too big.
@@ -136,6 +170,7 @@ async function readBytes(request, max) {
 
 // A stored photo, as an image response (or a 404 if they have none).
 async function photoResponse(env, userId) {
+  if (!(await schemaReady(env))) throw new HttpError(404, 'no-photo');
   const row = await env.DB.prepare('SELECT avatar_v FROM profiles WHERE user_id = ?').bind(userId).first();
   if (!env.PROGRESS || !(row?.avatar_v > 0)) throw new HttpError(404, 'no-photo');
   const obj = await env.PROGRESS.get(avatarKey(userId));
@@ -206,6 +241,12 @@ export const isGroupId = (id) => String(id || '').startsWith('g-');
 // The room, from `userId`'s side, or a 404 if they aren't in it. Friend rooms keep their
 // messages in `messages`, groups in `group_messages` (same columns).
 async function roomFor(env, roomId, userId) {
+  const room = await findRoom(env, roomId, userId);
+  room.ready = await schemaReady(env); // can the new columns be used?
+  return room;
+}
+
+async function findRoom(env, roomId, userId) {
   const id = String(roomId || '');
   if (isGroupId(id)) {
     const g = await env.DB.prepare('SELECT g.*, m.read_at AS my_read_at FROM chat_groups g JOIN group_members m ON m.group_id = g.id AND m.user_id = ? WHERE g.id = ?').bind(userId, id).first();
@@ -302,10 +343,12 @@ const preview = (kind, text) => {
 };
 
 // Each message comes with whether its writer shows their language tips to others (tips_shared), and in groups their name.
-const selectMessages = (room) =>
-  room.group
-    ? 'SELECT m.*, p.display_name AS sender_name, p.share_tips AS tips_shared FROM group_messages m LEFT JOIN profiles p ON p.user_id = m.sender'
-    : 'SELECT m.*, p.share_tips AS tips_shared FROM messages m LEFT JOIN profiles p ON p.user_id = m.sender';
+const selectMessages = (room) => {
+  const tips = room.ready === false ? '' : ', p.share_tips AS tips_shared'; // not there before migration 0006
+  return room.group
+    ? `SELECT m.*, p.display_name AS sender_name${tips} FROM group_messages m LEFT JOIN profiles p ON p.user_id = m.sender`
+    : `SELECT m.*${tips} FROM messages m LEFT JOIN profiles p ON p.user_id = m.sender`;
+};
 
 export async function getMessageRow(env, room, messageId) {
   return env.DB.prepare(`${selectMessages(room)} WHERE m.id = ? AND m.room_id = ?`).bind(String(messageId || ''), room.id).first();
@@ -356,9 +399,10 @@ async function groupsOf(env, me) {
 
 async function overview(env, user, url, now) {
   const me = user.id;
+  const ready = await schemaReady(env, now);
   const day = clientDay(url.searchParams.get('today'), now);
   const { results } = await env.DB.prepare(
-    `SELECT f.id, f.created_at, f.last_message_at, p.display_name AS name, p.username, p.avatar_v,
+    `SELECT f.id, f.created_at, f.last_message_at, p.display_name AS name${ready ? ', p.username, p.avatar_v' : ''},
        s.share, s.as_of, s.last_day, s.run, s.best, s.level, s.week, s.known, s.share_words,
        (SELECT COUNT(*) FROM messages m WHERE m.room_id = f.id AND m.sender != ?1
           AND m.created_at > CASE WHEN f.user_a = ?1 THEN f.a_read_at ELSE f.b_read_at END) AS unread,
@@ -371,7 +415,7 @@ async function overview(env, user, url, now) {
      WHERE f.user_a = ?1 OR f.user_b = ?1
      ORDER BY COALESCE(f.last_message_at, f.created_at) DESC`,
   ).bind(me).all();
-  const mine = await myProfile(env, me);
+  const mine = await myProfile(env, me, ready);
   const name = mine.name;
   const groups = await groupsOf(env, me);
   const friends = (results || []).map((r) => ({
@@ -389,6 +433,7 @@ async function overview(env, user, url, now) {
   }));
   return {
     me: mine,
+    ...(ready ? {} : { needsUpdate: true }), // the app says that new features are on their way
     invites: name ? await pendingInvites(env, me, now) : [],
     friends,
     groups,
@@ -411,6 +456,8 @@ const friendsRoutes = {
   // Your profile: any of the name, the @username and the tips choice. Usernames are unique.
   async 'POST profile'(env, request, url, user, now) {
     const body = await readJson(request, 2048);
+    const ready = await schemaReady(env, now);
+    if (!ready && (body.username !== undefined || body.shareTips !== undefined)) needUpdate(ready);
     const sets = [];
     const args = [];
     if (body.name !== undefined) {
@@ -441,12 +488,13 @@ const friendsRoutes = {
       if (/UNIQUE/i.test(String(err?.message))) throw new HttpError(409, 'username-taken'); // two people chose it at once
       throw err;
     }
-    return { ok: true, me: await myProfile(env, user.id) };
+    return { ok: true, me: await myProfile(env, user.id, ready) };
   },
 
   // Your photo: the image is the request body. What is stored is checked by its own bytes (never SVG)
   // and is small; the app has already shrunk it to a square.
   async 'POST avatar'(env, request, url, user, now) {
+    needUpdate(await schemaReady(env, now));
     if (!env.PROGRESS) throw new HttpError(503, 'off');
     if (!/^image\/(?:jpeg|png|webp)\b/i.test(request.headers.get('Content-Type') || '')) throw new HttpError(415, 'bad-photo');
     const bytes = await readBytes(request, PHOTO_MAX_BYTES);
@@ -458,6 +506,7 @@ const friendsRoutes = {
   },
 
   async 'DELETE avatar'(env, request, url, user, now) {
+    needUpdate(await schemaReady(env, now));
     await env.DB.prepare('UPDATE profiles SET avatar_v = 0 WHERE user_id = ?').bind(user.id).run();
     if (env.PROGRESS) await env.PROGRESS.delete(avatarKey(user.id));
     return { ok: true, me: await myProfile(env, user.id) };
@@ -605,12 +654,13 @@ const roomRoutes = {
       readAt = now;
       await markRead(env, room, user.id, now).run();
     }
-    const out = { room: room.id, messages: (results || []).map((r) => shapeMessage(r, user.id)), readAt, now }; // the next poll asks for changes since `now`
+    const out = { room: room.id, messages: (results || []).map((r) => shapeMessage(r, user.id)), readAt, now };
+    if (!room.ready) out.needsUpdate = true; // the next poll asks for changes since `now`
     if (room.group) {
       out.group = { name: room.name, owner: room.owner === user.id, members: await membersOf(env, room.id, user.id) };
     } else {
       const shared = await env.DB.prepare('SELECT * FROM progress_summary WHERE user_id = ? AND share = 1').bind(room.friendId).first();
-      const who = await env.DB.prepare('SELECT display_name, username, avatar_v FROM profiles WHERE user_id = ?').bind(room.friendId).first();
+      const who = await env.DB.prepare(`SELECT display_name${room.ready ? ', username, avatar_v' : ''} FROM profiles WHERE user_id = ?`).bind(room.friendId).first();
       out.friend = {
         name: who?.display_name || 'A Parlons learner',
         username: who?.username || null,
@@ -658,6 +708,7 @@ const roomRoutes = {
   // Rewrite one of your messages. The first version is kept and shown to both of you as the original,
   // the XP it earned stays, and the app asks the coach about the new words (peer.js).
   async 'POST edit'(env, request, url, user, now, room) {
+    needUpdate(room.ready);
     const body = await readJson(request, 16 * 1024);
     const row = await getMessageRow(env, room, body.message);
     if (!row || row.sender !== user.id || row.kind !== 'text') throw new HttpError(404, 'no-message');

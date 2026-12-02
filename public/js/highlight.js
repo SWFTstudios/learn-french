@@ -43,12 +43,17 @@ function matchers() {
   return MATCHERS;
 }
 
-// Spans to highlight in `text`. `moves` are the coach's [{ text, fn }] for this message.
-export function findSpans(text, moves = []) {
+// Spans to highlight in `text`. `moves` are the coach's [{ text, fn }] for this message; `errors` are
+// the parts the coach found wrong ([{ start, end }], see tips.js). Errors come first, so a course
+// phrase never hides one (and the one colour that means "look at this" is only ever used for them).
+export function findSpans(text, moves = [], errors = []) {
   const src = String(text);
   const folded = fold(src);
   const spans = [];
   const free = (s, e) => !spans.some((x) => s < x.end && e > x.start);
+  for (const e of errors || []) {
+    if (Number.isInteger(e?.start) && Number.isInteger(e?.end) && e.end > e.start && e.end <= src.length && free(e.start, e.end)) spans.push({ start: e.start, end: e.end, kind: 'error' });
+  }
   for (const m of moves || []) {
     const at = m?.text ? src.indexOf(m.text) : -1;
     if (at >= 0 && FN_BY_ID.has(m.fn) && free(at, at + m.text.length)) spans.push({ start: at, end: at + m.text.length, fn: m.fn, kind: 'move' });
@@ -68,14 +73,19 @@ export function findSpans(text, moves = []) {
 
 // The message as HTML with its highlights. Everything else still goes through fr() for the
 // sentence anatomy.
-export function highlightHtml(text, moves = []) {
+export function highlightHtml(text, moves = [], errors = []) {
   const src = String(text);
-  const spans = findSpans(src, moves);
+  const spans = findSpans(src, moves, errors);
   if (!spans.length) return fr(src);
   let html = '';
   let pos = 0;
   spans.forEach((s, k) => {
     if (s.start > pos) html += fr(src.slice(pos, s.start));
+    if (s.kind === 'error') {
+      html += `<span class="tip-err">${frPlain(src.slice(s.start, s.end))}</span>`;
+      pos = s.end;
+      return;
+    }
     const f = FN_BY_ID.get(s.fn);
     const label = s.kind === 'move' ? `${f?.name || 'Conversation move'}` : `${s.learning ? 'You’re learning this' : 'From the course'}${s.en ? `: ${s.en}` : ''}`;
     html += `<mark class="mv hl-${s.kind}${s.learning ? ' learning' : ''}"${f ? ` style="${hueStyle(f.hue)}"` : ''} data-hl="${k}"${s.id ? ` data-id="${esc(s.id)}"` : ''} data-fn="${esc(s.fn || '')}" title="${esc(label)}" tabindex="0">${frPlain(src.slice(s.start, s.end))}</mark>`;

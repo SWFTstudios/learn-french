@@ -13,6 +13,7 @@ import { state, addToNotebook, today } from '../store.js';
 import { wordList, LEVEL_NAME, LEVEL_KEY } from '../knowledge.js';
 import { esc, on, icon, hueStyle, toast, sheet, plural } from '../ui.js';
 import { personAvatar, hueOf } from '../profile.js';
+import { markActivitySeen } from '../chat-tabs.js';
 
 // A person's avatar: pass their name, or the friend (name and photo).
 export const avatar = (who, cls = '') => personAvatar(typeof who === 'string' ? { name: who } : who, cls);
@@ -111,9 +112,56 @@ export function feedCardHtml(items) {
   </section>`;
 }
 
+// The feed cut into days ("Today", "Yesterday", "Monday 1 Dec"), newest first.
+export function feedGroupsHtml(items) {
+  const groups = new Map();
+  for (const i of items) {
+    const d = new Date(i.at);
+    const key = d.toDateString() === new Date().toDateString() ? 'Today' : d.toDateString() === new Date(Date.now() - 86_400_000).toDateString() ? 'Yesterday' : d.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'short' });
+    groups.set(key, [...(groups.get(key) || []), i]);
+  }
+  return items.length
+    ? [...groups].map(([day, list]) => `<h2 class="section-title">${esc(day)}</h2>${feedListHtml(list)}`).join('')
+    : `<p class="empty">Nothing yet. Activity appears as you and your friends practise (with sharing on).</p><div class="row-actions"><a class="btn" href="#/chat?with=messages">${icon('dialogue')}Back to messages</a></div>`;
+}
+
+// Chat → Activity: what you and your friends have practised in the last two weeks. Opening it
+// counts as having seen it (the badge on the tab and the line on Messages go away).
+export function activityHalf() {
+  const html = `<p class="half-note">What you and your friends have practised in the last two weeks. Only friends see it, and only while you share your progress. Tap <b>Bravo</b> to cheer someone on.</p><div id="actBody"><p class="muted">Loading…</p></div>`;
+  const bind = (root) => {
+    const box = root.querySelector('#actBody');
+    let items = social.feed || [];
+    let dead = false;
+    const paint = () => (box.innerHTML = feedGroupsHtml(items));
+    bindCheers(box, () => items, paint);
+    if (social.feed) {
+      paint();
+      markActivitySeen();
+    }
+    accountReady().then(() => {
+      if (dead) return;
+      if (!account.user) {
+        box.innerHTML = `<section class="card"><p>Log in to see what your friends are up to.</p><a class="btn primary" href="#/account">Log in</a></section>`;
+        return;
+      }
+      loadFeed()
+        .then((list) => {
+          if (dead || !box.isConnected) return;
+          items = social.feed = list;
+          paint();
+          markActivitySeen();
+        })
+        .catch((err) => !dead && !social.feed && (box.innerHTML = `<p class="empty">${esc(socialError(err))}</p>`));
+    });
+    return () => (dead = true);
+  };
+  return { html, bind };
+}
+
 export function renderFeed() {
   const html = `
-  <a href="#/chat?with=friends" class="back">${icon('back')}Chat</a>
+  <a href="#/chat?with=messages" class="back">${icon('back')}Chat</a>
   <header class="page-head"><p class="eyebrow">Friends</p><h1>Activity</h1>
     <p class="lede">What you and your friends have practised in the last two weeks. Only friends see it, and only while you share your progress.</p></header>
   <div id="feedBody"><p class="muted">Loading…</p></div>`;
@@ -125,22 +173,13 @@ export function renderFeed() {
       return;
     }
     let items = [];
-    const paint = () => {
-      const groups = new Map();
-      for (const i of items) {
-        const d = new Date(i.at);
-        const key = d.toDateString() === new Date().toDateString() ? 'Today' : d.toDateString() === new Date(Date.now() - 86_400_000).toDateString() ? 'Yesterday' : d.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'short' });
-        groups.set(key, [...(groups.get(key) || []), i]);
-      }
-      box.innerHTML = items.length
-        ? [...groups].map(([day, list]) => `<h2 class="section-title">${esc(day)}</h2>${feedListHtml(list)}`).join('')
-        : `<p class="empty">Nothing yet. Activity appears as you and your friends practise (with sharing on).</p><div class="row-actions"><a class="btn" href="#/chat?with=friends">${icon('plus')}Invite a friend</a></div>`;
-    };
+    const paint = () => (box.innerHTML = feedGroupsHtml(items));
     bindCheers(box, () => items, paint);
     try {
       items = await loadFeed();
       social.feed = items;
       paint();
+      markActivitySeen();
     } catch (err) {
       box.innerHTML = `<p class="empty">${esc(socialError(err))}</p>`;
     }
@@ -316,7 +355,7 @@ export function shareWordsSheet({ to = null, onSent } = {}) {
     return;
   }
   if (!target && !targets.length) {
-    sheet(`<h3>Share words</h3><p class="muted">Add a friend first, then you can share words with them.</p><div class="row-actions"><a class="btn primary" href="#/chat?with=friends" data-close>Invite a friend</a></div>`);
+    sheet(`<h3>Share words</h3><p class="muted">Add a friend first, then you can share words with them.</p><div class="row-actions"><a class="btn primary" href="#/chat?with=messages" data-close>Invite a friend</a></div>`);
     return;
   }
   const html = `<h3>Share words${to ? ` with ${esc(to.name)}` : ''}</h3>

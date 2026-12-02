@@ -1,7 +1,7 @@
 // The language tip on a message in a friend chat, as both people see it:
 //
-//   · the bubble takes a colour from one scale for everyone (blue, green, yellow, orange, red: the
-//     less of the message was right, the hotter), as a soft gradient;
+//   · the bubble gets a soft glow in its corner, in a colour from one scale for everyone (blue, green,
+//     yellow, orange, red: the less of the message was right, the hotter), like the cards elsewhere;
 //   · a small "i" in the bubble's top-right corner opens the tip in place: the percentage that
 //     was right, each mistake with its fix, the more natural way to say it, an upgrade, and, if
 //     the message was rewritten, the original;
@@ -10,18 +10,18 @@
 //
 // Pure markup: friends.js decides when each piece is shown and wires the buttons.
 
-import { tipLabel, tipStyle, tipColor, markText, KIND_LABEL, MAX_EDITS } from '../tips.js';
+import { tipLabel, tipStyle, tipColor, isPerfect, markText, KIND_LABEL, MAX_EDITS } from '../tips.js';
 import { esc, frPlain, icon, playBtn } from '../ui.js';
 import { ago } from './social-feed.js';
 
 // Has this message anything to open: a tip on it, or an earlier version?
 export const hasTip = (m) => !!(m.kind === 'text' && (m.coach?.feedback || m.edited));
 
-// Its coloured bubble: the inline style and the classes ('' while there is no score yet).
+// Its glow: the inline style and the classes ('' while there is no score yet).
 export const bubbleTint = (m) => (m.coach?.feedback ? tipStyle(m.coach.feedback.pct) : '');
 export const bubbleTone = (m) => {
   const c = m.coach?.feedback && tipColor(m.coach.feedback.pct);
-  return c ? ` graded tint-${c.name} tone-${c.tone}` : '';
+  return c ? ` graded tint-${c.name}${isPerfect(m.coach.feedback.pct) ? ' perfect' : ''}` : '';
 };
 
 const label = (m, open) => {
@@ -33,15 +33,6 @@ const label = (m, open) => {
 // The small round "i" in the top-right corner of the bubble.
 export function tipButtonHtml(m, open) {
   return `<button type="button" class="tip-btn${open ? ' open' : ''}" data-tip="${esc(m.id)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${esc(label(m, open))}" title="${esc(label(m, open))}">${icon(open ? 'x' : 'info')}</button>`;
-}
-
-// The message with its mistakes marked (a wavy underline), for when the tip is open.
-export function markedHtml(m) {
-  const issues = m.coach?.feedback?.issues || [];
-  if (!issues.length) return null;
-  return `<span lang="fr">${markText(m.text, issues)
-    .map((p) => (p.issue != null ? `<span class="tip-err" title="${esc(`Instead: ${issues[p.issue].fix}`)}">${frPlain(p.text)}</span>` : frPlain(p.text)))
-    .join('')}</span>`;
 }
 
 const issueHtml = (i) =>
@@ -70,6 +61,7 @@ export function tipPanelHtml(m, { editing = false } = {}) {
   if (fb) {
     html += `<div class="tip-score"><b>${fb.pct}%</b><span>correct · ${esc(tipLabel(fb.pct))}</span></div>
       <div class="tip-meter" role="img" aria-label="${fb.pct}% correct"><i style="width:${fb.pct}%"></i></div>`;
+    if (isPerfect(fb.pct) && m.mine && (m.coach.why || []).some((w) => /perfect/.test(w))) html += `<p class="tip-bonus">${icon('sparkle')}<span>Perfect message: bonus XP earned</span></p>`;
     if (fb.issues.length) html += `<ul class="tip-issues">${fb.issues.map(issueHtml).join('')}</ul>`;
     if (fb.note) html += `<p class="tip-note">${esc(fb.note)}</p>`;
     if (fb.natural && fb.verdict !== 'great') html += `<div class="tip-natural"><span class="tip-k">More natural</span><span class="tip-nat-text" lang="fr">${frPlain(fb.natural)}</span><span class="tip-nat-acts">${playBtn(fb.natural)}${saveBtn(m, 'natural')}</span></div>`;

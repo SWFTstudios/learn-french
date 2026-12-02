@@ -1,12 +1,14 @@
 // XP for texting. Rewards effort and quality, not volume: a real sentence beats
-// "ok", natural French beats a message that needed fixing, trying a new move or
-// using a pattern on your own earns a bonus, and spam earns nothing.
+// "ok", natural French beats a message that needed fixing, a perfect message (nothing to fix)
+// earns a bonus on top, trying a new move or using a pattern on your own earns a bonus, and spam
+// earns nothing.
 // Pure functions (tested).
 
 import { normalize, similarity } from './answer.js';
 
 export const DAILY_FULL_RATE = 60; // chat XP per day at the full rate; after that, half
 export const MAX_PER_MESSAGE = 10;
+export const PERFECT_BONUS = 2; // a message the coach found nothing to fix in (green bubble, glowing border)
 
 const words = (text) => normalize(text).split(' ').filter((w) => /[a-z]/.test(w));
 
@@ -34,6 +36,12 @@ export function messageXp({ text, previous = [], feedback = null, moves = [], mo
       xp += q;
       reasons.push(`+${q} ${feedback.verdict === 'great' ? 'natural French' : 'understandable'}`);
     }
+  }
+
+  // Perfect: nothing to fix, in a real sentence (not a pasted reply idea, not a one-word greeting).
+  if (feedback?.verdict === 'great' && !copied && n >= 3) {
+    xp += PERFECT_BONUS;
+    reasons.push(`+${PERFECT_BONUS} perfect message`);
   }
 
   const fresh = [...new Set(moves)].filter((m) => !movesSoFar.includes(m)).slice(0, 2);

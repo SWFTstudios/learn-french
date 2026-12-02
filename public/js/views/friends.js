@@ -32,9 +32,12 @@ import { FN_BY_ID } from '../data/functions.js';
 import { SPEAKING_PROMPTS } from '../data/prompts.js';
 import { xpChip, dictate } from './coach.js';
 import { personAvatar, myProfileHtml, openProfileSheet } from '../profile.js';
-import { hasTip, bubbleTint, bubbleTone, tipButtonHtml, tipPanelHtml, markedHtml, editedChipHtml, editFormHtml } from './tip-panel.js';
+import { hasTip, bubbleTint, bubbleTone, tipButtonHtml, tipPanelHtml, editedChipHtml, editFormHtml } from './tip-panel.js';
 import { esc, fr, on, icon, hueStyle, toast, sheet, plural, playBtn } from '../ui.js';
-import { feedCardHtml, loadFeed, bindCheers, wordShareHtml, openWordShare, addSharedWords, shareWordsSheet, newGroupSheet, groupMenu, groupAvatar } from './social-feed.js';
+import { activityText, wordShareHtml, openWordShare, addSharedWords, shareWordsSheet, newGroupSheet, groupMenu, groupAvatar } from './social-feed.js';
+import { conversationList, unseenActivity, activitySeenAt } from '../chat-tabs.js';
+import { SCENARIOS } from '../data/scenarios.js';
+import { avatar as partnerAvatar } from '../avatars.js';
 
 const POLL = 2500;
 const POLL_SLOW = 10_000;
@@ -126,7 +129,7 @@ export function progressPanelHtml(who, p, room = null, { head: withHead = true }
 
 export const openProgressPanel = (name, p, room) => sheet(progressPanelHtml(name, p, room), { onMount: (el) => el.classList.add(FP_SHEET) });
 
-// --- Chat → Friends -------------------------------------------------------------------------------
+// --- Chat → Messages -------------------------------------------------------------------------------
 
 function signedOutHtml() {
   return `<section class="card friends-intro">
@@ -143,7 +146,50 @@ function signedOutHtml() {
   </section>`;
 }
 
-function friendsBodyHtml() {
+
+// --- Chat → Messages: friends and groups in one list ---------------------------------------------------
+
+// One conversation, friend or group: who, the last thing said, when, and what's new.
+function convoRowHtml(c) {
+  const isGroup = c.kind === 'group';
+  const unread = c.unread || 0;
+  const prefix = isGroup ? (c.lastBy ? `${c.lastBy}: ` : '') : c.lastMine ? 'You: ' : '';
+  const last = c.lastText ? `${esc(prefix)}${esc(c.lastText)}` : '';
+  const quiet = isGroup ? `You, ${c.members.join(', ') || 'nobody else yet'}` : 'Say bonjour!';
+  const streak = !isGroup && c.progress?.streak ? `<span class="fp-flame lit" title="${c.progress.streak}-day streak">${icon('flame')}${c.progress.streak}</span>` : '';
+  return `<a class="list-row convo-row${unread ? ' has-unread' : ''}" href="#/friends/${encodeURIComponent(c.room)}">
+    ${isGroup ? groupAvatar(c.name) : avatar(c)}
+    <div class="convo-main">
+      <strong>${esc(c.name)}${c.username ? ` <span class="uname">@${esc(c.username)}</span>` : ''}</strong>
+      <span class="convo-last${last ? '' : ' none'}">${last || esc(quiet)}</span>
+    </div>
+    <span class="convo-side">${c.lastAt ? `<time>${ago(c.lastAt)}</time>` : ''}${unread ? `<b class="badge" aria-label="${plural(unread, 'unread message')}">${unread}</b>` : streak}</span>
+  </a>`;
+}
+
+// The AI partners as a row of faces: a quick way into a conversation without leaving the list.
+const aiStripHtml = () => `<section class="ai-strip" aria-label="AI partners">
+  <div class="strip-head"><h2 class="section-title">Practise with AI</h2><a class="link" href="#/chat?with=ai">See all</a></div>
+  <div class="ai-scroll">${SCENARIOS.map((s) => {
+    const chat = state.chats[s.id];
+    const going = chat?.messages?.length > 1 && !chat?.done;
+    return `<a class="ai-chip${going ? ' going' : ''}" href="#/coach/chat/${s.id}" aria-label="${esc(s.name)}, AI partner${going ? ', conversation in progress' : ''}">${partnerAvatar(s.id, { name: s.name, hue: s.hue })}<span>${esc(s.name)}</span></a>`;
+  }).join('')}</div>
+</section>`;
+
+// What friends have done since you last looked: one line that takes you to the Activity tab.
+function teaserHtml() {
+  const items = unseenActivity(social.feed, activitySeenAt());
+  if (!items.length) return '';
+  return `<a class="act-teaser" href="#/chat?with=activity"><span class="act-teaser-ic">${icon('sparkle')}</span><span class="act-teaser-t"><span>${activityText(items[0])}</span>${items.length > 1 ? `<small>and ${items.length - 1} more</small>` : ''}</span>${icon('next', 'chev')}</a>`;
+}
+
+const waitingRowHtml = () => {
+  const n = (social.invites || []).length;
+  return n ? `<button type="button" class="list-row invite-waiting" data-act="new">${icon('link')}<div><strong>${plural(n, 'invite')} waiting</strong><span>Waiting for them to accept. Tap to manage.</span></div>${icon('next', 'chev')}</button>` : '';
+};
+
+function messagesBodyHtml() {
   if (!account.ready || (account.user && !social.ready)) return '<p class="muted">Loading…</p>';
   if (!account.user) return signedOutHtml();
   if (social.error === 'off') return `<div class="banner">${icon('settings')}<span>Friends aren't switched on on this server yet.</span></div>`;
@@ -154,74 +200,22 @@ function friendsBodyHtml() {
       ${nameForm()}
     </section>`;
   }
-  const list = social.friends;
-  const groups = social.groups || [];
-  const waiting = social.invites || [];
-  const share = state.settings.shareProgress !== false;
-  const shareWords = share && state.settings.shareWords !== false;
-  const shareTips = social.me.shareTips !== false;
+  const rows = conversationList(social.friends, social.groups);
   return `
-  ${list.length ? `<div id="actCard">${feedCardHtml(social.feed)}</div>` : ''}
-  <section class="hero hero-coach invite-hero add-friend">
+  ${social.needsUpdate ? `<div class="banner" role="status">${icon('settings')}<span>Parlons is finishing an update. Your friends and conversations are all here; photos, usernames and rewriting your messages will switch on in a few minutes.</span></div>` : ''}
+  ${teaserHtml()}
+  ${waitingRowHtml()}
+  ${
+    rows.length
+      ? `<div class="list convo-list">${rows.map(convoRowHtml).join('')}</div>`
+      : `<section class="hero hero-coach invite-hero add-friend">
     <span class="hero-label">Add a friend</span>
-    <span class="hero-title sm">Invite someone to practise with you</span>
-    <span class="hero-sub">Each invite is for one person and works once. You can message each other after they accept.</span>
-    <div class="hero-foot">
-      <button class="btn go" data-act="new-invite">${icon('plus')}Create an invite link</button>
-    </div>
-  </section>
-  <form class="card invite-email" id="emailForm" novalidate>
-    <label>Or invite by email<span class="inline-field"><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="friend@example.com" required><button class="btn primary" type="submit">Send</button></span></label>
-    <p class="form-error" role="alert"></p>
-  </form>
-  ${
-    waiting.length
-      ? `<h2 class="section-title">Waiting for them to accept</h2>
-  <div class="list invite-list">${waiting
-    .map(
-      (i) => `<div class="list-row invite-row">
-      <span class="avatar invite-ic" aria-hidden="true">${icon(i.kind === 'email' ? 'upload' : 'link')}</span>
-      <div><strong>${i.kind === 'email' ? esc(i.to || 'Email invite') : 'Invite link'}</strong><span>${i.kind === 'email' ? 'Emailed' : 'Made'} ${esc(when(i.at))} · until ${esc(when(i.expiresAt))}</span></div>
-      <span class="invite-acts">${i.kind === 'link' ? `<button class="btn sm" data-copy="${esc(i.code)}" aria-label="Copy this invite link">${icon('link')}<span class="hide-xs">Copy</span></button>` : ''}<button class="btn sm danger" data-cancel="${esc(i.code)}">Cancel</button></span>
-    </div>`,
-    )
-    .join('')}</div>`
-      : ''
+    <span class="hero-title sm">Practise with someone you know</span>
+    <span class="hero-sub">Invite a classmate, a French-speaking friend or a language partner. Each invite is for one person and works once.</span>
+    <div class="hero-foot"><button class="btn go" data-act="new">${icon('plus')}Invite someone</button></div>
+  </section>`
   }
-  <h2 class="section-title">Your friends</h2>
-  ${
-    list.length
-      ? `<div class="list friend-list">${list
-          .map(
-            (f) => `<a class="list-row friend-row${f.unread ? ' has-unread' : ''}" href="#/friends/${encodeURIComponent(f.room)}">
-          ${avatar(f)}
-          <div><strong>${esc(f.name)}${f.username ? ` <span class="uname">@${esc(f.username)}</span>` : ''}</strong>${progressLine(f.progress)}${f.unread && f.lastText ? `<span class="fr-last">${esc(f.lastText)}</span>` : ''}</div>
-          <span class="friend-meta">${f.lastAt ? `<time>${ago(f.lastAt)}</time>` : ''}${f.unread ? `<b class="badge" aria-label="${plural(f.unread, 'unread message')}">${f.unread}</b>` : ''}</span>
-        </a>`,
-          )
-          .join('')}</div>`
-      : `<p class="empty">No friends yet. Invite someone you'd like to practise with: a classmate, a French-speaking friend, a language partner.</p>`
-  }
-  <div class="section-head"><h2 class="section-title">Groups</h2>${list.length ? `<button class="btn sm" data-act="new-group">${icon('plus')}Start a group</button>` : ''}</div>
-  ${
-    groups.length
-      ? `<div class="list friend-list">${groups
-          .map(
-            (g) => `<a class="list-row friend-row gchat-row${g.unread ? ' has-unread' : ''}" href="#/friends/${encodeURIComponent(g.room)}">
-          ${groupAvatar(g.name)}
-          <div><strong>${esc(g.name)}</strong><span class="gr-members">You, ${esc(g.members.join(', ') || 'nobody else yet')}</span>${g.lastText ? `<span class="fr-last${g.unread ? '' : ' quiet'}">${g.lastBy ? `${esc(g.lastBy)}: ` : ''}${esc(g.lastText)}</span>` : ''}</div>
-          <span class="friend-meta">${g.lastAt ? `<time>${ago(g.lastAt)}</time>` : ''}${g.unread ? `<b class="badge" aria-label="${plural(g.unread, 'unread message')}">${g.unread}</b>` : ''}</span>
-        </a>`,
-          )
-          .join('')}</div>`
-      : `<p class="empty">${list.length ? 'Chat in French with a few friends at once: start a group.' : 'Once you have friends, you can start a group chat with them.'}</p>`
-  }
-  <section class="card friends-prefs">
-    ${myProfileHtml()}
-    <label class="share-row"><span><strong>Share my progress with friends</strong><span>Your streak, level, XP, new words and milestones, as they happen. Only friends see it.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-progress"${share ? ' checked' : ''}></label>
-    <label class="share-row${share ? '' : ' off'}"><span><strong>Share my words with friends</strong><span>Friends can browse the words in My words and add them to their own notebook.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-words"${shareWords ? ' checked' : ''}${share ? '' : ' disabled'}></label>
-    <label class="share-row"><span><strong>Show my language tips to friends</strong><span>The coach's notes on your messages (what was off, the fix, how much was right) show to the friend you wrote to. Your XP stays private.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-tips"${shareTips ? ' checked' : ''}></label>
-  </section>`;
+  ${aiStripHtml()}`;
 }
 
 const when = (ts) => (ts ? new Date(ts).toLocaleDateString('en', { day: 'numeric', month: 'short' }) : '');
@@ -286,18 +280,174 @@ function inviteSheet(code) {
   });
 }
 
-// Chat → Friends. `root` is the element the half is drawn into; returns a cleanup function.
-export function friendsHalf() {
-  const html = `<div id="friendsBody">${friendsBodyHtml()}</div>`;
+
+const waitingListHtml = (waiting) =>
+  waiting.length
+    ? `<h4>Waiting for them to accept</h4><div class="list invite-list">${waiting
+        .map(
+          (i) => `<div class="list-row invite-row">
+      <span class="avatar invite-ic" aria-hidden="true">${icon(i.kind === 'email' ? 'upload' : 'link')}</span>
+      <div><strong>${i.kind === 'email' ? esc(i.to || 'Email invite') : 'Invite link'}</strong><span>${i.kind === 'email' ? 'Emailed' : 'Made'} ${esc(when(i.at))} · until ${esc(when(i.expiresAt))}</span></div>
+      <span class="invite-acts">${i.kind === 'link' ? `<button class="btn sm" data-copy="${esc(i.code)}" aria-label="Copy this invite link">${icon('link')}<span class="hide-xs">Copy</span></button>` : ''}<button class="btn sm danger" data-cancel="${esc(i.code)}">Cancel</button></span>
+    </div>`,
+        )
+        .join('')}</div>`
+    : '';
+
+// "+ New": add a friend (a link, or an email) or start a group.
+export function openNewSheet({ onChange } = {}) {
+  if (!social.me?.name) {
+    sheet(`<h3>First, your name</h3><p class="muted">Pick the name your friends will see. You can change it any time.</p>${nameForm()}`, {
+      onMount: (s, close) =>
+        s.querySelector('#nameForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!(await saveName(e.target))) return;
+          close();
+          await refreshFriends();
+          onChange?.();
+          openNewSheet({ onChange });
+        }),
+    });
+    return;
+  }
+  const hasFriends = social.friends.length > 0;
+  sheet(
+    `<h3>New</h3>
+    <section class="new-sec">
+      <h4>Add a friend</h4>
+      <p class="muted">Each invite is for one person and works once. You can message each other after they accept.</p>
+      <div class="row-actions"><button class="btn go" data-n="link">${icon('plus')}Create an invite link</button></div>
+      <form class="invite-email" id="emailForm" novalidate>
+        <label>Or invite by email<span class="inline-field"><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="friend@example.com" required><button class="btn primary" type="submit">Send</button></span></label>
+        <p class="form-error" role="alert"></p>
+      </form>
+      <div id="newWaiting">${waitingListHtml(social.invites || [])}</div>
+    </section>
+    <section class="new-sec">
+      <h4>Start a group</h4>
+      <p class="muted">Chat in French with a few of your friends at once.</p>
+      <div class="row-actions"><button class="btn" data-n="group"${hasFriends ? '' : ' disabled'}>${icon('plus')}Start a group</button></div>
+      ${hasFriends ? '' : '<p class="hint">Groups are for your friends: add someone first.</p>'}
+    </section>`,
+    {
+      onMount: (s, close) => {
+        const repaintWaiting = () => {
+          s.querySelector('#newWaiting').innerHTML = waitingListHtml(social.invites || []);
+          onChange?.();
+        };
+        on(s, 'click', '[data-n="link"]', async (el) => {
+          el.disabled = true;
+          try {
+            const res = await socialApi('/api/friends/code');
+            social.invites = [res.invite, ...(social.invites || [])];
+            close();
+            onChange?.();
+            inviteSheet(res.code);
+          } catch (er) {
+            toast(socialError(er));
+            el.disabled = false;
+          }
+        });
+        on(s, 'click', '[data-n="group"]', () => (close(), newGroupSheet()));
+
+        s.querySelector('#emailForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const form = e.target;
+          const err = form.querySelector('.form-error');
+          const btn = form.querySelector('button');
+          err.textContent = '';
+          btn.disabled = true;
+          try {
+            const res = await socialApi('/api/friends/email', { body: { email: new FormData(form).get('email') } });
+            form.reset();
+            toast(res.already ? 'Already invited today.' : 'Invite sent. They’ll need to accept it.');
+            document.activeElement?.blur();
+            await refreshFriends();
+            repaintWaiting();
+          } catch (er) {
+            err.textContent = socialError(er);
+          }
+          btn.disabled = false;
+        });
+
+        on(s, 'click', '[data-copy]', async (el) => {
+          const link = inviteLink(el.dataset.copy);
+          try {
+            await navigator.clipboard.writeText(link);
+            toast('Link copied. It works once, for one person.');
+          } catch {
+            sheet(`<h3>Your invite link</h3><p class="invite-link selectable">${esc(link)}</p>`);
+          }
+        });
+        on(s, 'click', '[data-cancel]', (el) => {
+          sheet(`<h3>Cancel this invite?</h3><p>The link stops working. You can always send a new one.</p><div class="row-actions"><button class="btn danger" data-confirm>Cancel invite</button><button class="btn" data-close>Keep it</button></div>`, {
+            onMount: (c, closeConfirm) =>
+              c.querySelector('[data-confirm]').addEventListener('click', async () => {
+                try {
+                  await socialApi('/api/friends/cancel', { body: { code: el.dataset.cancel } });
+                  social.invites = (social.invites || []).filter((i) => i.code !== el.dataset.cancel);
+                  closeConfirm();
+                  repaintWaiting();
+                  toast('Invite cancelled.');
+                } catch (er) {
+                  toast(socialError(er));
+                }
+              }),
+          });
+        });
+      },
+    },
+  );
+}
+
+// "You": your photo, name and username, and who sees what.
+export function openYouSheet({ onChange } = {}) {
+  const share = state.settings.shareProgress !== false;
+  const shareWords = share && state.settings.shareWords !== false;
+  const shareTips = social.me?.shareTips !== false;
+  sheet(
+    `<h3>You, in Chat</h3>
+    ${myProfileHtml()}
+    <div class="you-prefs">
+      <label class="share-row"><span><strong>Share my progress with friends</strong><span>Your streak, level, XP, new words and milestones, as they happen. Only friends see it.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-progress"${share ? ' checked' : ''}></label>
+      <label class="share-row${share ? '' : ' off'}"><span><strong>Share my words with friends</strong><span>Friends can browse the words in My words and add them to their own notebook.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-words"${shareWords ? ' checked' : ''}${share ? '' : ' disabled'}></label>
+      <label class="share-row"><span><strong>Show my language tips to friends</strong><span>The coach's notes on your messages (what was off, the fix, how much was right) show to the friend you wrote to. Your XP stays private.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-tips"${shareTips ? ' checked' : ''}></label>
+    </div>`,
+    {
+      onMount: (s, close) => {
+        s.addEventListener('change', (e) => {
+          if (e.target.matches('[data-act="share-progress"]')) {
+            setShareProgress(e.target.checked);
+            const words = s.querySelector('[data-act="share-words"]');
+            words.disabled = !e.target.checked;
+            words.closest('.share-row').classList.toggle('off', !e.target.checked);
+            onChange?.();
+          }
+          if (e.target.matches('[data-act="share-words"]')) setShareWords(e.target.checked);
+          if (e.target.matches('[data-act="share-tips"]')) setShareTips(e.target);
+        });
+        on(s, 'click', '[data-act="edit-profile"]', () => {
+          close();
+          openProfileSheet({ onSaved: () => onChange?.() });
+        });
+      },
+    },
+  );
+}
+
+// Chat → Messages. `root` is the element the half is drawn into; returns a cleanup function
+// (with a `repaint` for the hub to call when something it knows about, like activity, changes).
+export function messagesHalf() {
+  const html = `<div id="msgBody">${messagesBodyHtml()}</div>`;
 
   const bind = (root) => {
-    const body = root.querySelector('#friendsBody');
+    const body = root.querySelector('#msgBody');
     const paint = () => {
       if (!body.isConnected) return off();
       if (body.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox])')) return; // don't wipe what they're typing
-      body.innerHTML = friendsBodyHtml();
+      body.innerHTML = messagesBodyHtml();
     };
-    const offSocial = onSocial(() => (paint(), fetchFeed()));
+    const offSocial = onSocial(paint);
     // Opened straight on Chat: who's signed in is only known a moment later.
     let who = `${account.ready}:${account.user?.id}`;
     const offAccount = onAccount(() => {
@@ -307,103 +457,17 @@ export function friendsHalf() {
     const off = () => (offSocial(), offAccount());
     refreshFriends();
 
-    // Friends' activity: shown from the last load straight away, then refreshed.
-    const paintFeed = () => {
-      const card = body.querySelector('#actCard');
-      if (card) card.innerHTML = feedCardHtml(social.feed);
-    };
-    bindCheers(body, () => social.feed || [], paintFeed);
-    let feedFor = null; // whose feed was last asked for
-    const fetchFeed = () => {
-      if (!account.user || feedFor === account.user.id || !body.isConnected) return;
-      feedFor = account.user.id;
-      loadFeed()
-        .then((items) => ((social.feed = items), paintFeed()))
-        .catch(() => ((feedFor = null), (social.feed ||= []), paintFeed()));
-    };
-    fetchFeed();
-
     body.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const form = e.target;
-      if (form.id === 'nameForm') {
-        if (await saveName(form)) {
-          document.activeElement?.blur();
-          await refreshFriends();
-          paint();
-        }
-      }
-      if (form.id === 'emailForm') {
-        const err = form.querySelector('.form-error');
-        const btn = form.querySelector('button');
-        err.textContent = '';
-        btn.disabled = true;
-        try {
-          const res = await socialApi('/api/friends/email', { body: { email: new FormData(form).get('email') } });
-          form.reset();
-          toast(res.already ? 'Already invited today.' : 'Invite sent. They’ll need to accept it.');
-          document.activeElement?.blur();
-          refreshFriends();
-        } catch (er) {
-          err.textContent = socialError(er);
-        }
-        btn.disabled = false;
-      }
-    });
-
-    body.addEventListener('change', (e) => {
-      if (e.target.matches('[data-act="share-progress"]')) {
-        setShareProgress(e.target.checked);
+      if (e.target.id !== 'nameForm') return;
+      if (await saveName(e.target)) {
+        document.activeElement?.blur();
+        await refreshFriends();
         paint();
       }
-      if (e.target.matches('[data-act="share-words"]')) setShareWords(e.target.checked);
-      if (e.target.matches('[data-act="share-tips"]')) setShareTips(e.target);
     });
-
-    on(body, 'click', '[data-copy]', async (el) => {
-      const link = inviteLink(el.dataset.copy);
-      try {
-        await navigator.clipboard.writeText(link);
-        toast('Link copied. It works once, for one person.');
-      } catch {
-        sheet(`<h3>Your invite link</h3><p class="invite-link selectable">${esc(link)}</p>`);
-      }
-    });
-
-    on(body, 'click', '[data-cancel]', (el) => {
-      sheet(`<h3>Cancel this invite?</h3><p>The link stops working. You can always send a new one.</p><div class="row-actions"><button class="btn danger" data-confirm>Cancel invite</button><button class="btn" data-close>Keep it</button></div>`, {
-        onMount: (s, close) =>
-          s.querySelector('[data-confirm]').addEventListener('click', async () => {
-            try {
-              await socialApi('/api/friends/cancel', { body: { code: el.dataset.cancel } });
-              social.invites = (social.invites || []).filter((i) => i.code !== el.dataset.cancel);
-              close();
-              paint();
-              toast('Invite cancelled.');
-            } catch (er) {
-              toast(socialError(er));
-            }
-          }),
-      });
-    });
-
-    on(body, 'click', '[data-act]', async (el) => {
-      const act = el.dataset.act;
-      if (act === 'new-invite') {
-        el.disabled = true;
-        try {
-          const res = await socialApi('/api/friends/code');
-          social.invites = [res.invite, ...(social.invites || [])];
-          paint();
-          inviteSheet(res.code);
-        } catch (er) {
-          toast(socialError(er));
-        }
-        el.disabled = false;
-      }
-      if (act === 'new-group') newGroupSheet();
-      if (act === 'edit-profile') openProfileSheet({ onSaved: paint });
-    });
+    on(body, 'click', '[data-act="new"]', () => openNewSheet({ onChange: paint }));
+    off.repaint = paint;
     return off;
   };
   return { html, bind };
@@ -555,7 +619,7 @@ function messageHtml(m, friend, { seen, group = false, ui }) {
   const tint = bubbleTint(m);
   const cls = `bubble${bubbleTone(m)}${tip && !editing ? ' has-tip' : ''}${open ? ' tip-open' : ''}${editing ? ' editing' : ''}`;
   const style = tint ? ` style="${tint}"` : '';
-  const line = `<div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${(open && markedHtml(m)) || highlightHtml(m.text, m.coach?.moves)}</div>`;
+  const line = `<div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${highlightHtml(m.text, m.coach?.moves, m.coach?.feedback?.issues)}</div>`;
   const inner = editing
     ? `${editFormHtml(m, ui.editing.draft, ui.editing.busy)}${open ? tipPanelHtml(m, { editing: true }) : ''}`
     : `${tip ? tipButtonHtml(m, open) : ''}${line}${open ? tipPanelHtml(m) : ''}`;

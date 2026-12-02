@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanIssues, cleanFeedback, locateIssues, gradeText, presentFeedback, tipColor, contrastOn, tipStyle, tipLabel, TIP_STOPS, markText, MAX_ISSUES } from '../public/js/tips.js';
+import { cleanIssues, cleanFeedback, locateIssues, gradeText, presentFeedback, tipColor, tipStyle, tipLabel, TIP_STOPS, isPerfect, markText, MAX_ISSUES } from '../public/js/tips.js';
 
 const issue = (wrong, fix = 'x', extra = {}) => ({ wrong, fix, why: 'because', kind: 'grammar', ...extra });
 
@@ -88,39 +88,39 @@ test('what a viewer is shown: older messages (no issues) still get a percentage'
   assert.equal(full.pct, 33);
 });
 
-test('the bubble colour: one scale for everyone, blue → green → yellow → orange → red as less was right', () => {
+test('the bubble glow: one scale for everyone, green (perfect) → blue → yellow → orange → red as less was right', () => {
   const name = (pct) => tipColor(pct).name;
-  assert.deepEqual([100, 98, 97].map(name), ['blue', 'blue', 'blue']);
-  assert.deepEqual([91, 88, 86].map(name), ['green', 'green', 'green']);
-  assert.deepEqual([78, 75, 72].map(name), ['yellow', 'yellow', 'yellow']);
-  assert.deepEqual([62, 58, 55].map(name), ['orange', 'orange', 'orange']);
-  assert.deepEqual([40, 20, 0].map(name), ['red', 'red', 'red']);
-  assert.deepEqual(TIP_STOPS.map((x) => x[1]).filter((n, i, a) => a.indexOf(n) === i), ['blue', 'green', 'yellow', 'orange', 'red'], 'the five colours, in order');
+  assert.deepEqual([100, 98, 97].map(name), ['green', 'green', 'green']);
+  assert.deepEqual([93, 90, 88].map(name), ['blue', 'blue', 'blue']);
+  assert.deepEqual([84, 77, 70].map(name), ['yellow', 'yellow', 'yellow']);
+  assert.deepEqual([64, 60, 55].map(name), ['orange', 'orange', 'orange']);
+  assert.deepEqual([47, 20, 0].map(name), ['red', 'red', 'red']);
+  assert.deepEqual(TIP_STOPS.map((x) => x[1]).filter((n, i, a) => a.indexOf(n) === i), ['green', 'blue', 'yellow', 'orange', 'red'], 'the five colours, in order');
 
-  // Between bands the colour blends (a 94% is a blue-green), and it only ever moves one way: hue falls steadily.
-  assert.ok(tipColor(94).h < tipColor(97).h && tipColor(94).h > tipColor(91).h);
-  let last = Infinity;
-  for (let pct = 100; pct >= 0; pct--) {
-    const c = tipColor(pct);
-    assert.ok(c.h <= last, `hue never turns back at ${pct}%`);
-    last = c.h;
-  }
+  // A band holds its colour; between bands it blends (a 95% glows between green and blue).
+  assert.deepEqual(tipColor(100).rgb, [38, 170, 120]);
+  assert.deepEqual(tipColor(90).rgb, tipColor(93).rgb);
+  const [r, g, b] = tipColor(95).rgb;
+  assert.ok(r > 38 && r < 82 && g > 99 && g < 170 && b > 120 && b < 255, 'between the two');
+  for (let pct = 0; pct <= 100; pct++) for (const v of tipColor(pct).rgb) assert.ok(Number.isInteger(v) && v >= 0 && v <= 255);
 
-  // Text stays readable: white on the blue, green and red bands, dark on yellow and orange, and at every
-  // percentage whichever reads better is chosen (never worse than 4:1).
-  for (const pct of [100, 97, 91, 88, 86, 40, 10, 0]) assert.equal(tipColor(pct).tone, 'light', `${pct}%`);
-  for (const pct of [78, 75, 72, 62, 58, 55]) assert.equal(tipColor(pct).tone, 'dark', `${pct}%`);
-  for (let pct = 0; pct <= 100; pct++) {
-    const c = tipColor(pct);
-    assert.ok(contrastOn(c.h, c.s, c.l)[c.tone] >= 4, `${pct}% is readable`);
-  }
+  // What the coach's verdicts land on: perfect is green, "understandable" (70–95) is blue to yellow, fixes run on to red.
+  assert.equal(name(gradeText('Salut, ça va ?', { verdict: 'great' }).pct), 'green');
+  assert.equal(name(gradeText('Je vais au marché avec mon frère', { verdict: 'ok', issues: [issue('mon frère', 'x')] }).pct), 'yellow');
+  assert.equal(name(gradeText('Je vais bien', { verdict: 'ok' }).pct), 'blue');
+  assert.equal(name(gradeText('I am going to the shop', { verdict: 'fix', issues: [issue('I am going to the shop', 'x')] }).pct), 'red');
+
+  assert.equal(isPerfect(100), true);
+  assert.equal(isPerfect(98), true);
+  assert.equal(isPerfect(95), false, 'only a message with nothing to fix');
+  assert.equal(isPerfect(null), false);
 
   assert.equal(tipColor(null), null);
   assert.equal(tipColor(NaN), null);
-  assert.equal(tipColor(150).name, 'blue', 'clamped');
+  assert.equal(tipColor(150).name, 'green', 'clamped');
   assert.equal(tipColor(-5).name, 'red');
   assert.equal(tipStyle(null), '');
-  assert.match(tipStyle(100), /^--tip-a:hsl\(\d+ \d+% \d+%\);--tip-b:hsl\(\d+ \d+% \d+%\)$/);
+  assert.equal(tipStyle(100), '--g:38 170 120', 'the same "r g b" the card glows use');
   assert.notEqual(tipStyle(100), tipStyle(50));
   assert.equal(tipLabel(100), 'Spot on');
   assert.equal(tipLabel(92), 'Nearly there');
