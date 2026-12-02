@@ -95,7 +95,8 @@ export function fakeMail() {
 }
 
 export function fakeEnv(extra = {}) {
-  return { DB: fakeD1(), PROGRESS: fakeR2(), EMAIL: fakeMail(), ...extra };
+  // WIKTIONARY_BASE points nowhere by default, so tests never reach the real Wiktionary (and pass offline).
+  return { DB: fakeD1(), PROGRESS: fakeR2(), EMAIL: fakeMail(), WIKTIONARY_BASE: 'http://127.0.0.1:9', ...extra };
 }
 
 // A request the way the app sends one.
