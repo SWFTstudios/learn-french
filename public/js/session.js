@@ -57,10 +57,16 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
   } else if (type === 'fill') {
     q.answer = item.fill;
   } else if (type === 'photo') {
-    // Which word is this picture? The other choices are other words of yours, then course words.
-    const mine = pool.filter((o) => o.id !== item.id && o.fr && o.fr !== item.fr && o.photo);
-    const course = pool.filter((o) => o.id !== item.id && o.fr && o.fr !== item.fr && o.kind === 'word' && !o.photo);
-    const wrong = [...sample(mine, 3, rand), ...sample(course, 3, rand)].slice(0, 3);
+    // Which word is this picture? The other choices: your other photo cards, then your other cards, then course words.
+    const others = pool.filter((o) => o.id !== item.id && o.fr && o.fr !== item.fr);
+    const pick = (list) => sample(list.filter((o) => !wrongSet.has(o.fr)), 3, rand);
+    const wrongSet = new Set();
+    const wrong = [];
+    for (const tier of [others.filter((o) => o.photo), others.filter((o) => o.kind === 'mine'), others.filter((o) => o.kind === 'word')]) {
+      for (const o of pick(tier)) {
+        if (wrong.length < 3 && !wrongSet.has(o.fr)) (wrong.push(o), wrongSet.add(o.fr));
+      }
+    }
     q.options = shuffle([item.fr, ...wrong.map((o) => o.fr)], rand);
     q.answer = item.fr;
   } else if (type === 'photo-type') {
@@ -79,12 +85,21 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
 
 // Which exercise to give a card, from how well it's known.
 export function pickType(item, card, rand = Math.random) {
+  const type = pickPlain(item, card, rand);
+  // A photo on the card is an extra: now and then the question is the picture itself.
+  if (item.photo && rand() < 0.6) {
+    if (type === 'meaning') return 'photo';
+    if (type === 'produce' || type === 'speak') return 'photo-type';
+  }
+  return type;
+}
+
+function pickPlain(item, card, rand) {
   if (item.kind === 'upgrade') return 'upgrade';
   if (item.kind === 'frame') return 'fill';
   if (item.kind === 'conj') return (card?.reps ?? 0) === 0 ? 'conj-pick' : 'conj';
   const reps = card?.reps ?? 0;
   const canCloze = !!clozeOf(item);
-  if (item.photo) return reps === 0 ? 'photo' : reps === 1 ? (rand() < 0.5 ? 'photo' : 'photo-type') : 'photo-type';
   if (item.kind === 'mine') return reps >= 1 && item.en ? 'produce' : item.en ? 'meaning' : 'speak';
   if (reps === 0) {
     if (item.kind === 'pattern') return rand() < 0.5 ? 'function' : 'meaning';
@@ -128,7 +143,7 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
   let fresh = [];
   if (track) {
     const t = TRACK_BY_ID.get(track);
-    const ids = track === 'notebook' || track === 'photos' ? extra.map((e) => e.id) : t?.ids || [];
+    const ids = track === 'notebook' ? extra.map((e) => e.id) : t?.ids || [];
     fresh = ids.filter((id) => !cards[id]).slice(0, t?.maxNew ?? maxNew).map(lookup).filter(Boolean);
   }
 

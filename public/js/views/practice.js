@@ -15,7 +15,6 @@ import { speak, stop, canListen, listen } from '../speech.js';
 import { checkForm, TENSES, PERSONS } from '../conjugate.js';
 import { enter, pop, shake, swapIn } from '../anim.js';
 import { hydratePhotos } from '../photos.js';
-import { isDue } from '../srs.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, plural } from '../ui.js';
 
 export function renderPractice() {
@@ -64,34 +63,15 @@ export function renderPractice() {
       .join('')}</div>`,
     )
     .join('')}
-  ${photoRow()}
   <h2 class="section-title">My notebook</h2>
   <div class="list">${nb ? `<a class="list-row track" href="#/practice/go?track=notebook"><span class="fn-dot"></span><div><strong>Phrases I collected</strong><span>${plural(nb, 'phrase')}, ${nbNew} new</span></div><span class="pill">${nbNew ? `Learn ${Math.min(5, nbNew)}` : 'Review'}</span></a>` : '<p class="empty">Save phrases from dialogues and the coach to practise them here.</p>'}</div>`;
   return { html };
 }
 
-function photoRow() {
-  const items = state.notebook.filter((n) => n.photo);
-  if (!items.length) return '';
-  const due = items.filter((n) => state.cards[n.id] && isDue(state.cards[n.id])).length;
-  const fresh = items.filter((n) => !state.cards[n.id]).length;
-  return `<h2 class="section-title">Photo cards</h2>
-  <div class="list"><a class="list-row track" href="#/practice/go?track=photos"><span class="fn-dot"></span><div><strong>Name what you see</strong><span>${plural(items.length, 'photo card')}${due ? `, ${due} due` : ''}${fresh ? `, ${fresh} new` : ''} · works offline</span></div><span class="pill">${due || fresh ? 'Practise' : 'Review'}</span></a></div>`;
-}
-
 export function renderSession(query) {
   const track = query.get('track');
-  let extra = state.notebook.map(notebookItem);
-  let cards = state.cards;
-  let maxNew;
-  if (track === 'photos') {
-    // Just the photo cards: their reviews that are due, and a few new ones.
-    extra = extra.filter((e) => e.photo);
-    const ids = new Set(extra.map((e) => e.id));
-    cards = Object.fromEntries(Object.entries(state.cards).filter(([id]) => ids.has(id)));
-    maxNew = 8;
-  }
-  const steps = buildSession({ cards, track, extra, maxNew, priorities: track === 'photos' ? [] : priorityIds(state) });
+  const extra = state.notebook.map(notebookItem);
+  const steps = buildSession({ cards: state.cards, track, extra, priorities: priorityIds(state) });
   return {
     html: playerHtml(),
     bind: (root) =>
@@ -174,7 +154,7 @@ export function mountPlayer(root, steps, { exit = '#/', empty = '', renderers = 
       if (g > 0) stats.right += 1;
       ctx.xp(g > 0 ? 2 : 1);
       if (g === 0) {
-        const type = step.item.kind === 'conj' ? step.type : step.item.photo ? 'photo' : step.item.kind === 'upgrade' ? 'upgrade' : step.item.en ? 'meaning' : 'speak';
+        const type = step.item.kind === 'conj' ? step.type : step.type?.startsWith('photo') ? 'photo' : step.item.kind === 'upgrade' ? 'upgrade' : step.item.en ? 'meaning' : 'speak';
         const retry = { ...makeQuestion(step.item, type), retry: true };
         steps.splice(Math.min(steps.length, i + 3), 0, retry);
       }

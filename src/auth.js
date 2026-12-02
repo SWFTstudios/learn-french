@@ -91,11 +91,11 @@ async function verifiedSession(env, request, url, userId, now) {
   ]);
   const fresh = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
   const token = await createSession(env, userId, request, now);
-  return signedIn(fresh, token, url, now);
+  return signedIn(env, fresh, token, url, now);
 }
 
-function signedIn(user, token, url, now) {
-  return json({ ok: true, user: publicUser(user, now), entitlement: entitlement(user, now) }, 200, token ? { 'Set-Cookie': sessionCookie(token, url) } : {});
+function signedIn(env, user, token, url, now) {
+  return json({ ok: true, user: publicUser(user, now), entitlement: entitlement(user, now, env) }, 200, token ? { 'Set-Cookie': sessionCookie(token, url) } : {});
 }
 
 async function body(request) {
@@ -158,7 +158,7 @@ export const authRoutes = {
       return json({ ok: true, needsVerification: true });
     }
     await env.DB.prepare('UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?').bind(now, user.id).run();
-    return signedIn(user, await createSession(env, user.id, request, now), url, now);
+    return signedIn(env, user, await createSession(env, user.id, request, now), url, now);
   },
 
   async forgot(env, request, url, now) {
@@ -229,7 +229,7 @@ export async function deleteUserData(env, userId) {
 export async function me(env, request, now = Date.now()) {
   const user = await getSessionUser(env, request, now);
   if (!user) return json({ user: null });
-  const ent = entitlement(user, now);
+  const ent = entitlement(user, now, env);
   const today = await dayTotals(env, utcDay(now), user.id);
   const month = await monthTotals(env, user.id, now);
   const profile = await env.DB.prepare('SELECT level, xp_total, cards_learned, vocab_size, last_sync_at FROM profiles WHERE user_id = ?').bind(user.id).first();

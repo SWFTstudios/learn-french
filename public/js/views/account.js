@@ -92,7 +92,7 @@ function planHtml() {
       <p class="muted">The AI features are paused. Everything else keeps working, and all your progress and vocabulary stay saved and synced. Paid plans for the AI coach are coming soon.</p>
     </section>`;
   }
-  return `<section class="card plan"><div class="card-head"><h3>${icon('sparkle')} AI coach</h3><span class="chip">${e.state === 'pro' ? 'Pro' : 'Credit'}</span></div><p class="muted">Everything is switched on.</p></section>`;
+  return `<section class="card plan"><div class="card-head"><h3>${icon('sparkle')} AI coach</h3><span class="chip">${e.state === 'admin' ? 'Admin' : e.state === 'pro' ? 'Pro' : 'Credit'}</span></div><p class="muted">Everything is switched on.</p></section>`;
 }
 
 function syncText() {
