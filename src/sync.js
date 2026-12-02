@@ -5,7 +5,8 @@
 import { HttpError, json, readJson } from './http.js';
 import { mergeState, sanitizeState, canon, summarize } from '../public/js/merge.js';
 import { utcDay } from './usage.js';
-import { summarizeProgress, clientDay } from '../public/js/friend-progress.js';
+import { clientDay } from '../public/js/friend-progress.js';
+import { recordSocialProgress } from './feed.js';
 
 const MAX_BODY = 3 * 1024 * 1024;
 const SNAPSHOTS_KEPT = 14;
@@ -28,17 +29,10 @@ async function saveProfile(env, userId, state, rev, bytes, now) {
   ).bind(userId, s.level, s.nativeLanguage, s.xpTotal, s.cardsLearned, s.vocabSize, rev, bytes, now).run();
 }
 
-// The small summary friends can see (if the learner shares it). Worked out from the merged
-// progress on every sync, so friends never need the progress document itself.
-export async function saveProgressSummary(env, userId, state, day, now) {
-  const p = summarizeProgress(state, day);
-  await env.DB.prepare(
-    `INSERT INTO progress_summary (user_id, share, as_of, last_day, run, best, level, week, known, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET share = excluded.share, as_of = excluded.as_of, last_day = excluded.last_day, run = excluded.run,
-       best = excluded.best, level = excluded.level, week = excluded.week, known = excluded.known, updated_at = excluded.updated_at`,
-  ).bind(userId, p.share ? 1 : 0, p.asOf, p.lastDay, p.run, p.best, p.level, JSON.stringify(p.week), p.known, now).run();
-}
+// The small summary friends can see (if the learner shares it), the words they can browse and
+// the activity feed. Worked out from the merged progress on every sync (src/feed.js), so
+// friends never need the progress document itself.
+export const saveProgressSummary = recordSocialProgress;
 
 // A dated copy once a day, so a bad merge or accidental reset can always be undone.
 async function snapshotDaily(env, userId, text, now) {

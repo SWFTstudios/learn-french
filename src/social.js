@@ -14,13 +14,26 @@
 //   POST /api/rooms/<id>/messages     send a message (XP for effort is worked out here)
 //   POST /api/rooms/<id>/read         mark the conversation read
 //   POST /api/rooms/<id>/remove       remove the friend (and optionally block them)
+//   GET  /api/rooms/<id>/words        the friend's words, if they share them (see feed.js)
+//
+// Group chats (room ids start with "g-"; the same room routes work for them):
+//   POST /api/groups                  { name, members: [friend room ids] } a new group with some of your friends
+//   POST /api/rooms/<g>/rename        rename it
+//   POST /api/rooms/<g>/add           { members: [friend room ids] } add some of your friends
+//   POST /api/rooms/<g>/leave         leave it (the last one out deletes it)
+//
+// Messages are 'text', 'topic' (a suggested topic), 'words' (a list of words shared to learn:
+// { title, words: [{ fr, en }] }) and, in groups, 'event' (someone joined, left, renamed it).
+//
+// The activity feed is in feed.js (GET /api/feed, POST /api/feed/cheer).
 //
 // The AI coaching on a message (and reply ideas) are AI routes in peer.js: they go through
 // the same gate, limits and billing as the coach.
 //
 // Consent: a conversation exists only between two people who are friends, and a friendship
 // is only ever made by the invited person accepting an invite (the inviter consented by making
-// it). Every room route checks the friendship first (roomFor).
+// it). Every room route checks the friendship (or group membership) first (roomFor). You can
+// only put your own friends in a group.
 //
 // Error codes are stable strings the app turns into friendly text.
 
@@ -30,6 +43,7 @@ import { sendInviteEmail } from './mail.js';
 import { normalizeEmail, checkEmail } from './auth.js';
 import { messageXp } from '../public/js/xp.js';
 import { presentProgress, clientDay } from '../public/js/friend-progress.js';
+import { feedRoutes, friendWords, deleteFeedStatements } from './feed.js';
 
 export const LIMITS = {
   text: 600, // characters per message
@@ -38,6 +52,11 @@ export const LIMITS = {
   page: 200, // messages per poll
   emailsPerDay: 10,
   openInvites: 50, // invites waiting for an answer at once
+  shareWords: 50, // words in one shared list
+  shareTitle: 60,
+  groups: 50, // groups one learner can be in
+  groupMembers: 20,
+  groupName: 40,
 };
 
 export const INVITE_TTL = 14 * 24 * 60 * 60 * 1000;
@@ -102,23 +121,40 @@ const parseWeek = (raw) => {
 const progressFrom = (r, day) =>
   r && r.share ? presentProgress({ share: r.share, asOf: r.as_of, lastDay: r.last_day, run: r.run, best: r.best, level: r.level, week: parseWeek(r.week), known: r.known }, day) : null;
 
-// --- Rooms (a friendship is the conversation between two people) ------------------------
+// --- Rooms: a friendship (the conversation between two people) or a group ----------------------
 
 const pair = (x, y) => (x < y ? [x, y] : [y, x]);
+export const isGroupId = (id) => String(id || '').startsWith('g-');
 
-// The room, from `userId`'s side, or a 404 if they aren't in it.
+// The room, from `userId`'s side, or a 404 if they aren't in it. Friend rooms keep their
+// messages in `messages`, groups in `group_messages` (same columns).
 async function roomFor(env, roomId, userId) {
-  const f = await env.DB.prepare('SELECT * FROM friendships WHERE id = ?').bind(String(roomId || '')).first();
+  const id = String(roomId || '');
+  if (isGroupId(id)) {
+    const g = await env.DB.prepare('SELECT g.*, m.read_at AS my_read_at FROM chat_groups g JOIN group_members m ON m.group_id = g.id AND m.user_id = ? WHERE g.id = ?').bind(userId, id).first();
+    if (!g) throw new HttpError(404, 'no-room');
+    return { ...g, group: true, table: 'group_messages', myReadAt: g.my_read_at };
+  }
+  const f = await env.DB.prepare('SELECT * FROM friendships WHERE id = ?').bind(id).first();
   if (!f || (f.user_a !== userId && f.user_b !== userId)) throw new HttpError(404, 'no-room');
   const mineA = f.user_a === userId;
   return {
     ...f,
+    group: false,
+    table: 'messages',
     friendId: mineA ? f.user_b : f.user_a,
     myReadAt: mineA ? f.a_read_at : f.b_read_at,
     friendReadAt: mineA ? f.b_read_at : f.a_read_at,
     readColumn: mineA ? 'a_read_at' : 'b_read_at',
   };
 }
+
+const markRead = (env, room, userId, at) =>
+  room.group
+    ? env.DB.prepare('UPDATE group_members SET read_at = ? WHERE group_id = ? AND user_id = ?').bind(at, room.id, userId)
+    : env.DB.prepare(`UPDATE friendships SET ${room.readColumn} = ? WHERE id = ?`).bind(at, room.id);
+
+const touchRoom = (env, room, at) => env.DB.prepare(`UPDATE ${room.group ? 'chat_groups' : 'friendships'} SET last_message_at = ? WHERE id = ?`).bind(at, room.id);
 
 const parseCoach = (raw) => {
   try {
@@ -128,8 +164,35 @@ const parseCoach = (raw) => {
   }
 };
 
+// A shared word list, as stored in a 'words' message: { title, words: [{ fr, en }] }.
+export function cleanWordShare(body) {
+  const title = String(body.title ?? '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.shareTitle);
+  const seen = new Set();
+  const words = [];
+  for (const w of Array.isArray(body.words) ? body.words : []) {
+    const frText = String(w?.fr ?? '').replace(/\s+/g, ' ').trim();
+    const en = String(w?.en ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!frText || frText.length > 80 || seen.has(frText.toLowerCase())) continue;
+    seen.add(frText.toLowerCase());
+    words.push(en ? { fr: frText, en } : { fr: frText });
+    if (words.length >= LIMITS.shareWords) break;
+  }
+  if (!words.length) throw new HttpError(400, 'empty');
+  return { title, words };
+}
+
+const parseShare = (text) => {
+  try {
+    const v = JSON.parse(text);
+    return { title: String(v.title || ''), words: Array.isArray(v.words) ? v.words : [] };
+  } catch {
+    return { title: '', words: [] };
+  }
+};
+
 // What one person sees of a message. Corrections are private: your friend sees your words
-// and the conversation moves you used, never the feedback on them.
+// and the conversation moves you used, never the feedback on them. In groups, `by` is the
+// sender's name.
 export function shapeMessage(row, viewerId) {
   const mine = row.sender === viewerId;
   const c = parseCoach(row.coach);
@@ -138,17 +201,32 @@ export function shapeMessage(row, viewerId) {
     coach = { moves: c.moves || [] };
     if (mine) Object.assign(coach, { xp: c.xp ?? null, why: c.why || [], feedback: c.feedback || null, upgrade: c.upgrade || null, evidence: c.evidence || [], coached: !!c.coached });
   }
-  return { id: row.id, mine, kind: row.kind, text: row.text, at: row.created_at, updatedAt: row.updated_at, coach };
+  const out = { id: row.id, mine, kind: row.kind, text: row.text, at: row.created_at, updatedAt: row.updated_at, coach };
+  if (row.kind === 'words') Object.assign(out, parseShare(row.text), { text: '' });
+  if (row.sender_name !== undefined) out.by = mine ? 'You' : row.sender_name || 'A Parlons learner';
+  return out;
 }
 
-export async function getMessageRow(env, roomId, messageId) {
-  return env.DB.prepare('SELECT * FROM messages WHERE id = ? AND room_id = ?').bind(String(messageId || ''), roomId).first();
+// One line for a conversation list.
+const preview = (kind, text) => {
+  if (!text) return null;
+  if (kind === 'words') {
+    const n = parseShare(text).words.length;
+    return `Shared ${n} word${n === 1 ? '' : 's'}`;
+  }
+  return String(text).slice(0, 80);
+};
+
+const selectMessages = (room) => (room.group ? `SELECT m.*, p.display_name AS sender_name FROM group_messages m LEFT JOIN profiles p ON p.user_id = m.sender` : 'SELECT m.* FROM messages m');
+
+export async function getMessageRow(env, room, messageId) {
+  return env.DB.prepare(`${selectMessages(room)} WHERE m.id = ? AND m.room_id = ?`).bind(String(messageId || ''), room.id).first();
 }
 
 // The conversation up to a message (not including it), oldest first: used for XP and the AI's
 // context. Messages sent in the same millisecond count as earlier, so nothing is skipped.
-export async function contextBefore(env, roomId, upTo, limit = 12) {
-  const { results } = await env.DB.prepare('SELECT * FROM messages WHERE room_id = ? AND created_at <= ? AND id != ? ORDER BY created_at DESC, rowid DESC LIMIT ?').bind(roomId, upTo.created_at, upTo.id || '', limit).all();
+export async function contextBefore(env, room, upTo, limit = 12) {
+  const { results } = await env.DB.prepare(`${selectMessages(room)} WHERE m.room_id = ? AND m.created_at <= ? AND m.id != ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?`).bind(room.id, upTo.created_at, upTo.id || '', limit).all();
   return (results || []).reverse();
 }
 
@@ -156,15 +234,48 @@ export const roomForUser = roomFor;
 
 // --- Routes ---------------------------------------------------------------------------------
 
+async function groupsOf(env, me) {
+  const { results } = await env.DB.prepare(
+    `SELECT g.id, g.name, g.owner, g.created_at, g.last_message_at,
+       (SELECT COUNT(*) FROM group_messages m WHERE m.room_id = g.id AND m.sender != ?1 AND m.kind != 'event' AND m.created_at > gm.read_at) AS unread,
+       (SELECT m.text FROM group_messages m WHERE m.room_id = g.id AND m.kind != 'event' ORDER BY m.created_at DESC LIMIT 1) AS last_text,
+       (SELECT m.kind FROM group_messages m WHERE m.room_id = g.id AND m.kind != 'event' ORDER BY m.created_at DESC LIMIT 1) AS last_kind,
+       (SELECT CASE WHEN m.sender = ?1 THEN 'You' ELSE p.display_name END FROM group_messages m LEFT JOIN profiles p ON p.user_id = m.sender WHERE m.room_id = g.id AND m.kind != 'event' ORDER BY m.created_at DESC LIMIT 1) AS last_by
+     FROM group_members gm JOIN chat_groups g ON g.id = gm.group_id
+     WHERE gm.user_id = ?1
+     ORDER BY COALESCE(g.last_message_at, g.created_at) DESC`,
+  ).bind(me).all();
+  const rows = results || [];
+  const members = new Map();
+  if (rows.length) {
+    const { results: ms } = await env.DB.prepare(
+      `SELECT gm.group_id, gm.user_id = ?1 AS me, p.display_name AS name FROM group_members gm LEFT JOIN profiles p ON p.user_id = gm.user_id
+       WHERE gm.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?1) ORDER BY gm.joined_at`,
+    ).bind(me).all();
+    for (const m of ms || []) if (!m.me) members.set(m.group_id, [...(members.get(m.group_id) || []), m.name || 'A Parlons learner']);
+  }
+  return rows.map((r) => ({
+    room: r.id,
+    name: r.name,
+    members: members.get(r.id) || [],
+    since: r.created_at,
+    lastAt: r.last_message_at || null,
+    lastText: preview(r.last_kind, r.last_text),
+    lastBy: r.last_by || null,
+    unread: r.unread || 0,
+  }));
+}
+
 async function overview(env, user, url, now) {
   const me = user.id;
   const day = clientDay(url.searchParams.get('today'), now);
   const { results } = await env.DB.prepare(
     `SELECT f.id, f.created_at, f.last_message_at, p.display_name AS name,
-       s.share, s.as_of, s.last_day, s.run, s.best, s.level, s.week, s.known,
+       s.share, s.as_of, s.last_day, s.run, s.best, s.level, s.week, s.known, s.share_words,
        (SELECT COUNT(*) FROM messages m WHERE m.room_id = f.id AND m.sender != ?1
           AND m.created_at > CASE WHEN f.user_a = ?1 THEN f.a_read_at ELSE f.b_read_at END) AS unread,
        (SELECT m.text FROM messages m WHERE m.room_id = f.id ORDER BY m.created_at DESC LIMIT 1) AS last_text,
+       (SELECT m.kind FROM messages m WHERE m.room_id = f.id ORDER BY m.created_at DESC LIMIT 1) AS last_kind,
        (SELECT m.sender = ?1 FROM messages m WHERE m.room_id = f.id ORDER BY m.created_at DESC LIMIT 1) AS last_mine
      FROM friendships f
      LEFT JOIN profiles p ON p.user_id = (CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END)
@@ -173,20 +284,24 @@ async function overview(env, user, url, now) {
      ORDER BY COALESCE(f.last_message_at, f.created_at) DESC`,
   ).bind(me).all();
   const name = await nameOf(env, me);
+  const groups = await groupsOf(env, me);
+  const friends = (results || []).map((r) => ({
+    room: r.id,
+    name: r.name || 'A Parlons learner',
+    since: r.created_at,
+    lastAt: r.last_message_at || null,
+    lastText: preview(r.last_kind, r.last_text),
+    lastMine: !!r.last_mine,
+    unread: r.unread || 0,
+    progress: progressFrom(r, day), // null: not shared, or nothing synced yet
+    sharesWords: !!(r.share && r.share_words),
+  }));
   return {
     me: { name },
     invites: name ? await pendingInvites(env, me, now) : [],
-    friends: (results || []).map((r) => ({
-      room: r.id,
-      name: r.name || 'A Parlons learner',
-      since: r.created_at,
-      lastAt: r.last_message_at || null,
-      lastText: r.last_text ? String(r.last_text).slice(0, 80) : null,
-      lastMine: !!r.last_mine,
-      unread: r.unread || 0,
-      progress: progressFrom(r, day), // null: not shared, or nothing synced yet
-    })),
-    unread: (results || []).reduce((n, r) => n + (r.unread || 0), 0),
+    friends,
+    groups,
+    unread: friends.reduce((n, f) => n + f.unread, 0) + groups.reduce((n, g) => n + g.unread, 0),
   };
 }
 
@@ -281,41 +396,96 @@ export async function invitePreview(env, url, now = Date.now()) {
   return json({ name: row.name || 'A Parlons learner' });
 }
 
+// Group members, as the people in it see them.
+async function membersOf(env, groupId, me) {
+  const { results } = await env.DB.prepare('SELECT gm.user_id, gm.read_at, gm.joined_at, p.display_name AS name FROM group_members gm LEFT JOIN profiles p ON p.user_id = gm.user_id WHERE gm.group_id = ? ORDER BY gm.joined_at').bind(groupId).all();
+  return (results || []).map((m) => ({ name: m.user_id === me ? 'You' : m.name || 'A Parlons learner', me: m.user_id === me, readAt: m.read_at }));
+}
+
+// Friends named by their room ids (the app never sees other people's user ids). Unknown or
+// someone else's rooms are skipped.
+async function friendsByRoom(env, me, rooms) {
+  const ids = [...new Set((Array.isArray(rooms) ? rooms : []).map(String))].filter((r) => !isGroupId(r)).slice(0, LIMITS.groupMembers);
+  if (!ids.length) return [];
+  const { results } = await env.DB.prepare(`SELECT user_a, user_b FROM friendships WHERE id IN (${ids.map(() => '?').join(',')}) AND (user_a = ? OR user_b = ?)`).bind(...ids, me, me).all();
+  return (results || []).map((f) => (f.user_a === me ? f.user_b : f.user_a));
+}
+
+export function cleanGroupName(v) {
+  const name = String(v ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (name.length < 1 || name.length > LIMITS.groupName || /\b(?:https?|www)\b/i.test(name) || /[<>]/.test(name)) throw new HttpError(400, 'bad-group-name');
+  return name;
+}
+
+const eventMessage = (env, room, userId, text, now) =>
+  env.DB.prepare("INSERT INTO group_messages (id, room_id, sender, kind, text, created_at, updated_at) VALUES (?, ?, ?, 'event', ?, ?, ?)").bind(newId(), room.id, userId, text, now, now);
+
+const groupRoutes = {
+  // A new group: a name and some of your friends (by their room ids).
+  async 'POST '(env, request, url, user, now) {
+    const body = await readJson(request, 8 * 1024);
+    const myName = await needName(env, user.id);
+    const name = cleanGroupName(body.name);
+    const members = await friendsByRoom(env, user.id, body.members);
+    if (!members.length) throw new HttpError(400, 'group-needs-friends');
+    const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM group_members WHERE user_id = ?').bind(user.id).first();
+    if ((count?.n || 0) >= LIMITS.groups) throw new HttpError(400, 'too-many-groups');
+    const id = `g-${newId()}`;
+    const room = { id, group: true };
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO chat_groups (id, name, owner, created_at, last_message_at) VALUES (?, ?, ?, ?, ?)').bind(id, name, user.id, now, now),
+      ...[user.id, ...members].slice(0, LIMITS.groupMembers).map((m) => env.DB.prepare('INSERT OR IGNORE INTO group_members (group_id, user_id, joined_at, read_at, added_by) VALUES (?, ?, ?, ?, ?)').bind(id, m, now, m === user.id ? now : 0, user.id)),
+      eventMessage(env, room, user.id, `${myName} started the group “${name}”`, now),
+    ]);
+    return { room: id, name };
+  },
+};
+
 const roomRoutes = {
   // Messages changed since `since` (ms). Without it, the latest page.
   async 'GET '(env, request, url, user, now, room) {
     const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
+    const sel = selectMessages(room);
     const q = since
-      ? env.DB.prepare('SELECT * FROM messages WHERE room_id = ? AND updated_at >= ? ORDER BY created_at ASC, rowid ASC LIMIT ?').bind(room.id, since, LIMITS.page)
-      : env.DB.prepare('SELECT * FROM (SELECT *, rowid AS seq FROM messages WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?) ORDER BY created_at ASC, seq ASC').bind(room.id, LIMITS.page);
+      ? env.DB.prepare(`${sel} WHERE m.room_id = ? AND m.updated_at >= ? ORDER BY m.created_at ASC, m.rowid ASC LIMIT ?`).bind(room.id, since, LIMITS.page)
+      : env.DB.prepare(`SELECT * FROM (${sel.replace('SELECT m.*', 'SELECT m.*, m.rowid AS seq')} WHERE m.room_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?) ORDER BY created_at ASC, seq ASC`).bind(room.id, LIMITS.page);
     const { results } = await q.all();
     let readAt = room.myReadAt;
     if (url.searchParams.get('read') === '1') {
       readAt = now;
-      await env.DB.prepare(`UPDATE friendships SET ${room.readColumn} = ? WHERE id = ?`).bind(now, room.id).run();
+      await markRead(env, room, user.id, now).run();
     }
-    const shared = await env.DB.prepare('SELECT * FROM progress_summary WHERE user_id = ? AND share = 1').bind(room.friendId).first();
-    return {
-      room: room.id,
-      friend: { name: (await nameOf(env, room.friendId)) || 'A Parlons learner', readAt: room.friendReadAt, progress: progressFrom(shared, clientDay(url.searchParams.get('today'), now)) },
-      messages: (results || []).map((r) => shapeMessage(r, user.id)),
-      readAt,
-      now, // the next poll asks for changes since this moment
-    };
+    const out = { room: room.id, messages: (results || []).map((r) => shapeMessage(r, user.id)), readAt, now }; // the next poll asks for changes since `now`
+    if (room.group) {
+      out.group = { name: room.name, owner: room.owner === user.id, members: await membersOf(env, room.id, user.id) };
+    } else {
+      const shared = await env.DB.prepare('SELECT * FROM progress_summary WHERE user_id = ? AND share = 1').bind(room.friendId).first();
+      out.friend = {
+        name: (await nameOf(env, room.friendId)) || 'A Parlons learner',
+        readAt: room.friendReadAt,
+        progress: progressFrom(shared, clientDay(url.searchParams.get('today'), now)),
+        sharesWords: !!(shared && shared.share_words),
+      };
+    }
+    return out;
   },
 
   async 'POST messages'(env, request, url, user, now, room) {
-    const body = await readJson(request, 8 * 1024);
-    const kind = body.kind === 'topic' ? 'topic' : 'text';
-    const text = String(body.text ?? '').replace(/\r\n?/g, '\n').trim();
-    if (!text) throw new HttpError(400, 'empty');
-    if (text.length > (kind === 'topic' ? LIMITS.topic : LIMITS.text)) throw new HttpError(400, 'too-long');
+    const body = await readJson(request, 16 * 1024);
+    const kind = ['topic', 'words'].includes(body.kind) ? body.kind : 'text';
+    let text;
+    if (kind === 'words') text = JSON.stringify(cleanWordShare(body));
+    else {
+      text = String(body.text ?? '').replace(/\r\n?/g, '\n').trim();
+      if (!text) throw new HttpError(400, 'empty');
+      if (text.length > (kind === 'topic' ? LIMITS.topic : LIMITS.text)) throw new HttpError(400, 'too-long');
+    }
 
     // XP for effort is worked out here, so it shows on every device. The AI coaching (if the
     // learner has it) can add to it afterwards; see peer.js.
     let coach = null;
     if (kind === 'text') {
-      const before = await contextBefore(env, room.id, { created_at: now }, 12);
+      const before = await contextBefore(env, room, { created_at: now }, 12);
       const previous = before.filter((m) => m.sender === user.id && m.kind === 'text').map((m) => m.text);
       const earnedToday = Math.max(0, Math.min(10_000, Number(body.earnedToday) || 0));
       const score = messageXp({ text, previous, suggestions: body.usedIdea ? [text] : [], earnedToday });
@@ -323,34 +493,92 @@ const roomRoutes = {
     }
     const id = newId();
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO messages (id, room_id, sender, kind, text, created_at, updated_at, coach) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, room.id, user.id, kind, text, now, now, coach ? JSON.stringify(coach) : null),
-      // Sending also means you've read everything before it.
-      env.DB.prepare(`UPDATE friendships SET last_message_at = ?, ${room.readColumn} = ? WHERE id = ?`).bind(now, now, room.id),
+      env.DB.prepare(`INSERT INTO ${room.table} (id, room_id, sender, kind, text, created_at, updated_at, coach) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, room.id, user.id, kind, text, now, now, coach ? JSON.stringify(coach) : null),
+      touchRoom(env, room, now),
+      markRead(env, room, user.id, now), // sending also means you've read everything before it
     ]);
-    return { message: shapeMessage({ id, room_id: room.id, sender: user.id, kind, text, created_at: now, updated_at: now, coach: coach && JSON.stringify(coach) }, user.id) };
+    const row = { id, room_id: room.id, sender: user.id, kind, text, created_at: now, updated_at: now, coach: coach && JSON.stringify(coach) };
+    if (room.group) row.sender_name = null;
+    return { message: shapeMessage(row, user.id) };
   },
 
   async 'POST read'(env, request, url, user, now, room) {
-    await env.DB.prepare(`UPDATE friendships SET ${room.readColumn} = ? WHERE id = ?`).bind(now, room.id).run();
+    await markRead(env, room, user.id, now).run();
     return { ok: true, readAt: now };
+  },
+
+  // A friend's words (from My words), if they share them. Friend rooms only: being in a group
+  // with someone doesn't show you their words.
+  async 'GET words'(env, request, url, user, now, room) {
+    if (room.group) throw new HttpError(404, 'Not found');
+    return { name: (await nameOf(env, room.friendId)) || 'A Parlons learner', ...(await friendWords(env, room.friendId)) };
   },
 
   // Remove a friend: the conversation goes for both of you. With `block`, they can't add you again.
   async 'POST remove'(env, request, url, user, now, room) {
+    if (room.group) throw new HttpError(404, 'Not found');
     const { block } = await readJson(request, 1024);
     const stmts = [env.DB.prepare('DELETE FROM messages WHERE room_id = ?').bind(room.id), env.DB.prepare('DELETE FROM friendships WHERE id = ?').bind(room.id)];
     if (block) stmts.push(env.DB.prepare('INSERT OR IGNORE INTO blocks (blocker, blocked, created_at) VALUES (?, ?, ?)').bind(user.id, room.friendId, now));
     await env.DB.batch(stmts);
     return { ok: true };
   },
+
+  // Groups: rename, add your friends, leave.
+  async 'POST rename'(env, request, url, user, now, room) {
+    if (!room.group) throw new HttpError(404, 'Not found');
+    const { name: raw } = await readJson(request, 2048);
+    const name = cleanGroupName(raw);
+    const me = await needName(env, user.id);
+    await env.DB.batch([env.DB.prepare('UPDATE chat_groups SET name = ? WHERE id = ?').bind(name, room.id), eventMessage(env, room, user.id, `${me} renamed the group “${name}”`, now)]);
+    return { ok: true, name };
+  },
+
+  async 'POST add'(env, request, url, user, now, room) {
+    if (!room.group) throw new HttpError(404, 'Not found');
+    const { members: rooms } = await readJson(request, 8 * 1024);
+    const me = await needName(env, user.id);
+    const candidates = await friendsByRoom(env, user.id, rooms);
+    const { results: current } = await env.DB.prepare('SELECT user_id FROM group_members WHERE group_id = ?').bind(room.id).all();
+    const inGroup = new Set((current || []).map((r) => r.user_id));
+    const adding = candidates.filter((id) => !inGroup.has(id)).slice(0, Math.max(0, LIMITS.groupMembers - inGroup.size));
+    if (!adding.length) throw new HttpError(400, candidates.length ? 'group-full' : 'group-needs-friends');
+    const names = await Promise.all(adding.map(async (id) => (await nameOf(env, id)) || 'a friend'));
+    await env.DB.batch([
+      ...adding.map((id) => env.DB.prepare('INSERT OR IGNORE INTO group_members (group_id, user_id, joined_at, read_at, added_by) VALUES (?, ?, ?, 0, ?)').bind(room.id, id, now, user.id)),
+      eventMessage(env, room, user.id, `${me} added ${names.join(', ')}`, now),
+      touchRoom(env, room, now),
+    ]);
+    return { ok: true, added: names };
+  },
+
+  // Leave a group. The last one out deletes it.
+  async 'POST leave'(env, request, url, user, now, room) {
+    if (!room.group) throw new HttpError(404, 'Not found');
+    await readJson(request, 1024);
+    const me = (await nameOf(env, user.id)) || 'Someone';
+    const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM group_members WHERE group_id = ? AND user_id != ?').bind(room.id, user.id).first();
+    if (!left?.n) {
+      await env.DB.batch([env.DB.prepare('DELETE FROM group_messages WHERE room_id = ?').bind(room.id), env.DB.prepare('DELETE FROM group_members WHERE group_id = ?').bind(room.id), env.DB.prepare('DELETE FROM chat_groups WHERE id = ?').bind(room.id)]);
+      return { ok: true, deleted: true };
+    }
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM group_members WHERE group_id = ? AND user_id = ?').bind(room.id, user.id),
+      // Whoever made it is gone: the longest-standing member looks after it now.
+      env.DB.prepare('UPDATE chat_groups SET owner = (SELECT user_id FROM group_members WHERE group_id = ?1 ORDER BY joined_at, rowid LIMIT 1) WHERE id = ?1 AND owner = ?2').bind(room.id, user.id),
+      eventMessage(env, room, user.id, `${me} left the group`, now),
+    ]);
+    return { ok: true };
+  },
 };
 
-// Entry point for /api/friends… and /api/rooms/… (the caller has checked the session).
+// Entry point for /api/friends…, /api/rooms/…, /api/groups and /api/feed… (the caller has checked the session).
 export async function handleSocial(env, request, url, user, now = Date.now()) {
-  const parts = url.pathname.split('/').filter(Boolean); // ['api', 'friends' | 'rooms', …]
+  const parts = url.pathname.split('/').filter(Boolean); // ['api', 'friends' | 'rooms' | 'groups' | 'feed', …]
   let result;
-  if (parts[1] === 'friends') {
-    const route = friendsRoutes[`${request.method} ${parts[2] || ''}`];
+  const flat = { friends: friendsRoutes, groups: groupRoutes, feed: feedRoutes }[parts[1]];
+  if (flat) {
+    const route = flat[`${request.method} ${parts[2] || ''}`];
     if (!route || parts.length > 3) throw new HttpError(404, 'Not found');
     result = await route(env, request, url, user, now);
   } else {
@@ -373,5 +601,11 @@ export function deleteSocialStatements(env, userId) {
     env.DB.prepare('UPDATE invites SET accepted_by = NULL WHERE accepted_by = ?').bind(userId),
     env.DB.prepare('DELETE FROM invite_emails WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM progress_summary WHERE user_id = ?').bind(userId),
+    // Groups: their messages and membership go; a group left empty goes too.
+    env.DB.prepare('DELETE FROM group_messages WHERE sender = ?').bind(userId),
+    env.DB.prepare('DELETE FROM group_members WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM group_messages WHERE room_id NOT IN (SELECT group_id FROM group_members)'),
+    env.DB.prepare('DELETE FROM chat_groups WHERE id NOT IN (SELECT group_id FROM group_members)'),
+    ...deleteFeedStatements(env, userId),
   ];
 }

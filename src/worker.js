@@ -122,13 +122,14 @@ export default {
         return await handleAuth(env, request, url, path.slice('/api/auth/'.length));
       }
 
-      // Friends and their conversations (the AI coaching on them is in AI_ROUTES above).
+      // Friends, groups, the activity feed and conversations (the AI coaching on them is in AI_ROUTES above).
       if (path === '/api/friends/invite') {
         if (!env.DB) throw new HttpError(503, 'off');
         await rateLimit(env.AUTH_LIMITER, clientIp(request));
         return await invitePreview(env, url);
       }
-      if ((path === '/api/friends' || path.startsWith('/api/friends/') || path.startsWith('/api/rooms/')) && !AI_ROUTES[path]) {
+      const socialPath = ['/api/friends', '/api/groups', '/api/feed'].includes(path) || ['/api/friends/', '/api/rooms/', '/api/feed/'].some((p) => path.startsWith(p));
+      if (socialPath && !AI_ROUTES[path]) {
         if (!env.DB) throw new HttpError(503, 'off');
         checkOrigin(request, url);
         const user = await getSessionUser(env, request);
