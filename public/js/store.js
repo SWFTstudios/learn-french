@@ -132,12 +132,19 @@ export const dueCount = (now = Date.now()) => Object.values(state.cards).filter(
 export const learnedCount = () => Object.values(state.cards).filter((c) => c.last != null).length;
 export const masteredCount = () => Object.values(state.cards).filter(isMastered).length;
 
-export function addToNotebook({ fr, en = '', fn = '', context = '', note = '', source = '' }) {
+export function addToNotebook({ fr, en = '', fn = '', context = '', note = '', source = '', photo = '' }) {
   fr = String(fr).trim();
   if (!fr) return null;
   const existing = state.notebook.find((n) => n.fr.toLowerCase() === fr.toLowerCase());
-  if (existing) return existing;
-  const entry = { id: `mine.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, fr, en, fn, context, note, source, created: Date.now() };
+  if (existing) {
+    if (photo) {
+      existing.photo = photo; // the same word saved again with a picture: the card gets the picture
+      existing.updated = Date.now();
+      save();
+    }
+    return existing;
+  }
+  const entry = { id: `mine.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, fr, en, fn, context, note, source, created: Date.now(), ...(photo ? { photo } : {}) };
   state.notebook.unshift(entry);
   save();
   return entry;

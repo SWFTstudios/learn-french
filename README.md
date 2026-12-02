@@ -89,6 +89,8 @@ Tables in `migrations/0005_social.sql`.
 
 **Practice reminders.** Same hourly cron, for people who switched on *Practice reminders*: one short email once they've been away a day, at most one per three days, only between 10:00 and 19:00 UTC (time zones aren't stored), and none to anyone away more than two weeks. It mentions their streak only while it's still alive. Needs migration `0009` and `APP_URL`; without them nothing is sent.
 
+**Photo cards.** Library → Photo cards: take a photo or choose one, add the French word, and practise it like Anki flashcards (`public/js/photos.js`, `views/photocards.js`). Everything works offline: photos are shrunk to about 700 px and kept in this device's IndexedDB (not synced; the word and its schedule sync with the notebook). Definitions cost no AI by default: saving a card asks the shared dictionary library, which is free; *Save definitions* fetches the rest the same way, and only words nobody has looked up are explained by the AI, at most 8 per tap and only when pressed. Every answer is kept on the device and in the shared library, so it's paid for once.
+
 ## Progress: streak calendar and fluency forecast
 
 **Today → your calendar** (or tap the streak).

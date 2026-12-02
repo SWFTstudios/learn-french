@@ -35,6 +35,7 @@ import { enter, transition, countUp, swapIn } from './anim.js';
 import { bindDictionary, bindLibrary, onSingleTap } from './dictionary.js';
 import { bindSelectLookup } from './select-lookup.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
+import { renderPhotoCards, photoCardsSub } from './views/photocards.js';
 import { openStreakCalendar } from './views/streak.js';
 import { seedFromPlacement } from './knowledge.js';
 import { renderInvite, renderRoom, progressPanelHtml } from './views/friends.js';
@@ -264,6 +265,7 @@ const LIB_TABS = [
   { id: 'upgrades', label: 'Say it better', icon: 'sparkle', glow: 'yellow', sub: () => 'Rewrites' },
   { id: 'spoken', label: 'Spoken French', icon: 'wave', glow: 'teal', sub: () => 'Slang & shortcuts' },
   { id: 'mine', label: 'My words', icon: 'layers', glow: 'teal', sub: () => myWordsSub() },
+  { id: 'photos', label: 'Photo cards', icon: 'camera', glow: 'coral', sub: () => photoCardsSub() },
   { id: 'words', label: 'Vocabulary', icon: 'book', glow: 'violet', sub: () => `${WORD_SETS.reduce((n, s) => n + s.items.length, 0)} words` },
   { id: 'notebook', label: 'Notebook', icon: 'bookmark', glow: 'white', sub: () => (state.notebook.length ? plural(state.notebook.length, 'line') + ' kept' : 'Lines you kept') },
   { id: 'structures', label: 'Sentence frames', icon: 'pen', glow: 'blue', sub: () => 'Frame + slot' },
@@ -741,6 +743,7 @@ export function route() {
     else if (tab === 'scenes') html = renderScenes();
     else if (tab === 'dialogues') ({ html, bind } = renderDialogues(libHead('dialogues')));
     else if (tab === 'mine') ({ html, bind } = renderMyWords(libHead('mine'), query));
+    else if (tab === 'photos') ({ html, bind } = renderPhotoCards(libHead('photos')));
     else if (tab === 'moves') [html, bind] = [renderMoves(), bindMoves];
     else if (tab === 'upgrades') html = renderUpgrades();
     else if (tab === 'spoken') html = renderSpoken();

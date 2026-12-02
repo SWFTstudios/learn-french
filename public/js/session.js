@@ -56,6 +56,15 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
     q.answer = q.cloze.answer;
   } else if (type === 'fill') {
     q.answer = item.fill;
+  } else if (type === 'photo') {
+    // Which word is this picture? The other choices are other words of yours, then course words.
+    const mine = pool.filter((o) => o.id !== item.id && o.fr && o.fr !== item.fr && o.photo);
+    const course = pool.filter((o) => o.id !== item.id && o.fr && o.fr !== item.fr && o.kind === 'word' && !o.photo);
+    const wrong = [...sample(mine, 3, rand), ...sample(course, 3, rand)].slice(0, 3);
+    q.options = shuffle([item.fr, ...wrong.map((o) => o.fr)], rand);
+    q.answer = item.fr;
+  } else if (type === 'photo-type') {
+    q.answer = item.fr;
   } else if (type === 'produce') {
     q.answer = item.fr;
   } else if (type === 'conj-pick') {
@@ -75,6 +84,7 @@ export function pickType(item, card, rand = Math.random) {
   if (item.kind === 'conj') return (card?.reps ?? 0) === 0 ? 'conj-pick' : 'conj';
   const reps = card?.reps ?? 0;
   const canCloze = !!clozeOf(item);
+  if (item.photo) return reps === 0 ? 'photo' : reps === 1 ? (rand() < 0.5 ? 'photo' : 'photo-type') : 'photo-type';
   if (item.kind === 'mine') return reps >= 1 && item.en ? 'produce' : item.en ? 'meaning' : 'speak';
   if (reps === 0) {
     if (item.kind === 'pattern') return rand() < 0.5 ? 'function' : 'meaning';
@@ -118,7 +128,7 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
   let fresh = [];
   if (track) {
     const t = TRACK_BY_ID.get(track);
-    const ids = track === 'notebook' ? extra.map((e) => e.id) : t?.ids || [];
+    const ids = track === 'notebook' || track === 'photos' ? extra.map((e) => e.id) : t?.ids || [];
     fresh = ids.filter((id) => !cards[id]).slice(0, t?.maxNew ?? maxNew).map(lookup).filter(Boolean);
   }
 
@@ -145,6 +155,8 @@ export const TYPE_LABEL = {
   meaning: 'What does it mean?',
   function: 'What is this phrase doing?',
   cloze: 'Complete the sentence',
+  photo: 'Which word is this?',
+  'photo-type': 'What is this in French?',
   produce: 'Say it in French',
   speak: 'Say it out loud',
   upgrade: 'Say it better',

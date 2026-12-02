@@ -14,6 +14,8 @@ import { checkTyped } from '../answer.js';
 import { speak, stop, canListen, listen } from '../speech.js';
 import { checkForm, TENSES, PERSONS } from '../conjugate.js';
 import { enter, pop, shake, swapIn } from '../anim.js';
+import { hydratePhotos } from '../photos.js';
+import { isDue } from '../srs.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, plural } from '../ui.js';
 
 export function renderPractice() {
@@ -62,15 +64,34 @@ export function renderPractice() {
       .join('')}</div>`,
     )
     .join('')}
+  ${photoRow()}
   <h2 class="section-title">My notebook</h2>
   <div class="list">${nb ? `<a class="list-row track" href="#/practice/go?track=notebook"><span class="fn-dot"></span><div><strong>Phrases I collected</strong><span>${plural(nb, 'phrase')}, ${nbNew} new</span></div><span class="pill">${nbNew ? `Learn ${Math.min(5, nbNew)}` : 'Review'}</span></a>` : '<p class="empty">Save phrases from dialogues and the coach to practise them here.</p>'}</div>`;
   return { html };
 }
 
+function photoRow() {
+  const items = state.notebook.filter((n) => n.photo);
+  if (!items.length) return '';
+  const due = items.filter((n) => state.cards[n.id] && isDue(state.cards[n.id])).length;
+  const fresh = items.filter((n) => !state.cards[n.id]).length;
+  return `<h2 class="section-title">Photo cards</h2>
+  <div class="list"><a class="list-row track" href="#/practice/go?track=photos"><span class="fn-dot"></span><div><strong>Name what you see</strong><span>${plural(items.length, 'photo card')}${due ? `, ${due} due` : ''}${fresh ? `, ${fresh} new` : ''} · works offline</span></div><span class="pill">${due || fresh ? 'Practise' : 'Review'}</span></a></div>`;
+}
+
 export function renderSession(query) {
   const track = query.get('track');
-  const extra = state.notebook.map(notebookItem);
-  const steps = buildSession({ cards: state.cards, track, extra, priorities: priorityIds(state) });
+  let extra = state.notebook.map(notebookItem);
+  let cards = state.cards;
+  let maxNew;
+  if (track === 'photos') {
+    // Just the photo cards: their reviews that are due, and a few new ones.
+    extra = extra.filter((e) => e.photo);
+    const ids = new Set(extra.map((e) => e.id));
+    cards = Object.fromEntries(Object.entries(state.cards).filter(([id]) => ids.has(id)));
+    maxNew = 8;
+  }
+  const steps = buildSession({ cards, track, extra, maxNew, priorities: track === 'photos' ? [] : priorityIds(state) });
   return {
     html: playerHtml(),
     bind: (root) =>
@@ -153,7 +174,7 @@ export function mountPlayer(root, steps, { exit = '#/', empty = '', renderers = 
       if (g > 0) stats.right += 1;
       ctx.xp(g > 0 ? 2 : 1);
       if (g === 0) {
-        const type = step.item.kind === 'conj' ? step.type : step.item.kind === 'upgrade' ? 'upgrade' : step.item.en ? 'meaning' : 'speak';
+        const type = step.item.kind === 'conj' ? step.type : step.item.photo ? 'photo' : step.item.kind === 'upgrade' ? 'upgrade' : step.item.en ? 'meaning' : 'speak';
         const retry = { ...makeQuestion(step.item, type), retry: true };
         steps.splice(Math.min(steps.length, i + 3), 0, retry);
       }
@@ -273,12 +294,15 @@ export function choices(ctx, { options, answer, onAnswer, label = (o) => fr(o) }
   ctx.stage.append(box);
 }
 
+const photoHtml = (id) => `<figure class="q-photo"><img data-photo="${esc(id)}" alt="The picture to name"></figure>`;
+
 const BUILT_IN = {
   intro(step, ctx) {
     const it = step.item;
     const status = statusOf(state, it.id);
     ctx.stage.innerHTML = `${header(step)}
       <div class="q-card intro" ${it.fn ? `style="${hueStyle(FN_BY_ID.get(it.fn)?.hue ?? 0)}"` : ''}>
+        ${it.photo ? photoHtml(it.photo) : ''}
         <div class="q-fr">${fr(it.fr)} ${playBtn(it.fr)}</div>
         <div class="q-en">${esc(it.en)} ${regBadge(it.reg)}</div>
         ${exHtml(it)}
@@ -287,7 +311,38 @@ const BUILT_IN = {
         ${it.kind === 'upgrade' ? `<p class="note">Instead of <span class="strike">${fr(it.plain)}</span>. Refined: ${fr(it.refined[0])}</p>` : ''}
       </div>`;
     ctx.continueBtn('Got it');
+    if (it.photo) hydratePhotos(ctx.stage);
     speak(it.fr);
+  },
+
+  photo(step, ctx) {
+    const it = step.item;
+    mc(step, ctx, `<p class="q-ask">Which word is this?</p>${photoHtml(it.photo)}${it.en ? `<p class="muted q-gloss">${esc(it.en)}</p>` : ''}`, (o) => fr(o), `<p class="note">${esc(it.note || '')}</p>`);
+    hydratePhotos(ctx.stage, 'The photo is on another device.');
+  },
+  'photo-type'(step, ctx) {
+    const it = step.item;
+    ctx.stage.innerHTML = `${header(step)}<div class="q-card">
+        <p class="q-ask">What is this in French?</p>
+        ${photoHtml(it.photo)}
+        ${it.en ? `<p class="muted q-gloss">${esc(it.en)}</p>` : ''}
+        ${attemptHtml({ placeholder: 'Type it in French (accents optional)…' })}
+      </div>`;
+    hydratePhotos(ctx.stage, 'The photo is on another device.');
+    ctx.bar.innerHTML = `<button class="btn" data-k="dunno">Show me</button><button class="btn primary" data-k="check">Check</button>`;
+    const input = ctx.stage.querySelector('#typed');
+    input.focus({ preventScroll: true });
+    const check = (giveUp) => {
+      if (!giveUp && !input.value.trim()) return input.focus();
+      const res = giveUp ? 'wrong' : checkTyped(input.value, [step.answer]);
+      input.disabled = true;
+      input.classList.add(res === 'wrong' ? 'bad' : 'good');
+      ctx.record(step, res === 'correct' ? 2 : res === 'typo' ? 1 : 0);
+      ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, { fr: it.fr, en: it.en });
+    };
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && !input.disabled && (e.preventDefault(), check()));
+    ctx.bar.querySelector('[data-k="check"]').addEventListener('click', () => check());
+    ctx.bar.querySelector('[data-k="dunno"]').addEventListener('click', () => check(true));
   },
 
   meaning(step, ctx) {

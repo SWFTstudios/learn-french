@@ -75,5 +75,5 @@ export function itemLabel(item) {
 
 // Notebook entries become practice items too.
 export function notebookItem(n) {
-  return { id: n.id, kind: 'mine', fr: n.fr, en: n.en || '', fn: n.fn || '', reg: 'cour', ex: n.context ? { fr: n.context, en: '' } : null, note: n.note || '' };
+  return { id: n.id, kind: 'mine', fr: n.fr, en: n.en || '', fn: n.fn || '', reg: 'cour', ex: n.context ? { fr: n.context, en: '' } : null, note: n.note || '', ...(n.photo ? { photo: n.photo } : {}) };
 }
