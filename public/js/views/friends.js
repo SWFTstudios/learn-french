@@ -32,7 +32,7 @@ import { FN_BY_ID } from '../data/functions.js';
 import { SPEAKING_PROMPTS } from '../data/prompts.js';
 import { xpChip, dictate } from './coach.js';
 import { personAvatar, myProfileHtml, openProfileSheet } from '../profile.js';
-import { hasTip, bubbleTint, tipButtonHtml, tipPanelHtml, markedHtml, editedChipHtml, editFormHtml } from './tip-panel.js';
+import { hasTip, bubbleTint, bubbleTone, tipButtonHtml, tipPanelHtml, markedHtml, editedChipHtml, editFormHtml } from './tip-panel.js';
 import { esc, fr, on, icon, hueStyle, toast, sheet, plural, playBtn } from '../ui.js';
 import { feedCardHtml, loadFeed, bindCheers, wordShareHtml, openWordShare, addSharedWords, shareWordsSheet, newGroupSheet, groupMenu, groupAvatar } from './social-feed.js';
 
@@ -553,7 +553,7 @@ function messageHtml(m, friend, { seen, group = false, ui }) {
   const editing = ui.editing?.id === m.id;
   const tip = hasTip(m);
   const tint = bubbleTint(m);
-  const cls = `bubble${tint ? ' graded' : ''}${tip && !editing ? ' has-tip' : ''}${open ? ' tip-open' : ''}${editing ? ' editing' : ''}`;
+  const cls = `bubble${bubbleTone(m)}${tip && !editing ? ' has-tip' : ''}${open ? ' tip-open' : ''}${editing ? ' editing' : ''}`;
   const style = tint ? ` style="${tint}"` : '';
   const line = `<div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${(open && markedHtml(m)) || highlightHtml(m.text, m.coach?.moves)}</div>`;
   const inner = editing

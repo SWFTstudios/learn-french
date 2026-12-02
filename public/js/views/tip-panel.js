@@ -1,7 +1,7 @@
 // The language tip on a message in a friend chat, as both people see it:
 //
-//   · the bubble takes a faint colour wash that warms from amber to red the less of the message
-//     was right (nothing at all for a clean message);
+//   · the bubble takes a colour from one scale for everyone (blue, green, yellow, orange, red: the
+//     less of the message was right, the hotter), as a soft gradient;
 //   · a small "i" in the bubble's top-right corner opens the tip in place: the percentage that
 //     was right, each mistake with its fix, the more natural way to say it, an upgrade, and, if
 //     the message was rewritten, the original;
@@ -10,27 +10,29 @@
 //
 // Pure markup: friends.js decides when each piece is shown and wires the buttons.
 
-import { tipLabel, tipStyle, markText, KIND_LABEL, MAX_EDITS } from '../tips.js';
+import { tipLabel, tipStyle, tipColor, markText, KIND_LABEL, MAX_EDITS } from '../tips.js';
 import { esc, frPlain, icon, playBtn } from '../ui.js';
 import { ago } from './social-feed.js';
 
 // Has this message anything to open: a tip on it, or an earlier version?
 export const hasTip = (m) => !!(m.kind === 'text' && (m.coach?.feedback || m.edited));
 
-// The wash for this message's bubble, as an inline style ('' when clean or not yet coached).
+// Its coloured bubble: the inline style and the classes ('' while there is no score yet).
 export const bubbleTint = (m) => (m.coach?.feedback ? tipStyle(m.coach.feedback.pct) : '');
+export const bubbleTone = (m) => {
+  const c = m.coach?.feedback && tipColor(m.coach.feedback.pct);
+  return c ? ` graded tint-${c.name} tone-${c.tone}` : '';
+};
 
 const label = (m, open) => {
   const fb = m.coach?.feedback;
-  const what = fb ? `Language tip: ${fb.pct}% correct` : 'This message was edited';
+  const what = fb ? `Language tip: ${fb.pct}% correct (${tipColor(fb.pct).name})` : 'This message was edited';
   return `${what}. ${open ? 'Hide' : 'Show'} details`;
 };
 
 // The small round "i" in the top-right corner of the bubble.
 export function tipButtonHtml(m, open) {
-  const fb = m.coach?.feedback;
-  const warn = fb && fb.pct < 98;
-  return `<button type="button" class="tip-btn${warn ? ' warn' : ''}${open ? ' open' : ''}" data-tip="${esc(m.id)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${esc(label(m, open))}" title="${esc(label(m, open))}">${icon(open ? 'x' : 'info')}</button>`;
+  return `<button type="button" class="tip-btn${open ? ' open' : ''}" data-tip="${esc(m.id)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${esc(label(m, open))}" title="${esc(label(m, open))}">${icon(open ? 'x' : 'info')}</button>`;
 }
 
 // The message with its mistakes marked (a wavy underline), for when the tip is open.
@@ -66,8 +68,7 @@ export function tipPanelHtml(m, { editing = false } = {}) {
   const fb = m.coach?.feedback;
   let html = '';
   if (fb) {
-    const warn = fb.pct < 98;
-    html += `<div class="tip-score${warn ? ' warn' : ''}"><b>${fb.pct}%</b><span>correct · ${esc(tipLabel(fb.pct))}</span></div>
+    html += `<div class="tip-score"><b>${fb.pct}%</b><span>correct · ${esc(tipLabel(fb.pct))}</span></div>
       <div class="tip-meter" role="img" aria-label="${fb.pct}% correct"><i style="width:${fb.pct}%"></i></div>`;
     if (fb.issues.length) html += `<ul class="tip-issues">${fb.issues.map(issueHtml).join('')}</ul>`;
     if (fb.note) html += `<p class="tip-note">${esc(fb.note)}</p>`;

@@ -2142,13 +2142,10 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .user-field input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ink); font: inherit; font-weight: 500; outline: none; }
 .user-field:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--klein) 45%, transparent); }
 
-/* The bubble: a wash of colour in the corner nearest the "i", behind the words. */
+/* The bubble. A graded one takes its colour from the accuracy scale (tips.js): blue, green, yellow,
+   orange, red, as a soft gradient. Text is white on the deeper colours and dark on yellow and orange. */
 .friend-chat .bubble { position: relative; isolation: isolate; }
 .friend-chat .bubble.has-tip { padding-right: 48px; }
-.friend-chat .bubble.graded::before {
-  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(125% 150% at 100% 0%, hsl(var(--tip-h) 95% 58% / var(--tip-a)) 0%, hsl(var(--tip-h) 95% 58% / calc(var(--tip-a) * 0.3)) 55%, transparent 88%);
-}
 .friend-chat .bubble.tip-open, .friend-chat .bubble.editing { flex: 1 1 auto; }
 .chat .msg.wide { max-width: min(100%, 760px); }
 .friend-chat .bubble.tip-open { cursor: default; }
@@ -2158,11 +2155,9 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .tip-btn::after { content: ''; position: absolute; inset: -8px; }
 .tip-btn:active { transform: scale(0.9); }
 .tip-btn .ic { width: 17px; height: 17px; }
-.tip-btn.warn { background: hsl(var(--tip-h, 20) 95% 62% / 0.38); }
 .tip-btn.open { background: rgba(255, 255, 255, 0.3); }
 .tip-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .msg.a .tip-btn { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.msg.a .tip-btn.warn { background: hsl(var(--tip-h, 20) 95% 55% / 0.28); }
 .msg.a .tip-btn.open { background: color-mix(in srgb, var(--ink) 16%, transparent); }
 .msg.a .tip-btn:focus-visible { outline-color: var(--klein); }
 
@@ -2182,8 +2177,7 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .tip-score span { opacity: 0.85; font-weight: 600; }
 .tip-meter { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); overflow: hidden; }
 .msg.a .tip-meter { background: var(--track); }
-.tip-meter i { display: block; height: 100%; border-radius: inherit; background: hsl(var(--tip-h, 155) 85% 62%); }
-.msg.a .tip-meter i { background: hsl(var(--tip-h, 155) 75% 46%); }
+.tip-meter i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
 .tip-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .tip-issues li { display: grid; gap: 2px; }
 .tip-kind, .tip-k { font: 600 0.6875rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.75; }
@@ -2228,3 +2222,29 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .msg-edited:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 55%, transparent); }
 
 @media (prefers-reduced-motion: reduce) { .tip-btn, .tip-act { transition: none; } }
+
+/* Graded bubbles: the same scale for both people. */
+.friend-chat.adaptive-chat .chat .msg .bubble.graded {
+  --tip-ink: #fff;
+  background: linear-gradient(165deg, var(--tip-a), var(--tip-b));
+  color: var(--tip-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 12px 24px -12px var(--tip-b);
+}
+.friend-chat.adaptive-chat .chat .msg .bubble.graded.tone-dark { --tip-ink: #1d1606; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 12px 24px -12px var(--tip-b); }
+.friend-chat .bubble.graded .tip-btn { background: color-mix(in srgb, var(--tip-ink) 18%, transparent); color: var(--tip-ink); }
+.friend-chat .bubble.graded .tip-btn.open { background: color-mix(in srgb, var(--tip-ink) 30%, transparent); }
+.friend-chat .bubble.graded .tip-btn:focus-visible { outline-color: var(--tip-ink); }
+.friend-chat .bubble.graded .tip-panel { background: color-mix(in srgb, var(--tip-ink) 14%, transparent); }
+.friend-chat .bubble.graded .tip-meter { background: color-mix(in srgb, var(--tip-ink) 24%, transparent); color: var(--tip-ink); }
+.friend-chat .bubble.graded .tip-orig { border-top-color: color-mix(in srgb, var(--tip-ink) 28%, transparent); }
+.friend-chat .bubble.graded .tip-panel s { text-decoration-color: currentColor; }
+.friend-chat .bubble.graded .tip-panel .icon-btn { color: var(--tip-ink); }
+.friend-chat .bubble.graded .tip-panel .icon-btn:hover { background: color-mix(in srgb, var(--tip-ink) 16%, transparent); }
+.friend-chat .bubble.graded .tip-act { background: color-mix(in srgb, var(--tip-ink) 16%, transparent); color: var(--tip-ink); }
+.friend-chat .bubble.graded .tip-act.primary { background: var(--tip-ink); color: var(--tip-b); }
+.friend-chat .bubble.graded.tone-dark .tip-act.primary { color: #fff; }
+.friend-chat .bubble.graded .edit-input { border-color: color-mix(in srgb, var(--tip-ink) 40%, transparent); background: color-mix(in srgb, var(--tip-ink) 12%, transparent); }
+.friend-chat .bubble.graded .tip-err { text-decoration-color: var(--tip-ink); }
+.friend-chat .bubble.graded.tone-light .tip-err { text-decoration-color: #fff; }
+.friend-chat .bubble.graded.tone-dark .tip-err { text-decoration-color: #7a1305; }
+.friend-chat .bubble.graded .tip-fix b, .friend-chat .bubble.graded .tip-score b { color: var(--tip-ink); }
