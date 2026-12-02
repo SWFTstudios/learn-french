@@ -161,6 +161,7 @@ function friendsBodyHtml() {
   const shareWords = share && state.settings.shareWords !== false;
   const shareTips = social.me.shareTips !== false;
   return `
+  ${social.needsUpdate ? `<div class="banner" role="status">${icon('settings')}<span>Parlons is finishing an update. Your friends and conversations are all here; photos, usernames and rewriting your messages will switch on in a few minutes.</span></div>` : ''}
   ${list.length ? `<div id="actCard">${feedCardHtml(social.feed)}</div>` : ''}
   <section class="hero hero-coach invite-hero add-friend">
     <span class="hero-label">Add a friend</span>

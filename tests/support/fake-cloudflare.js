@@ -9,10 +9,11 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-export function fakeD1() {
+// `upTo`: apply only the first N migrations (to test code running against an older database).
+export function fakeD1({ upTo = Infinity } = {}) {
   const db = new DatabaseSync(':memory:');
   const dir = join(root, 'migrations');
-  for (const f of readdirSync(dir).sort()) db.exec(readFileSync(join(dir, f), 'utf8'));
+  for (const f of readdirSync(dir).sort().slice(0, upTo)) db.exec(readFileSync(join(dir, f), 'utf8'));
   const statement = (sql) => ({
     args: [],
     bind(...a) {
