@@ -55,14 +55,21 @@ export function fakeR2() {
     store,
     async get(key) {
       const o = store.get(key);
-      return o ? { etag: o.etag, text: async () => o.text } : null;
+      if (!o) return null;
+      const bytes = () => (typeof o.text === 'string' ? new TextEncoder().encode(o.text) : new Uint8Array(o.text));
+      return {
+        etag: o.etag,
+        httpMetadata: o.meta,
+        text: async () => (typeof o.text === 'string' ? o.text : new TextDecoder().decode(bytes())),
+        arrayBuffer: async () => bytes().buffer.slice(bytes().byteOffset, bytes().byteOffset + bytes().byteLength),
+      };
     },
     async put(key, text, opts = {}) {
       const cur = store.get(key);
       const c = opts.onlyIf;
       if (c?.etagMatches && cur?.etag !== c.etagMatches) return null;
       if (c?.etagDoesNotMatch === '*' && cur) return null;
-      store.set(key, { text, etag: `e${++n}` });
+      store.set(key, { text, etag: `e${++n}`, meta: opts.httpMetadata }); // `text` may also be bytes (profile photos)
       return { key };
     },
     async delete(keys) {

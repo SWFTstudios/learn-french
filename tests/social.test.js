@@ -51,7 +51,7 @@ test('an invite link makes two learners friends with a private conversation', as
   // Signed out: no friends list. A name is needed before an invite link exists.
   assert.equal((await call(env, '/api/friends', { method: 'GET' })).status, 401);
   const before = await call(env, '/api/friends', { method: 'GET', cookie: ada });
-  assert.deepEqual(before.body.me, { name: null });
+  assert.deepEqual(before.body.me, { name: null, username: null, photo: null, shareTips: true });
   assert.deepEqual(before.body.invites, []);
   assert.equal((await call(env, '/api/friends/code', { cookie: ada })).body.error, 'name-needed');
 
@@ -232,10 +232,20 @@ test('invite emails: sent from your name, once per address per day, capped', asy
   assert.ok(!inviteMessage('<b>x</b>', 'https://x').html.includes('<b>x</b>'), 'escaped in the HTML');
 });
 
-test('shapeMessage keeps corrections private to the sender', () => {
+test('shapeMessage: XP is the writer’s alone; the language tips are shown to both unless the writer turns them off', () => {
   const row = { id: 'm', sender: 'a', kind: 'text', text: 'Du coup, je viens', created_at: 1, updated_at: 2, coach: JSON.stringify({ xp: 5, why: ['+2'], moves: [{ text: 'Du coup', fn: 'story' }], feedback: { verdict: 'great' }, coached: true }) };
-  assert.deepEqual(shapeMessage(row, 'b').coach, { moves: [{ text: 'Du coup', fn: 'story' }] });
+  const theirs = shapeMessage(row, 'b').coach;
+  assert.deepEqual(theirs.moves, [{ text: 'Du coup', fn: 'story' }]);
+  assert.equal(theirs.feedback.verdict, 'great');
+  assert.equal(theirs.feedback.pct, 100);
+  for (const k of ['xp', 'why', 'evidence', 'coached']) assert.equal(k in theirs, false, `${k} stays private`);
   assert.equal(shapeMessage(row, 'a').coach.feedback.verdict, 'great');
+  assert.equal(shapeMessage(row, 'a').coach.xp, 5);
+
+  // The writer switched tips off: only they see them.
+  const hidden = { ...row, tips_shared: 0 };
+  assert.deepEqual(shapeMessage(hidden, 'b').coach, { moves: [{ text: 'Du coup', fn: 'story' }] });
+  assert.equal(shapeMessage(hidden, 'a').coach.feedback.verdict, 'great');
 });
 
 // A stand-in for the Claude API that answers every call with `reply`.
@@ -254,9 +264,9 @@ async function fakeClaude(reply) {
   return { calls, url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
-test('coaching a message: private feedback, shared highlights, more XP, charged once', async () => {
+test('coaching a message: tips and highlights for both, XP only for the writer, charged once', async () => {
   const claude = await fakeClaude({
-    feedback: { verdict: 'great', natural: '', note: 'Nice suggestion.' },
+    feedback: { verdict: 'great', natural: '', note: 'Nice suggestion.', issues: [] },
     moves_used: [{ text: 'Ça te dirait de', fn: 'suggest' }, { text: 'not in the message', fn: 'react' }],
     upgrade: { plain: '', better: '', why: '' },
     evidence: [],
@@ -280,10 +290,10 @@ test('coaching a message: private feedback, shared highlights, more XP, charged 
     // The conversation came from the database, with Ben's message as context.
     assert.match(claude.calls[0].messages[0].content, /Friend: Tu fais quoi ce week-end/);
 
-    // Ben's next poll picks up the highlight, but not the feedback.
+    // Ben's next poll picks up the highlight and the tip (a natural message), but not Ada's XP.
     const seen = await call(env, `/api/rooms/${room}?since=${sent.body.message.at}`, { method: 'GET', cookie: ben });
     const theirs = seen.body.messages.find((m) => m.id === id);
-    assert.deepEqual(theirs.coach, { moves: [{ text: 'Ça te dirait de', fn: 'suggest' }] });
+    assert.deepEqual(theirs.coach, { moves: [{ text: 'Ça te dirait de', fn: 'suggest' }], feedback: { verdict: 'great', natural: '', note: 'Nice suggestion.', pct: 100, issues: [] } });
 
     // Asking twice doesn't call the AI (or charge) again.
     const again = await call(env, '/api/rooms/coach', { body: { room, message: id }, cookie: ada });

@@ -12,9 +12,10 @@ import { social, refreshFriends, socialApi, socialError } from '../social.js';
 import { state, addToNotebook, today } from '../store.js';
 import { wordList, LEVEL_NAME, LEVEL_KEY } from '../knowledge.js';
 import { esc, on, icon, hueStyle, toast, sheet, plural } from '../ui.js';
+import { personAvatar, hueOf } from '../profile.js';
 
-const hueOf = (name) => [...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 17);
-export const avatar = (name, cls = '') => `<span class="avatar${cls ? ` ${cls}` : ''}" style="${hueStyle(hueOf(name))}">${esc(String(name || '?')[0].toUpperCase())}</span>`;
+// A person's avatar: pass their name, or the friend (name and photo).
+export const avatar = (who, cls = '') => personAvatar(typeof who === 'string' ? { name: who } : who, cls);
 export const groupAvatar = (name, cls = '') => `<span class="avatar group-av${cls ? ` ${cls}` : ''}" style="${hueStyle(hueOf(name))}" aria-hidden="true">${icon('dialogue')}</span>`;
 
 const accountReady = () =>
@@ -58,7 +59,14 @@ function cheerHtml(item) {
 
 export function feedItemHtml(item) {
   const words = item.kind === 'words' && item.words?.length ? `<div class="chips act-words">${item.words.map((w) => `<span class="chip sm" lang="fr">${esc(w)}</span>`).join('')}</div>` : '';
-  const who = item.mine ? `<span class="avatar act-me" aria-hidden="true">${icon('user')}</span>` : item.room ? `<a href="#/friend/${encodeURIComponent(item.room)}" aria-label="${esc(item.name)}’s profile">${avatar(item.name)}</a>` : avatar(item.name);
+  const friend = item.room ? social.friends.find((f) => f.room === item.room) : null;
+  const who = item.mine
+    ? social.me?.photo
+      ? avatar(social.me)
+      : `<span class="avatar act-me" aria-hidden="true">${icon('user')}</span>`
+    : item.room
+      ? `<a href="#/friend/${encodeURIComponent(item.room)}" aria-label="${esc(item.name)}’s profile">${avatar(friend || item.name)}</a>`
+      : avatar(item.name);
   return `<li class="act-item act-${esc(item.kind)}" data-id="${esc(item.id)}">
     ${who}
     <div class="act-body">
@@ -162,8 +170,15 @@ export function renderFriendProfile(roomId, { progressPanelHtml }) {
       box.innerHTML = `<p class="empty">This friend isn’t in your list any more.</p>`;
       return;
     }
+    const since = f.since ? new Date(f.since).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     box.innerHTML = `
-      ${progressPanelHtml(f.name, f.progress)}
+      <section class="profile-hero">
+        ${avatar(f, 'xl')}
+        <h1>${esc(f.name)}</h1>
+        ${f.username ? `<p class="fp-user">@${esc(f.username)}</p>` : ''}
+        ${since ? `<p class="muted">Friends since ${esc(since)}</p>` : ''}
+      </section>
+      ${progressPanelHtml(f, f.progress, null, { head: false })}
       <div class="row-actions profile-acts">
         <a class="btn primary" href="#/friends/${encodeURIComponent(roomId)}">${icon('dialogue')}Message</a>
         <button class="btn" data-act="share-words">${icon('upload')}Share words with ${esc(f.name)}</button>
@@ -378,7 +393,7 @@ export function shareWordsSheet({ to = null, onSent } = {}) {
 
 // Pick some of your friends: used to start a group and to add people to one.
 function friendPicker(friends, picked) {
-  return `<ul class="ws-pick friend-pick">${friends.map((f) => `<li><label><input type="checkbox" data-friend="${esc(f.room)}"${picked.has(f.room) ? ' checked' : ''}>${avatar(f.name, 'sm')}<span><strong>${esc(f.name)}</strong></span></label></li>`).join('')}</ul>`;
+  return `<ul class="ws-pick friend-pick">${friends.map((f) => `<li><label><input type="checkbox" data-friend="${esc(f.room)}"${picked.has(f.room) ? ' checked' : ''}>${avatar(f, 'sm')}<span><strong>${esc(f.name)}</strong></span></label></li>`).join('')}</ul>`;
 }
 
 export function newGroupSheet() {
@@ -428,7 +443,7 @@ export function groupMenu(roomId, group, { onChange, onLeft }) {
   const inIt = new Set(group.members.filter((m) => !m.me).map((m) => m.name));
   const addable = social.friends.filter((f) => !inIt.has(f.name));
   sheet(`<h3>${esc(group.name)}</h3>
-    <p class="muted">${plural(group.members.length, 'person', 'people')} in this group. Your tips and XP stay private; everyone sees your messages.</p>
+    <p class="muted">${plural(group.members.length, 'person', 'people')} in this group. Your XP stays private; everyone in it sees your messages and, unless you turn that off, the language tips on them.</p>
     <ul class="member-list">${group.members.map((m) => `<li>${m.me ? `<span class="avatar sm act-me" aria-hidden="true">${icon('user')}</span>` : avatar(m.name, 'sm')}<span>${esc(m.name)}</span></li>`).join('')}</ul>
     <div class="list">
       ${addable.length ? `<button class="list-row" data-g="add"><div><strong>Add friends</strong><span>Only people who are your friends.</span></div>${icon('plus', 'chev')}</button>` : ''}

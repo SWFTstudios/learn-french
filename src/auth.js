@@ -211,6 +211,7 @@ export async function deleteUserData(env, userId) {
       if (page.objects.length) await env.PROGRESS.delete(page.objects.map((o) => o.key));
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
+    await env.PROGRESS.delete(`avatars/${userId}`); // their profile photo
   }
   await env.DB.batch([
     ...deleteSocialStatements(env, userId), // friends, conversations, invites
