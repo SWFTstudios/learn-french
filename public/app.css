@@ -2320,3 +2320,5 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .pt-opt:hover, .pt-opt:focus-visible { border-color: var(--klein); transform: translateY(-1px); }
 .pt-opt kbd { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; font-size: 0.8rem; background: rgba(128,128,128,.18); }
 .pt-skip { margin-top: 4px; }
+.dict-credit { margin: 12px 0 0; font-size: 0.8rem; color: var(--muted, inherit); opacity: 0.8; }
+.dict-credit a { text-decoration: underline; }

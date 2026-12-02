@@ -9,6 +9,7 @@ import { claudeJson, DICT_MODEL } from './claude.js';
 import { recordUsage, dayTotals, utcDay } from './usage.js';
 import { num, DEFAULTS } from './entitlement.js';
 import { COMMON_WORDS, BAND_ORDER } from '../public/js/data/common-words.js';
+import { wiktionaryEntry } from './wiktionary.js';
 
 const str = (description) => ({ type: 'string', description });
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -113,10 +114,10 @@ async function readEntry(env, key) {
   }
 }
 
-export async function saveEntry(env, { key, word, kind, entry, source = 'lookup', now = Date.now() }) {
+export async function saveEntry(env, { key, word, kind, entry, source = 'lookup', model = DICT_MODEL, now = Date.now() }) {
   if (!entry.translations.length) return; // not French: don't keep it
   await env.DB.prepare('INSERT INTO dict_entries (key, word, kind, entry, model, source, hits, created_at, last_hit_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING')
-    .bind(key, word, kind, JSON.stringify(entry), DICT_MODEL, source, source === 'lookup' ? 1 : 0, now, source === 'lookup' ? now : null)
+    .bind(key, word, kind, JSON.stringify(entry), model, source, source === 'lookup' || source === 'wiktionary' ? 1 : 0, now, source === 'lookup' || source === 'wiktionary' ? now : null)
     .run();
   await env.DB.prepare('DELETE FROM dict_wanted WHERE key = ?').bind(key).run();
 }
@@ -148,9 +149,17 @@ export async function define(env, body, { authorize = async () => {}, waitUntil 
   try {
     await authorize();
   } catch (err) {
-    if (entry && err instanceof HttpError) {
+    if (!(err instanceof HttpError)) throw err;
+    if (entry) {
       waitUntil(bump(env, key, null, now).catch(() => {}));
       return { ...entry, word, kind, inContext: '', from: 'library' };
+    }
+    // No AI for this learner right now (signed out, allowance used up, over budget): Wiktionary
+    // can still say what the word means. Saved for everyone, so it is only fetched once.
+    const found = await wiktionaryEntry(word, { base: env.WIKTIONARY_BASE || undefined });
+    if (found) {
+      if (lib) await saveEntry(env, { key, word, kind, entry: found, source: 'wiktionary', model: null, now });
+      return { ...found, word, kind, inContext: '', from: 'wiktionary' };
     }
     throw err;
   }
@@ -205,14 +214,34 @@ export async function popular(env, url) {
 
 // --- Background job ----------------------------------------------------------------------------
 
+const WIKTIONARY_PER_RUN = 15;
+async function prefillFromWiktionary(env, limit, now) {
+  const { results } = await env.DB.prepare('SELECT w.key, w.word FROM dict_wanted w LEFT JOIN dict_entries e ON e.key = w.key WHERE e.key IS NULL ORDER BY w.seen DESC, w.first_seen ASC LIMIT ?').bind(limit).all();
+  let filled = 0;
+  for (const w of results) {
+    const found = await wiktionaryEntry(w.word, { base: env.WIKTIONARY_BASE || undefined });
+    if (found?.translations.length) {
+      await saveEntry(env, { key: w.key, word: w.word, kind: 'word', entry: found, source: 'wiktionary', model: null, now });
+      filled++;
+    } else if (found === null) {
+      // Not in Wiktionary as French (a name, a typo): stop asking about it.
+      await env.DB.prepare('DELETE FROM dict_wanted WHERE key = ?').bind(w.key).run();
+    }
+  }
+  return filled;
+}
+
 // Runs on the Worker's cron. Explains up to DICT_PREFILL_PER_RUN words nobody has looked up yet:
 // first the ones learners keep meeting, then the course's most common words. It never uses more
 // than half of the app's daily AI budget, so learners always keep the rest.
 export async function prefillDictionary(env, { now = Date.now() } = {}) {
   const perRun = Math.min(num(env.DICT_PREFILL_PER_RUN, 0), 200);
-  if (!env.DB || !env.ANTHROPIC_API_KEY || perRun <= 0) return { filled: 0 };
+  if (!env.DB || perRun <= 0) return { filled: 0 };
   const budget = num(env.DAILY_BUDGET_USD, DEFAULTS.DAILY_BUDGET_USD);
-  if (budget > 0 && (await dayTotals(env, utcDay(now))).costMicros >= budget * 500_000) return { filled: 0, reason: 'budget' };
+  const overBudget = !!env.ANTHROPIC_API_KEY && budget > 0 && (await dayTotals(env, utcDay(now))).costMicros >= budget * 500_000;
+  // Without the AI (no key, or half the day's budget spent) the job still fills in the words
+  // learners keep meeting, from Wiktionary: a few per run, one at a time, to be polite to it.
+  if (!env.ANTHROPIC_API_KEY || overBudget) return { filled: await prefillFromWiktionary(env, Math.min(perRun, WIKTIONARY_PER_RUN), now), reason: overBudget ? 'budget' : 'no-ai' };
 
   const { results: wanted } = await env.DB.prepare('SELECT w.key, w.word FROM dict_wanted w LEFT JOIN dict_entries e ON e.key = w.key WHERE e.key IS NULL ORDER BY w.seen DESC, w.first_seen ASC LIMIT ?').bind(perRun).all();
   const todo = wanted.map((w) => w.word);

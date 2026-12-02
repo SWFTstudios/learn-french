@@ -81,6 +81,8 @@ Server: `src/social.js` (friends, profiles, invites, messages, rewrites, friend 
 
 Tables in `migrations/0005_social.sql`.
 
+**Definitions without the AI.** A looked-up word is served from the shared dictionary when it's there. When it isn't and the learner can't use the AI (signed out, allowance used up, over budget, or no key on the server), `src/wiktionary.js` fetches the French entry from Wiktionary, saves it for everyone (`source = 'wiktionary'`), and the app shows a CC BY-SA credit link. Inflected forms ("mange") are explained through their dictionary form ("manger"). With no AI, the cron job also fills the words learners keep meeting from Wiktionary, 15 per run. `WIKTIONARY_BASE` overrides the host (for tests).
+
 **Friend message emails.** Settings → Notifications asks permission before Parlons emails anything optional (`src/notify.js`, migration `0007`). The hourly cron sends one digest ("Ben wrote to you", never the message text) to someone who allowed it and switched on *Messages from friends*, when a 1:1 message has sat unread for an hour and they haven't been in the app for two. At most one digest per six hours; group chats aren't emailed. It needs migration `0008` and an `APP_URL` var (the site's public address, used for links in the email); without them nothing is sent.
 
 ## Progress: streak calendar and fluency forecast
