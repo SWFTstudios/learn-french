@@ -2397,3 +2397,12 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .friend-chat .chat-head { background: var(--surface, #fff); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .friend-chat .learn-strip { position: relative; z-index: 1; }
 .friend-chat .chat-head > div > span.muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* XP redemption: confirm sheet, receipt, history */
+.rw-sheet { display: grid; gap: 12px; }
+.rw-sheet h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.rw-math { display: grid; gap: 8px; margin: 4px 0; padding: 14px 16px; border-radius: 18px; background: var(--surface-2, rgba(0, 0, 0, 0.04)); }
+.rw-math div { display: flex; justify-content: space-between; gap: 12px; }
+.rw-math dt, .rw-math dd { margin: 0; }
+.rw-math dd { font-variant-numeric: tabular-nums; font-weight: 600; }
+.rw-math .rw-after { padding-top: 8px; border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1)); }
+.rw-row .rw-cost { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }

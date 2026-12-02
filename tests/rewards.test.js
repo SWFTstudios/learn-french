@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { balance, earned, spent, buy, whyNot, CATALOG, freezesLeft, applyFreezes, chatTheme, ownedThemes, MAX_FREEZES } from '../public/js/rewards.js';
+import { balance, earned, spent, buy, whyNot, CATALOG, freezesLeft, applyFreezes, chatTheme, ownedThemes, MAX_FREEZES, history } from '../public/js/rewards.js';
 import { mergeState, sanitizeState } from '../public/js/merge.js';
 
 const NOW = new Date('2026-03-10T12:00:00');
@@ -69,4 +69,18 @@ test('what a client sends for rewards is reduced to known shapes', () => {
   assert.deepEqual(Object.keys(s.ledger).sort(), ['fz.abcd12', 'th.violet']);
   assert.equal(s.ledger['th.violet'].c, 1000, 'cost is capped');
   assert.deepEqual(Object.keys(s.frozen), ['2026-01-01']);
+});
+
+test('history lists purchases newest first, and which day a freeze covered', () => {
+  const s = {
+    ledger: { 'fz.aaaa': { c: 50, t: 5 }, 'th.violet': { c: 120, t: 9 }, 'fz.bbbb': { c: 50, t: 7 } },
+    frozen: { '2026-03-09': 'fz.aaaa' },
+  };
+  const h = history(s);
+  assert.deepEqual(h.map((r) => r.id), ['th.violet', 'fz.bbbb', 'fz.aaaa']);
+  assert.equal(h[0].name, 'Violet bubbles');
+  assert.equal(h[2].name, 'Streak freeze');
+  assert.equal(h[2].usedOn, '2026-03-09');
+  assert.equal(h[1].usedOn, null);
+  assert.deepEqual(history({}), []);
 });
