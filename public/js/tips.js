@@ -7,8 +7,8 @@
 //   · which of those really are in the message (so nothing is ever highlighted that isn't there),
 //   · "% correct": the share of the message's words that aren't part of a mistake, held down when
 //     the coach says the message was merely unnatural or needed fixing,
-//   · a colour for a glow in the bubble's corner, the same scale for everyone: blue, green, yellow,
-//     orange, red as less of the message was right.
+//   · a colour for a glow in the bubble's corner, the same scale for everyone: green (perfect), blue,
+//     yellow, orange, red as less of the message was right.
 
 export const MAX_ISSUES = 4;
 export const MAX_EDITS = 5; // times one message can be rewritten (each is coached again)
@@ -109,23 +109,31 @@ export const tipLabel = (pct) => (pct >= 98 ? 'Spot on' : pct >= 90 ? 'Nearly th
 
 // --- The bubble -------------------------------------------------------------------------------------
 
-// One colour scale for every bubble, whoever wrote it, running from cool (accurate) to hot:
-// blue → green → yellow → orange → red. It is the colour of a soft glow in the bubble's corner, like
-// the glows on the app's cards (the words stay in the normal ink colour). Each band holds its colour
-// over a range of percentages and blends into the next, so a message at 94% glows blue-green.
-// [percentage, name, red, green, blue] (the same colours as the card glows: .glow-blue, -teal, -yellow, -coral)
+// One colour scale for every bubble, whoever wrote it. It is the colour of a soft glow in the bubble's
+// corner, like the glows on the app's cards (the words stay in the normal ink colour):
+//   green   perfect: nothing to fix (this also gets a glowing border and bonus XP)
+//   blue    nearly there
+//   yellow  a few fixes
+//   orange  worth a rewrite
+//   red     needs another go
+// Each band holds its colour over a range of percentages and blends into the next over a few points.
+// [percentage, name, red, green, blue] (the same colours as the card glows)
 export const TIP_STOPS = [
-  [100, 'blue', 82, 99, 255],
-  [97, 'blue', 82, 99, 255],
-  [91, 'green', 38, 170, 120],
-  [86, 'green', 38, 170, 120],
-  [78, 'yellow', 255, 210, 63],
-  [72, 'yellow', 255, 210, 63],
-  [62, 'orange', 255, 150, 60],
+  [100, 'green', 38, 170, 120],
+  [97, 'green', 38, 170, 120],
+  [93, 'blue', 82, 99, 255],
+  [88, 'blue', 82, 99, 255],
+  [84, 'yellow', 255, 210, 63],
+  [70, 'yellow', 255, 210, 63],
+  [64, 'orange', 255, 150, 60],
   [55, 'orange', 255, 150, 60],
-  [40, 'red', 255, 96, 80],
+  [47, 'red', 255, 96, 80],
   [0, 'red', 255, 96, 80],
 ];
+
+// A perfect message: the coach found nothing to fix (it also earns bonus XP, see xp.js).
+export const PERFECT_PCT = 98;
+export const isPerfect = (pct) => Number.isFinite(pct) && pct >= PERFECT_PCT;
 
 // The colour for a percentage: { name, rgb: [r, g, b] }, or null when there is no score.
 export function tipColor(pct) {

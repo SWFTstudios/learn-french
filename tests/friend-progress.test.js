@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import { handleAuth } from '../src/auth.js';
 import { summarizeProgress, presentProgress, clientDay, levelOf, knownWords, addDays } from '../public/js/friend-progress.js';
-import { pickHalf } from '../public/js/chat-tabs.js';
+import { pickHalf, normalizeHalf, conversationList, unseenActivity } from '../public/js/chat-tabs.js';
 import { sanitizeState } from '../public/js/merge.js';
 import { fakeEnv, req, cookieFrom } from './support/fake-cloudflare.js';
 
@@ -81,9 +81,13 @@ test('the client day is trusted only within a day of UTC', () => {
 
 test('Chat opens on the half you picked last, else Friends if you have any', () => {
   assert.equal(pickHalf(null, 0), 'ai');
-  assert.equal(pickHalf(null, 2), 'friends');
+  assert.equal(pickHalf(null, 2), 'messages');
   assert.equal(pickHalf('ai', 2), 'ai');
-  assert.equal(pickHalf('friends', 0), 'friends');
+  assert.equal(pickHalf('activity', 0), 'activity');
+  assert.equal(pickHalf('messages', 0), 'messages');
+  assert.equal(pickHalf('friends', 0), 'messages', 'the old name still works');
+  assert.equal(normalizeHalf('friends'), 'messages');
+  assert.equal(normalizeHalf('nonsense'), null);
   assert.equal(pickHalf('nonsense', 0), 'ai');
 });
 
@@ -144,4 +148,20 @@ test('the friends list and a room show progress only for friends who share it', 
   // an account removes its summary.
   await handleAuth(env, req('/api/auth/delete', { body: { password: 'correct horse battery' }, cookie: cy }), URL_, 'delete');
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM progress_summary').get().n, 1);
+});
+
+test('one conversation list for friends and groups, most recent first', () => {
+  const list = conversationList(
+    [{ room: 'f1', name: 'Ada', lastAt: 100, since: 1 }, { room: 'f2', name: 'Ben', lastAt: null, since: 500 }, { room: 'f3', name: 'Cy', lastAt: 50, since: 2 }],
+    [{ room: 'g-1', name: 'Club', lastAt: 300, since: 3 }, { room: 'g-2', name: 'Quiet', lastAt: null, since: 4 }],
+  );
+  assert.deepEqual(list.map((c) => [c.room, c.kind]), [['f2', 'friend'], ['g-1', 'group'], ['f1', 'friend'], ['f3', 'friend'], ['g-2', 'group']], 'a new friend (no messages yet) ranks by when you became friends');
+  assert.deepEqual(conversationList(), []);
+});
+
+test('activity you haven’t seen: friends’ items newer than your last look, never your own', () => {
+  const items = [{ id: 'a', mine: false, at: 300 }, { id: 'b', mine: true, at: 400 }, { id: 'c', mine: false, at: 100 }];
+  assert.deepEqual(unseenActivity(items, 200).map((i) => i.id), ['a']);
+  assert.deepEqual(unseenActivity(items, 0).map((i) => i.id), ['a', 'c']);
+  assert.deepEqual(unseenActivity(null, 0), []);
 });

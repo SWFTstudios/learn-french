@@ -1918,8 +1918,8 @@ a.stat-streak { color: inherit; text-decoration: none; }
 
 /* The two-way switch at the top of Chat. */
 .chat-hub-head { margin-bottom: 8px; }
-.chat-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 420px; margin: 10px 0 22px; }
-.chat-switch .tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; height: auto; border: 0; cursor: pointer; font: 650 1rem var(--ui); }
+.chat-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 520px; margin: 4px 0 18px; }
+.chat-switch .tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; height: auto; padding: 0 8px; border: 0; cursor: pointer; font: 650 0.9375rem var(--ui); white-space: nowrap; }
 .chat-switch .tab .badge { vertical-align: 0; }
 .section-title.first { margin-top: 8px; margin-bottom: 4px; }
 .half-note { margin: 0 0 14px; color: var(--muted); font-size: 0.9375rem; }
@@ -2148,21 +2148,22 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .friend-chat .bubble { position: relative; }
 .friend-chat.adaptive-chat .chat .msg .bubble { background: var(--bubble); color: var(--ink); box-shadow: var(--bubble-shadow); }
 .friend-chat.adaptive-chat .chat .msg .bubble.graded { background: radial-gradient(95% 130% at 100% 100%, rgb(var(--g) / calc(var(--glow-a) * 1.7)), rgb(var(--g) / 0) 62%), var(--bubble); }
-.friend-chat .bubble.has-tip { padding-right: 48px; }
+.friend-chat .bubble.has-tip { padding-right: 38px; }
 .friend-chat .bubble.tip-open, .friend-chat .bubble.editing { flex: 1 1 auto; }
 .chat .msg.wide { max-width: min(100%, 760px); }
 .friend-chat .bubble.tip-open { cursor: default; }
 
-/* The small "i" in the top-right corner. Its tap target is bigger than it looks. */
-.tip-btn { position: absolute; top: 8px; right: 8px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--soft-flat); color: var(--muted); cursor: pointer; transition: background 0.2s, color 0.2s, transform 0.25s var(--spring); }
-.tip-btn::after { content: ''; position: absolute; inset: -8px; }
-.tip-btn:active { transform: scale(0.9); }
-.tip-btn .ic { width: 17px; height: 17px; }
-.tip-btn:hover, .tip-btn.open { background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
-.tip-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 60%, transparent); outline-offset: 2px; }
+/* The small "i" in the top-right corner: it glows in the same colour as the bubble (--g), so it reads as
+   "tap me". Small to look at, but the tap target is generous. */
+.tip-btn { position: absolute; top: 11px; right: 11px; z-index: 1; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgb(var(--g, 160 160 170) / 0.22); color: var(--ink); box-shadow: 0 0 0 1px rgb(var(--g, 160 160 170) / 0.6), 0 0 9px 1px rgb(var(--g, 160 160 170) / 0.65); cursor: pointer; transition: background 0.2s, box-shadow 0.2s, transform 0.25s var(--spring); }
+.tip-btn::after { content: ''; position: absolute; inset: -12px; }
+.tip-btn:active { transform: scale(0.88); }
+.tip-btn .ic { width: 12px; height: 12px; stroke-width: 2.4; }
+.tip-btn:hover, .tip-btn.open { background: rgb(var(--g, 160 160 170) / 0.42); box-shadow: 0 0 0 1px rgb(var(--g, 160 160 170) / 0.85), 0 0 13px 2px rgb(var(--g, 160 160 170) / 0.75); }
+.tip-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 60%, transparent); outline-offset: 3px; }
 
-/* A mistake in the message while its tip is open. */
-.tip-err { text-decoration: underline wavy var(--rouge); text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+/* The part of the message the coach found wrong: the only red in a bubble. */
+.tip-err { padding: 0 3px; border-radius: 5px; background: color-mix(in srgb, var(--rouge) 24%, transparent); box-shadow: inset 0 -2px 0 var(--rouge); }
 
 /* The open tip. */
 .tip-panel { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--soft-flat); font-size: 0.9375rem; line-height: 1.4; text-align: left; }
@@ -2213,3 +2214,90 @@ a.stat-streak { color: inherit; text-decoration: none; }
 
 @media (prefers-reduced-motion: reduce) { .tip-btn, .tip-act { transition: none; } }
 
+
+/* =======================================================================   The Chat page: one list of
+   conversations, a row of AI partners, activity as its own tab, and New / You in the header
+   (views/chat.js, views/friends.js).
+   ===================================================================================== */
+.chat-hub-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 14px; }
+.chat-hub-head h1 { margin: 0; }
+.chat-hub-acts { display: flex; align-items: center; gap: 10px; }
+.chat-hub-acts .btn .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.avatar-btn { display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; box-shadow: 0 0 0 2px var(--line); transition: transform 0.25s var(--spring), box-shadow 0.2s; }
+.avatar-btn:hover { box-shadow: 0 0 0 2px var(--klein); }
+.avatar-btn:active { transform: scale(0.92); }
+.avatar-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 60%, transparent); outline-offset: 2px; }
+.avatar-btn .avatar { width: 42px; height: 42px; border-radius: 50%; }
+.badge.soft { background: var(--klein); }
+.chat-switch .tab.active .badge.soft { background: var(--klein); color: #fff; }
+.chat-switch .tab .badge { min-width: 20px; height: 20px; font-size: 0.6875rem; }
+
+/* A line about new activity, and invites waiting. */
+.act-teaser, .invite-waiting { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; margin-bottom: 10px; border-radius: 20px; background: radial-gradient(90% 160% at 100% 100%, rgb(255 210 63 / calc(var(--glow-a) * 0.9)), rgb(255 210 63 / 0) 60%), var(--glass); box-shadow: var(--glass-shadow); color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; border: 0; }
+.invite-waiting { background: radial-gradient(90% 160% at 100% 100%, rgb(82 99 255 / calc(var(--glow-a) * 0.9)), rgb(82 99 255 / 0) 60%), var(--glass); }
+.invite-waiting > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.invite-waiting > div span { color: var(--muted); font-size: 0.875rem; }
+.act-teaser-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--soft-flat); flex: none; }
+.act-teaser-ic .ic, .invite-waiting > .ic:first-child { width: 18px; height: 18px; flex: none; color: var(--sub); }
+.act-teaser-t { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.9375rem; }
+.act-teaser-t > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-teaser-t small { color: var(--muted); font-size: 0.8125rem; }
+.act-teaser .chev, .invite-waiting .chev { width: 18px; height: 18px; color: var(--muted); flex: none; }
+
+/* AI partners: a row of faces. */
+.ai-strip { margin-bottom: 4px; }
+.strip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.strip-head .section-title { margin: 22px 0 10px; font-size: 1.0625rem; }
+.strip-head .link { font-weight: 600; font-size: 0.9375rem; color: var(--klein); text-decoration: none; }
+.ai-scroll { display: flex; gap: 14px; margin: 0 -4px; padding: 4px 4px 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.ai-scroll::-webkit-scrollbar { display: none; }
+.ai-chip { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; width: 66px; color: inherit; text-decoration: none; scroll-snap-align: start; }
+.ai-chip .avatar { width: 58px; height: 58px; border-radius: 50%; }
+.ai-chip.going .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--sub); }
+.ai-chip span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); }
+.ai-chip:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 60%, transparent); outline-offset: 2px; border-radius: 16px; }
+
+/* Conversations: friends and groups in one list. */
+.convo-list { display: grid; gap: 10px; }
+.act-teaser + .convo-list, .invite-waiting + .convo-list { margin-top: 4px; }
+.convo-row { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 16px; text-decoration: none; color: inherit; }
+.convo-row .avatar { width: 50px; height: 50px; border-radius: 50%; flex: none; }
+.convo-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.convo-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.0625rem; }
+.convo-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.9375rem; }
+.convo-last.none { font-style: italic; }
+.convo-row.has-unread .convo-main strong, .convo-row.has-unread .convo-last { color: var(--ink); }
+.convo-row.has-unread .convo-last { font-weight: 650; }
+.convo-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 6px; flex: none; min-width: 44px; }
+.convo-side time { color: var(--muted); font-size: 0.8125rem; }
+.convo-side .fp-flame { display: inline-flex; align-items: center; gap: 3px; font: 650 0.8125rem var(--ui); color: var(--muted); }
+.convo-side .fp-flame .ic { width: 14px; height: 14px; }
+.convo-side .fp-flame.lit { color: var(--yellow-ink); }
+.convo-side .fp-flame.lit .ic { fill: var(--sub); }
+
+/* The sheets behind New and You. */
+.new-sec { display: grid; gap: 10px; padding: 14px 0; }
+.new-sec + .new-sec { border-top: 1px solid var(--line); }
+.new-sec h4 { margin: 0; font: 700 1.0625rem var(--ui); }
+.new-sec p { margin: 0; }
+.new-sec .row-actions { margin: 0; }
+.new-sec .invite-email { display: grid; gap: 6px; }
+.new-sec .invite-list { display: grid; gap: 10px; }
+.you-prefs { display: grid; gap: 18px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.sheet .my-profile { margin-top: 8px; }
+.half-note + #actBody .section-title:first-child { margin-top: 18px; }
+
+/* In a friend chat, course phrases and the sentence anatomy are quiet: a faint neutral mark that is
+   still tappable, so they are never mistaken for mistakes (red is only for those). A phrase you are
+   learning has a slightly firmer underline. */
+.friend-chat mark.mv { background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ink) 24%, transparent); }
+.friend-chat mark.mv.learning { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ink) 55%, transparent); }
+.friend-chat .bubble .an-frame { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.friend-chat .bubble .an-slot, .friend-chat .bubble .an-slang, .friend-chat .bubble .an-verb, .friend-chat .bubble .an-spoken { text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent); background-image: none; }
+
+/* A perfect message: its border glows in the same green as the bubble. */
+.friend-chat.adaptive-chat .chat .msg .bubble.perfect { box-shadow: inset 0 0 0 1.5px rgb(var(--g) / 0.85), 0 0 14px 0 rgb(var(--g) / 0.5), 0 0 34px -6px rgb(var(--g) / 0.5); }
+.tip-bonus { display: flex; align-items: center; gap: 8px; color: rgb(var(--g, 38 170 120)); font-weight: 650; }
+.tip-bonus .ic { width: 16px; height: 16px; flex: none; }
+.friend-chat .bubble.perfect .tip-bonus { color: var(--ink); }
+.friend-chat .bubble.perfect .tip-bonus .ic { color: rgb(var(--g)); }

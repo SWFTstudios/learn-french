@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { messageXp, placementFinishXp, movesOf, DAILY_FULL_RATE, MAX_PER_MESSAGE } from '../public/js/xp.js';
+import { messageXp, placementFinishXp, movesOf, DAILY_FULL_RATE, MAX_PER_MESSAGE, PERFECT_BONUS } from '../public/js/xp.js';
 import { allConversations } from '../public/js/views/conversations.js';
 
 const long = "Franchement, j'ai passé un week-end génial à la mer avec mes potes, on a beaucoup ri.";
@@ -16,13 +16,29 @@ test('longer, natural messages earn more than short, corrected ones', () => {
   const short = messageXp({ text: 'Je suis content', feedback: { verdict: 'fix' } }).xp;
   const good = messageXp({ text: long, feedback: { verdict: 'great' } }).xp;
   assert.ok(good > short, `${good} > ${short}`);
-  assert.equal(messageXp({ text: long, feedback: { verdict: 'ok' } }).xp, good - 2);
+  assert.equal(messageXp({ text: long, feedback: { verdict: 'ok' } }).xp, good - 2 - PERFECT_BONUS, 'natural French (+3 against +1) and the perfect bonus');
+});
+
+test('a perfect message earns a bonus; one that needed fixing, a pasted idea or a one-word reply does not', () => {
+  const great = messageXp({ text: long, feedback: { verdict: 'great' } });
+  assert.ok(great.reasons.includes('+2 perfect message'));
+  const ok = messageXp({ text: long, feedback: { verdict: 'ok' } });
+  assert.equal(great.xp - ok.xp, 2 + PERFECT_BONUS);
+  assert.ok(!ok.reasons.some((r) => /perfect/.test(r)));
+  assert.ok(!messageXp({ text: long, feedback: { verdict: 'fix' } }).reasons.some((r) => /perfect/.test(r)));
+  assert.ok(!messageXp({ text: long }).reasons.some((r) => /perfect/.test(r)), 'not coached yet: no bonus yet');
+  const idea = "Carrément ! L'ambiance est top, et toi ?";
+  assert.ok(!messageXp({ text: idea, suggestions: [idea], feedback: { verdict: 'great' } }).reasons.some((r) => /perfect/.test(r)), 'pasting a reply idea');
+  assert.ok(!messageXp({ text: 'Bonjour ami', feedback: { verdict: 'great' } }).reasons.some((r) => /perfect/.test(r)), 'two words');
+  assert.ok(messageXp({ text: 'Bonjour mon ami', feedback: { verdict: 'great' } }).reasons.some((r) => /perfect/.test(r)), 'three words is a sentence');
+  assert.ok(messageXp({ text: long, feedback: { verdict: 'great' }, moves: ['react', 'story', 'hedge'], evidence: [{ kind: 'independent' }, { kind: 'independent' }] }).xp <= MAX_PER_MESSAGE, 'still capped');
 });
 
 test('new moves and patterns used on your own add a bonus, capped per message', () => {
   const base = messageXp({ text: long, feedback: { verdict: 'great' } }).xp;
-  const withMoves = messageXp({ text: long, feedback: { verdict: 'great' }, moves: ['react', 'story', 'hedge'], movesSoFar: ['react'] });
-  assert.equal(withMoves.xp, base + 2);
+  const withMoves = messageXp({ text: long, feedback: { verdict: 'ok' }, moves: ['react', 'story', 'hedge'], movesSoFar: ['react'] });
+  assert.equal(withMoves.xp, messageXp({ text: long, feedback: { verdict: 'ok' } }).xp + 2);
+  assert.ok(base >= withMoves.xp - 2);
   const capped = messageXp({ text: long, feedback: { verdict: 'great' }, moves: ['story', 'hedge'], evidence: [{ kind: 'independent' }, { kind: 'independent' }, { kind: 'independent' }] });
   assert.equal(capped.xp, MAX_PER_MESSAGE);
 });
