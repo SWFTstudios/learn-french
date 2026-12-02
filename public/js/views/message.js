@@ -16,7 +16,12 @@ import { wordShareHtml } from './social-feed.js';
 
 const avatar = (who, cls = '') => personAvatar(typeof who === 'string' ? { name: who } : who, cls);
 
-export const xpChip = (m) => (m.xp != null ? `<span class="xp-chip${m.xp ? '' : ' zero'}" title="${esc((m.xpWhy || []).join(' · '))}">${m.xp ? `+${m.xp} xp` : '0 xp'}<span class="xp-why">${esc((m.xpWhy || []).join(' · '))}</span></span>` : '');
+// XP for a message, as a small round badge that sits beside your bubble (tap it for why).
+export const xpChip = (m) => {
+  if (m.xp == null) return '';
+  const why = esc((m.xpWhy || []).join(' · '));
+  return `<span class="xp-chip${m.xp ? '' : ' zero'}" role="button" tabindex="0" aria-label="${m.xp ? `${m.xp} xp` : 'No xp'}${why ? `: ${why}` : ''}" title="${why}"><b>${m.xp ? `+${m.xp}` : '0'}</b><i>xp</i><span class="xp-why">${why}</span></span>`;
+};
 
 // What you're learning in this conversation, worked out from the messages so far.
 export function learningSummary(messages, vocab = state.vocab || {}) {
@@ -97,7 +102,7 @@ export function messageHtml(m, friend, { seen, group = false, ui, avatarHtml = n
   if (!m.mine) return `<div class="msg a${wide}" data-id="${esc(m.id)}">${avatarHtml ?? avatar(sender, 'sm')}<div class="${cls}"${style}${m.en ? ' data-act="en"' : ''}>${by}${inner}${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}${stamp}</div>${wide ? '' : playBtn(m.text)}</div>${edited}`;
   const c = m.coach || {};
   const status = m.pending ? '<span class="msg-status">Sending…</span>' : m.coaching ? '<span class="msg-status">Coach is reading…</span>' : seen ? `<span class="msg-status">${esc(seen)}</span>` : '';
-  return `<div class="msg b${m.pending ? ' pending' : ''}${wide}" data-id="${esc(m.id)}"><div class="${cls}"${style}>${inner}${stamp}</div></div>${xpChip({ xp: c.xp, xpWhy: c.why })}${status}${edited}`;
+  return `<div class="msg b${m.pending ? ' pending' : ''}${wide}" data-id="${esc(m.id)}"><div class="${cls}"${style}>${inner}${stamp}</div>${xpChip({ xp: c.xp, xpWhy: c.why })}</div>${status}${edited}`;
 }
 
 
@@ -113,6 +118,7 @@ export function bindMessageTools(root, msgs, { ui, find, paint, source }) {
     }
     paint();
   }
+  on(root, 'click', '.xp-chip', (el) => el.classList.toggle('open'));
   on(root, 'click', '[data-add]', (el) => addToReviews(el.dataset.add));
 
   on(msgs, 'click', 'mark[data-hl]', (el) => {

@@ -1,4 +1,4 @@
-// First-run walkthrough: nine short steps that show how the app works, using the
+// First-run walkthrough: short steps that show how the app works, using the
 // app's own components (live sentence anatomy, a chat bubble with feedback).
 // Full-screen on phones, a centred card on larger screens. Swipe, arrow keys,
 // Back/Next, Skip and Esc all work. Replay it from Settings or the "?" button.
@@ -30,6 +30,19 @@ const STEPS = [
       </fieldset>`,
   },
   {
+    id: 'loop',
+    eyebrow: 'How it works',
+    title: 'Built around one loop.',
+    body: 'Every part of Parlons is a piece of the same habit. You meet French in context, understand it, keep it, and then use it. The reviews make sure it lasts.',
+    visual: () => `<ol class="ob-steps">
+        <li><b>01</b><span><strong>Meet it</strong>Scenes, dialogues and chats show real phrases in context</span></li>
+        <li><b>02</b><span><strong>Understand it</strong>Tap any word for its meaning, and see each sentence as frame + slot</span></li>
+        <li><b>03</b><span><strong>Keep it</strong>Save words and your own photo cards to your Notebook</span></li>
+        <li><b>04</b><span><strong>Review it</strong>Spaced practice brings each one back just before you’d forget</span></li>
+        <li><b>05</b><span><strong>Use it</strong>Say it in a chat, with a friend or an AI partner, and get a more natural version</span></li>
+      </ol>`,
+  },
+  {
     id: 'sprint',
     eyebrow: 'Every day',
     title: 'One 7-minute Sprint.',
@@ -57,58 +70,80 @@ const STEPS = [
     body: 'Text with characters who each give you a mission. Every message gets a more natural version, and earns XP for effort and quality.',
     visual: () => `<div class="ob-chat">
         <div class="msg a">${avatar('cafe', { hue: 8, size: 'sm' })}<div class="bubble"><div class="fr-line">${annotate('Sans blague ! Et du coup, tu fais quoi maintenant ?')}</div></div></div>
-        <div class="msg b"><div class="bubble"><div class="fr-line">${annotate('Je travaille dans une start-up, c’est très bien.')}</div></div></div>
-        <span class="xp-chip">+4 xp</span>
+        <div class="msg b"><div class="bubble"><div class="fr-line">${annotate('Je travaille dans une start-up, c’est très bien.')}</div></div><span class="xp-chip"><b>+4</b><i>xp</i></span></div>
         <div class="fb-card ok"><div class="fb-row"><span class="fb-verdict">${icon('sparkle')}More natural:</span><span class="fb-natural">${annotate('Je bosse dans une start-up, c’est top.')}</span></div></div>
       </div>
       <p class="ob-note">${icon('target')}<span><strong>Placement conversation:</strong> chat about anything for a few minutes and get your CEFR level. No corrections during the test. The AI features are free to try for a few days with a free account.</span></p>`,
   },
   {
-    id: 'ways',
-    eyebrow: 'Ways to learn',
-    title: 'Pick the way that fits your day.',
-    body: 'Everything feeds the same reviews, so mix them freely. Short and daily beats long and rare.',
-    visual: () => `<div class="ob-tiles">
-        <div>${icon('go')}<strong>Sprint</strong><span>7 minutes, start to finish. Best for building a daily habit</span></div>
-        <div>${icon('dialogue')}<strong>Scenes and dialogues</strong><span>Read, spot and shadow real conversations in the Library</span></div>
-        <div>${icon('practice')}<strong>Practice</strong><span>Spaced reviews and “Fill the frame” drills for the phrases you’re about to forget</span></div>
-        <div>${icon('book')}<strong>Grammar patterns</strong><span>Short, levelled explanations, linked from the sentences you meet</span></div>
+    id: 'lookup',
+    eyebrow: 'Understand',
+    title: 'Look up anything, anywhere.',
+    body: 'Double-tap a word, or highlight a phrase, in any French text: lessons, chats, dialogues. You get the meaning, how formal it is and an example, then save it with one tap.',
+    visual: () => `<div class="ob-sentence">${annotate('Ça te dit de prendre un verre ?')}</div>
+      <div class="ob-tiles">
+        <div>${icon('search')}<strong>Shared dictionary</strong><span>Every word anyone looks up is kept for everyone, so most lookups are instant and free</span></div>
+        <div>${icon('bookmark')}<strong>My words</strong><span>Saved words join your reviews, so you meet them again just before you forget</span></div>
+        <div>${icon('sparkle')}<strong>AI only when needed</strong><span>Only a word nobody has looked up yet asks the AI, once, and the answer is saved for good</span></div>
       </div>`,
+  },
+  {
+    id: 'notebook',
+    eyebrow: 'Make it yours',
+    title: 'Your own quiz cards, with photos.',
+    body: 'Add any word or phrase you meet in real life to your Notebook. Practise them like flashcards, and add a photo if a picture helps it stick.',
+    visual: () => `<div class="ob-tiles">
+        <div>${icon('pen')}<strong>Add a card</strong><span>Type the French and what it means. That’s all it needs</span></div>
+        <div>${icon('camera')}<strong>Photo (optional)</strong><span>Take one with your camera or choose one from your photos. It shows up when you practise that card</span></div>
+        <div>${icon('practice')}<strong>Practised for you</strong><span>The same spaced reviews as everything else, so cards come back at the right time</span></div>
+      </div>
+      <p class="ob-note">${icon('info')}<span>Photos stay on your device, so they are private and don’t use your data.</span></p>`,
+  },
+  {
+    id: 'offline',
+    eyebrow: 'Anywhere',
+    title: 'Learn without wifi.',
+    body: 'Parlons works on a plane or on the metro. Lessons, reviews and your notebook run offline, and your progress syncs when you’re back online.',
+    visual: () => `<div class="ob-tiles">
+        <div>${icon('wifioff')}<strong>Offline by default</strong><span>Practise, review and add cards with no signal</span></div>
+        <div>${icon('download')}<strong>Save definitions</strong><span>In your Notebook, one tap puts dictionary entries on your phone, so word lookups work offline too</span></div>
+        <div>${icon('cloud')}<strong>Sync later</strong><span>Create a free account to keep your progress across devices</span></div>
+      </div>
+      <p class="ob-note">${icon('sparkle')}<span><strong>Light on AI:</strong> the dictionary comes first and is free. The AI only steps in when you ask it to, a few words at a time.</span></p>`,
   },
   {
     id: 'friends',
-    eyebrow: 'What’s new',
+    eyebrow: 'Together',
     title: 'Learn with friends.',
-    body: 'Chat is now one inbox: text friends in French, join group chats, and see what everyone has practised.',
+    body: 'Chat is one inbox: text friends in French, join group chats and see what everyone has practised. It’s the fastest way to use what you learn.',
     visual: () => `<div class="ob-tiles">
         <div>${icon('user')}<strong>Profiles</strong><span>Add a photo and an @username, then invite friends with a link</span></div>
-        <div>${icon('coach')}<strong>Graded bubbles</strong><span>Every message gets an accuracy colour and a language tip. A perfect one earns bonus XP</span></div>
+        <div>${icon('coach')}<strong>Graded bubbles</strong><span>Every message gets an accuracy colour and a tip. Tap a highlight to see why</span></div>
         <div>${icon('flame')}<strong>Activity</strong><span>See friends’ streaks and send a Bravo</span></div>
-        <div>${icon('link')}<strong>Shared words</strong><span>Browse a friend’s words and save the ones you like</span></div>
+        <div>${icon('bell')}<strong>Gentle reminders</strong><span>Optional emails when a friend writes or you’re due a practice. You choose in Settings</span></div>
       </div>`,
   },
   {
-    id: 'lookup',
-    eyebrow: 'What’s new',
-    title: 'Look up anything, anywhere.',
-    body: 'Double-tap a word, or highlight a phrase, in any French text to see what it means and save it to My words.',
-    visual: () => `<div class="ob-sentence">${annotate('Ça te dit de prendre un verre ?')}</div>
-      <div class="ob-tiles">
-        <div>${icon('search')}<strong>Dictionary</strong><span>Meaning, register and an example, shared across the whole app</span></div>
-        <div>${icon('bookmark')}<strong>My words</strong><span>Saved in the Library and added to your reviews</span></div>
-        <div>${icon('flame')}<strong>Progress</strong><span>Tap your streak for a practice calendar and fluency forecast</span></div>
+    id: 'xp',
+    eyebrow: 'Keep going',
+    title: 'Effort earns XP you can spend.',
+    body: 'You earn XP for practising, chatting and keeping your streak. Spend it on streak freezes that save a missed day, and on chat colours.',
+    visual: () => `<div class="ob-tiles">
+        <div>${icon('flame')}<strong>Streak</strong><span>Tap it for your practice calendar and a fluency forecast</span></div>
+        <div>${icon('check')}<strong>Rewards</strong><span>See the cost and what you’ll have left before you spend anything</span></div>
+        <div>${icon('target')}<strong>Your level</strong><span>A short placement conversation finds your CEFR level, and you can retake it any time</span></div>
       </div>`,
   },
   {
     id: 'library',
-    eyebrow: 'Everything else',
-    title: 'Your toolkit.',
-    body: 'Everything you learn feeds your reviews, and everything you say is saved.',
+    eyebrow: 'The map',
+    title: 'Where everything lives.',
+    body: 'Four tabs along the bottom. Everything you do feeds the same reviews, so mix them freely.',
     visual: () => `<div class="ob-tiles">
-        <div>${icon('home')}<strong>Today</strong><span>The 5-minute Sprint, your streak and what to do next</span></div>
-        <div>${icon('library')}<strong>Library</strong><span>Moves, scenes, dialogues to read, spot and shadow, your notebook</span></div>
-        <div>${icon('practice')}<strong>Practice</strong><span>Spaced repetition and “Fill the frame” drills</span></div>
-        <div>${icon('coach')}<strong>Chat</strong><span>Text friends in French, or practise with AI partners and tools</span></div>
+        <div>${icon('home')}<strong>Today</strong><span>Your 7-minute Sprint, streak, XP and what to do next</span></div>
+        <div>${icon('library')}<strong>Library</strong><span>Scenes, dialogues, grammar patterns, verb forms, My words and your Notebook</span></div>
+        <div>${icon('practice')}<strong>Practice</strong><span>Spaced reviews and “Fill the frame” drills for what you’re about to forget</span></div>
+        <div>${icon('coach')}<strong>Chat</strong><span>Friends, groups and AI partners with missions</span></div>
       </div>`,
   },
   {
