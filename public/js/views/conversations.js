@@ -1,6 +1,7 @@
 // Library → Conversations: every AI conversation you've had (AI partners and placement
 // conversations), with the XP each message earned. Chats with friends live in Chat → Friends.
 
+import { chatTheme, ownedThemes } from '../rewards.js';
 import { SCENARIO_BY_ID } from '../data/scenarios.js';
 import { state, save } from '../store.js';
 import { esc, icon, hueStyle, plural, toast } from '../ui.js';
@@ -79,7 +80,7 @@ export function renderConversation(id) {
     ${c.live ? `<a class="btn primary" href="#/coach/chat/${esc(s.id)}">${icon('coach')}Continue</a>` : `<a class="btn" href="#/coach/chat/${esc(s.id)}">New chat with ${esc(s.name)}</a><button class="btn danger" data-act="delete">${icon('trash')}Delete</button>`}
   </div>
   <p class="hint">Tap a message's XP to see why it earned what it did.</p>
-  <div class="convo chat adaptive-chat theme-${state.settings.chatTheme === 'green' ? 'green' : 'blue'} transcript-view">${messagesHtml(s, { messages: c.messages })}</div>`;
+  <div class="convo chat adaptive-chat theme-${chatTheme(state)} transcript-view">${messagesHtml(s, { messages: c.messages })}</div>`;
   const bind = (root) => {
     root.addEventListener('click', (e) => {
       const chip = e.target.closest('.xp-chip');

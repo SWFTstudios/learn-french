@@ -96,6 +96,8 @@ export function mergeState(a = {}, b = {}) {
     skillEvidence: mapMerge(a.skillEvidence, b.skillEvidence, pickEvidence),
     days: mapMerge(a.days, b.days, maxNum),
     chatXp: mapMerge(a.chatXp, b.chatXp, maxNum),
+    ledger: mapMerge(a.ledger, b.ledger, (x, y) => (num(y?.t) < num(x?.t) ? y : x)), // only grows: two devices never double-spend
+    frozen: mapMerge(a.frozen, b.frozen, (x) => x),
     studyTime: mapMerge(a.studyTime, b.studyTime, maxNum),
     removed: mapMerge(a.removed, b.removed, maxNum),
     notebook: unionById(a.notebook, b.notebook, {
@@ -129,6 +131,24 @@ function cleanPlan(p) {
   };
 }
 
+// Bought rewards: only known shapes, sane costs.
+function cleanLedger(v) {
+  const out = {};
+  if (!isObj(v)) return out;
+  for (const k of Object.keys(v).slice(0, 200)) {
+    const e = v[k];
+    if (BAD_KEYS.has(k) || !/^(fz\.[a-z0-9]{4,24}|th\.[a-z]{2,16})$/.test(k) || !isObj(e)) continue;
+    out[k] = { c: Math.min(1000, Math.max(0, Math.round(num(e.c)))), t: num(e.t) };
+  }
+  return out;
+}
+function cleanFrozen(v) {
+  const out = {};
+  if (!isObj(v)) return out;
+  for (const k of Object.keys(v).slice(0, 400)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v[k] === 'string' && v[k].length <= 40) out[k] = v[k];
+  return out;
+}
+
 // Whatever a client sends is reduced to the shapes above before it is stored or merged.
 export function sanitizeState(input) {
   const s = isObj(input) ? input : {};
@@ -159,6 +179,8 @@ export function sanitizeState(input) {
     skillEvidence: map(s.skillEvidence, LIMITS.cards),
     days: map(s.days, LIMITS.days),
     chatXp: map(s.chatXp, LIMITS.days),
+    ledger: cleanLedger(s.ledger),
+    frozen: cleanFrozen(s.frozen),
     studyTime: map(s.studyTime, LIMITS.days),
     removed: map(s.removed, LIMITS.notebook),
     notebook: list(s.notebook, LIMITS.notebook),

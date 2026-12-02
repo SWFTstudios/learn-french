@@ -2,11 +2,12 @@
 // the pattern spotter, and speaking prompts (which work without AI too). The Chat page
 // itself (and its Friends half) is views/chat.js.
 
+import { chatTheme, ownedThemes } from '../rewards.js';
 import { recordEvidence, priorityIds } from '../adaptive.js';
 import { SCENARIOS, SCENARIO_BY_ID } from '../data/scenarios.js';
 import { SPEAKING_PROMPTS } from '../data/prompts.js';
 import { FN_BY_ID, REGISTERS } from '../data/functions.js';
-import { state, save, addXp, addToNotebook, addChatXp, chatXpToday, archiveChat } from '../store.js';
+import { state, save, addXp, addToNotebook, addChatXp, chatXpToday, archiveChat, touchSettings } from '../store.js';
 import { messageXp, movesOf } from '../xp.js';
 import { aiStatus, post } from '../api.js';
 import { maybeGenerateScene } from '../custom-scenes.js';
@@ -109,7 +110,7 @@ export function renderChat(id) {
   const chat = chatOf(s);
   const last = [...chat.messages].reverse().find((m) => m.role === 'user' && m.suggestions);
   const html = `
-  <div class="chat-page adaptive-chat theme-${state.settings.chatTheme==='green'?'green':'blue'}">
+  <div class="chat-page adaptive-chat theme-${chatTheme(state)}">
     <a href="#/chat?with=ai" class="back">${icon('back')}Chat</a>
     <header class="chat-head" style="${hueStyle(s.hue)}">
       ${avatar(s.id, { name: s.name, hue: s.hue })}
@@ -121,7 +122,7 @@ export function renderChat(id) {
     <div class="chat-controls">
       <button class="btn sm" type="button" id="explainSelected">${icon('search')}Explain selection</button>
       <span class="muted hide-sm">Select any words, or double-tap one.</span>
-      <label class="chat-theme"><span class="sr-only">Bubble colour</span><select id="chatTheme" aria-label="Bubble colour"><option value="blue" ${state.settings.chatTheme !== 'green' ? 'selected' : ''}>Klein</option><option value="green" ${state.settings.chatTheme === 'green' ? 'selected' : ''}>Menthe</option></select></label>
+      <label class="chat-theme"><span class="sr-only">Bubble colour</span><select id="chatTheme" aria-label="Bubble colour">${ownedThemes(state).map((t) => `<option value="${t}"${chatTheme(state) === t ? ' selected' : ''}>${({ blue: 'Klein', green: 'Menthe', violet: 'Violet', sunset: 'Sunset' })[t]}</option>`).join('')}</select></label>
     </div>
     <div id="inspectPanel" aria-live="polite"></div>
     <div class="convo chat" id="msgs">${messagesHtml(s, chat)}</div>
@@ -143,7 +144,7 @@ export function renderChat(id) {
     const challengeBox = root.querySelector('#challenge');
     const panel = root.querySelector('#inspectPanel');
     const theme = root.querySelector('#chatTheme');
-    theme.addEventListener('change',()=>{state.settings.chatTheme=theme.value;root.querySelector('.adaptive-chat').classList.toggle('theme-green',theme.value==='green');root.querySelector('.adaptive-chat').classList.toggle('theme-blue',theme.value==='blue');save();});
+    theme.addEventListener('change',()=>{state.settings.chatTheme=theme.value;const c=root.querySelector('.adaptive-chat');c.className=c.className.replace(/theme-\w+/,`theme-${chatTheme(state)}`);touchSettings();save();});
     let selected = null;
     const capture = ()=>{const sel=window.getSelection();const el=sel?.anchorNode?.parentElement?.closest('[data-inspect]');const text=sel?.toString().replace(/[\u202f\u00a0]/g,' ').replace(/\s+/g,' ').trim();if(el && root.contains(el) && text && el.dataset.inspect.includes(text))selected={text,context:el.dataset.inspect};return selected;};
     let requestId=0;

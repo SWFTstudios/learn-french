@@ -18,6 +18,7 @@
 //   #/friends/<room>   a conversation with a friend, or a group (group rooms start with "g-")
 //   #/invite/<code>    an invite someone sent you: nothing happens until you tap Accept
 
+import { chatTheme, ownedThemes } from '../rewards.js';
 import { account, onAccount } from '../account.js';
 import { social, onSocial, refreshFriends, socialApi, socialError, rememberInvite, forgetInvite, inviteLink, saveProfile } from '../social.js';
 import { state, save, addChatXp, chatXpToday, today, touchSettings, addToNotebook } from '../store.js';
@@ -645,7 +646,7 @@ export function renderRoom(roomId) {
   const group = isGroup ? (social.groups || []).find((g) => g.room === roomId) : null;
   const title = (isGroup ? group?.name : friend?.name) || '…';
   const html = `
-  <div class="chat-page adaptive-chat friend-chat${isGroup ? ' group-chat' : ''} theme-${state.settings.chatTheme === 'green' ? 'green' : 'blue'}">
+  <div class="chat-page adaptive-chat friend-chat${isGroup ? ' group-chat' : ''} theme-${chatTheme(state)}">
     <a href="#/chat?with=friends" class="back">${icon('back')}Chat</a>
     <header class="chat-head" id="roomHead">
       ${isGroup ? groupAvatar(title) : `<a href="#/friend/${encodeURIComponent(roomId)}" class="head-av" aria-label="${esc(title)}’s profile">${avatar(friend || title)}</a>`}
