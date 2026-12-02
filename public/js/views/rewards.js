@@ -1,8 +1,8 @@
 // Rewards: your XP balance and what it buys (see ../rewards.js).
 
 import { state, save, streak, touchSettings } from '../store.js';
-import { CATALOG, MAX_FREEZES, balance, earned, spent, freezesLeft, whyNot, buy, owns, chatTheme } from '../rewards.js';
-import { esc, on, icon, toast } from '../ui.js';
+import { CATALOG, MAX_FREEZES, balance, earned, spent, freezesLeft, whyNot, buy, owns, chatTheme, history } from '../rewards.js';
+import { esc, on, icon, toast, sheet } from '../ui.js';
 
 const SWATCH = { blue: '#3f4fe8', green: '#0f6b4b', violet: '#6a3df0', sunset: '#e8663d' };
 
@@ -19,6 +19,56 @@ function itemHtml(item) {
         : `<button type="button" class="btn sm ${why ? '' : 'go'}" data-buy="${item.id}"${why ? ' disabled' : ''}>${why ? esc(why) : `${item.cost} XP`}</button>`
     }
   </div>`;
+}
+
+const when = (t) => (t ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
+
+function historyHtml() {
+  const rows = history(state);
+  if (!rows.length) return '';
+  return `<h2 class="section-title">Your rewards</h2>
+    <div class="card rw-card">${rows
+      .map((r) => `<div class="rw-item rw-row"><span class="rw-text"><strong>${esc(r.name)}</strong><small>${when(r.at)}${r.usedOn ? ` · used to save ${esc(r.usedOn)}` : r.id.startsWith('fz.') ? ' · ready' : ''}</small></span><span class="rw-cost">−${r.cost} XP</span></div>`)
+      .join('')}</div>`;
+}
+
+// Ask first: what it costs and what's left, then the receipt.
+function confirmSheet(item, onBought) {
+  const before = balance(state);
+  sheet(
+    `<section class="rw-sheet" aria-labelledby="rwTitle">
+      <p class="eyebrow">Spend XP</p>
+      <h2 id="rwTitle">${esc(item.name)}</h2>
+      <p>${esc(item.blurb)}</p>
+      <dl class="rw-math">
+        <div><dt>Your balance</dt><dd>${before} XP</dd></div>
+        <div><dt>Cost</dt><dd>−${item.cost} XP</dd></div>
+        <div class="rw-after"><dt>Left after</dt><dd>${before - item.cost} XP</dd></div>
+      </dl>
+      <div class="row-actions"><button type="button" class="btn primary" data-confirm>Spend ${item.cost} XP</button><button type="button" class="btn" data-close>Not now</button></div>
+    </section>`,
+    {
+      onMount: (el, close) =>
+        el.querySelector('[data-confirm]').addEventListener('click', () => {
+          const id = buy(state, item.id);
+          if (!id) {
+            toast('Not enough XP yet.');
+            return close();
+          }
+          if (item.kind === 'theme') {
+            state.settings.chatTheme = item.theme;
+            touchSettings();
+          }
+          save();
+          onBought();
+          el.querySelector('.rw-sheet').innerHTML = `<p class="eyebrow">Done</p>
+            <h2>${icon('check')} ${item.kind === 'freeze' ? 'Streak freeze ready' : `${esc(item.name)} unlocked`}</h2>
+            <p>${item.kind === 'freeze' ? 'It will cover a missed day automatically, only if that saves your streak.' : 'It’s on now. Your next messages use it.'}</p>
+            <p class="muted">${balance(state)} XP left.</p>
+            <div class="row-actions"><button type="button" class="btn primary" data-close>Done</button></div>`;
+        }),
+    },
+  );
 }
 
 export function renderRewards() {
@@ -45,20 +95,15 @@ export function renderRewards() {
           <div class="rw-item"><span class="rw-swatch" style="background:${SWATCH.green}" aria-hidden="true"></span><span class="rw-text"><strong>Menthe</strong><small>Free</small></span><button type="button" class="btn sm" data-use="green"${chatTheme(state) === 'green' ? ' disabled' : ''}>${chatTheme(state) === 'green' ? 'In use' : 'Use'}</button></div>
           ${CATALOG.filter((i) => i.kind === 'theme').map(itemHtml).join('')}
         </div>
+        ${historyHtml()}
         <p class="muted rw-foot">Earn XP by chatting, practising and finishing scenes. Rewards are kept with your progress and sync across your devices.</p>`;
     };
     draw();
     on(root, 'click', '[data-buy]', (el) => {
-      const id = buy(state, el.dataset.buy);
-      if (!id) return toast('Not enough XP yet.');
       const item = CATALOG.find((i) => i.id === el.dataset.buy);
-      if (item.kind === 'theme') {
-        state.settings.chatTheme = item.theme;
-        touchSettings();
-      }
-      save();
-      toast(item.kind === 'freeze' ? 'Streak freeze ready.' : `${item.name} unlocked.`);
-      draw();
+      if (!item) return;
+      if (whyNot(state, item)) return toast(whyNot(state, item));
+      confirmSheet(item, draw);
     });
     on(root, 'click', '[data-use]', (el) => {
       state.settings.chatTheme = el.dataset.use;
