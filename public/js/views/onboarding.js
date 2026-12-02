@@ -70,8 +70,7 @@ const STEPS = [
     body: 'Text with characters who each give you a mission. Every message gets a more natural version, and earns XP for effort and quality.',
     visual: () => `<div class="ob-chat">
         <div class="msg a">${avatar('cafe', { hue: 8, size: 'sm' })}<div class="bubble"><div class="fr-line">${annotate('Sans blague ! Et du coup, tu fais quoi maintenant ?')}</div></div></div>
-        <div class="msg b"><div class="bubble"><div class="fr-line">${annotate('Je travaille dans une start-up, c’est très bien.')}</div></div></div>
-        <span class="xp-chip">+4 xp</span>
+        <div class="msg b"><div class="bubble"><div class="fr-line">${annotate('Je travaille dans une start-up, c’est très bien.')}</div></div><span class="xp-chip"><b>+4</b><i>xp</i></span></div>
         <div class="fb-card ok"><div class="fb-row"><span class="fb-verdict">${icon('sparkle')}More natural:</span><span class="fb-natural">${annotate('Je bosse dans une start-up, c’est top.')}</span></div></div>
       </div>
       <p class="ob-note">${icon('target')}<span><strong>Placement conversation:</strong> chat about anything for a few minutes and get your CEFR level. No corrections during the test. The AI features are free to try for a few days with a free account.</span></p>`,

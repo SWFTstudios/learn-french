@@ -88,8 +88,6 @@ export function renderConversation(id) {
     const paint = () => (box.innerHTML = messagesHtml(s, { messages: c.messages, id: c.id }, { ui }));
     bindMessageTools(root, box, { ui, find: (mid) => roomMessages(s, { messages: c.messages, id: c.id }).find((m) => m.id === mid), paint, source: `your chat with ${s.name}` });
     root.addEventListener('click', (e) => {
-      const chip = e.target.closest('.xp-chip');
-      if (chip) chip.classList.toggle('open');
       if (e.target.closest('[data-act="delete"]')) {
         state.conversations = (state.conversations || []).filter((x) => x.id !== id);
         save();
