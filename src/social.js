@@ -3,6 +3,11 @@
 //   GET  /api/friends?today=…         your name, invites waiting for an answer, and friends (with
 //                                     unread counts and, for friends who share it, their progress)
 //   POST /api/friends/name            set the name friends see
+//   POST /api/friends/profile         { name?, username?, shareTips? } your profile: the name and @username friends see,
+//                                     and whether friends see the language tips on your messages
+//   POST /api/friends/avatar          your profile photo (the image itself as the body: JPEG, PNG or WebP, 256 KB at most)
+//   DELETE /api/friends/avatar        remove it
+//   GET  /api/friends/avatar          your own photo (a friend's is GET /api/rooms/<id>/avatar)
 //   POST /api/friends/code            a new invite link (each link works once, for 14 days)
 //   POST /api/friends/email           email someone their own invite (also once, 14 days)
 //   POST /api/friends/cancel          cancel an invite nobody has accepted yet
@@ -12,6 +17,8 @@
 //   GET  /api/rooms/<id>?since=ms     messages changed since `since` (the app polls this while a chat is open),
 //                                     and the friend's progress if they share it
 //   POST /api/rooms/<id>/messages     send a message (XP for effort is worked out here)
+//   POST /api/rooms/<id>/edit         { message, text } rewrite one of your messages. The first version stays readable
+//                                     for both of you, the message shows as edited, and it is coached again (peer.js)
 //   POST /api/rooms/<id>/read         mark the conversation read
 //   POST /api/rooms/<id>/remove       remove the friend (and optionally block them)
 //   GET  /api/rooms/<id>/words        the friend's words, if they share them (see feed.js)
@@ -35,6 +42,10 @@
 // it). Every room route checks the friendship (or group membership) first (roomFor). You can
 // only put your own friends in a group.
 //
+// Privacy of the coach's notes: the person who wrote a message always sees the tips on it; their
+// friend (or the group) sees them too unless they turned "Show my language tips to friends" off.
+// XP and course evidence are only ever the writer's.
+//
 // Error codes are stable strings the app turns into friendly text.
 
 import { HttpError, json, readJson } from './http.js';
@@ -42,6 +53,8 @@ import { newId, sha256Hex } from './crypto.js';
 import { sendInviteEmail } from './mail.js';
 import { normalizeEmail, checkEmail } from './auth.js';
 import { messageXp } from '../public/js/xp.js';
+import { presentFeedback, cleanFeedback, MAX_EDITS } from '../public/js/tips.js';
+import { tidyUsername, usernameProblem, sniffImage, PHOTO_MAX_BYTES } from '../public/js/profile-rules.js';
 import { presentProgress, clientDay } from '../public/js/friend-progress.js';
 import { feedRoutes, friendWords, deleteFeedStatements } from './feed.js';
 
@@ -57,6 +70,7 @@ export const LIMITS = {
   groups: 50, // groups one learner can be in
   groupMembers: 20,
   groupName: 40,
+  edits: MAX_EDITS, // rewrites of one message (each is coached again)
 };
 
 export const INVITE_TTL = 14 * 24 * 60 * 60 * 1000;
@@ -83,6 +97,69 @@ async function needName(env, userId) {
   const name = await nameOf(env, userId);
   if (!name) throw new HttpError(400, 'name-needed');
   return name;
+}
+
+// --- Profiles: name, @username, photo ---------------------------------------------------------
+
+const avatarKey = (userId) => `avatars/${userId}`;
+// A photo's address changes with every upload (?v=), so browsers can keep it for a long time and still never show an old one.
+const photoUrl = (base, v) => (v > 0 ? `${base}?v=${v}` : null);
+
+// What the app shows of your own profile.
+async function myProfile(env, userId) {
+  const r = await env.DB.prepare('SELECT display_name, username, avatar_v, share_tips FROM profiles WHERE user_id = ?').bind(userId).first();
+  return { name: r?.display_name || null, username: r?.username || null, photo: photoUrl('/api/friends/avatar', r?.avatar_v), shareTips: r ? !!r.share_tips : true };
+}
+
+// Read a request body of at most `max` bytes, stopping as soon as it is clearly too big.
+async function readBytes(request, max) {
+  if ((Number(request.headers.get('Content-Length')) || 0) > max) throw new HttpError(413, 'photo-too-big');
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array(0);
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      reader.cancel().catch(() => {});
+      throw new HttpError(413, 'photo-too-big');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) (out.set(c, at), (at += c.byteLength));
+  return out;
+}
+
+// A stored photo, as an image response (or a 404 if they have none).
+async function photoResponse(env, userId) {
+  const row = await env.DB.prepare('SELECT avatar_v FROM profiles WHERE user_id = ?').bind(userId).first();
+  if (!env.PROGRESS || !(row?.avatar_v > 0)) throw new HttpError(404, 'no-photo');
+  const obj = await env.PROGRESS.get(avatarKey(userId));
+  if (!obj) throw new HttpError(404, 'no-photo');
+  const bytes = await obj.arrayBuffer();
+  const type = sniffImage(bytes);
+  if (!type) throw new HttpError(404, 'no-photo');
+  return new Response(bytes, {
+    headers: {
+      'Content-Type': type,
+      'Cache-Control': 'private, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Disposition': 'inline',
+    },
+  });
+}
+
+// The words of a message as sent or rewritten: plain text, not empty, not too long.
+function cleanMessageText(raw, max = LIMITS.text) {
+  const text = String(raw ?? '').replace(/\r\n?/g, '\n').trim();
+  if (!text) throw new HttpError(400, 'empty');
+  if (text.length > max) throw new HttpError(400, 'too-long');
+  return text;
 }
 
 // How an emailed invite is listed for the person who sent it: b••@example.com. Only this
@@ -190,18 +267,25 @@ const parseShare = (text) => {
   }
 };
 
-// What one person sees of a message. Corrections are private: your friend sees your words
-// and the conversation moves you used, never the feedback on them. In groups, `by` is the
-// sender's name.
+// What one person sees of a message. Everyone in the room sees the words, the conversation moves
+// and, unless the writer turned it off, the language tips (what was off, the fix, the percentage
+// that was right). XP and course evidence are the writer's alone. If the message was rewritten,
+// both see that it was, and the first version with the tips it got. In groups, `by` is the sender's name.
 export function shapeMessage(row, viewerId) {
   const mine = row.sender === viewerId;
   const c = parseCoach(row.coach);
+  const tipsShown = mine || row.tips_shared == null || !!row.tips_shared; // no profile row yet: the default is on
   let coach = null;
   if (c) {
     coach = { moves: c.moves || [] };
-    if (mine) Object.assign(coach, { xp: c.xp ?? null, why: c.why || [], feedback: c.feedback || null, upgrade: c.upgrade || null, evidence: c.evidence || [], coached: !!c.coached });
+    const tips = tipsShown ? presentFeedback(row.text, c.feedback) : null;
+    if (tips) coach.feedback = tips;
+    if (tipsShown && c.upgrade) coach.upgrade = c.upgrade;
+    if (tipsShown && c.was && row.original_text) coach.was = presentFeedback(row.original_text, c.was);
+    if (mine) Object.assign(coach, { xp: c.xp ?? null, why: c.why || [], feedback: tips || null, upgrade: c.upgrade || null, evidence: c.evidence || [], coached: !!c.coached });
   }
   const out = { id: row.id, mine, kind: row.kind, text: row.text, at: row.created_at, updatedAt: row.updated_at, coach };
+  if (row.edited_at && row.kind === 'text') out.edited = { at: row.edited_at, count: row.edit_count || 1, original: row.original_text || '' };
   if (row.kind === 'words') Object.assign(out, parseShare(row.text), { text: '' });
   if (row.sender_name !== undefined) out.by = mine ? 'You' : row.sender_name || 'A Parlons learner';
   return out;
@@ -217,7 +301,11 @@ const preview = (kind, text) => {
   return String(text).slice(0, 80);
 };
 
-const selectMessages = (room) => (room.group ? `SELECT m.*, p.display_name AS sender_name FROM group_messages m LEFT JOIN profiles p ON p.user_id = m.sender` : 'SELECT m.* FROM messages m');
+// Each message comes with whether its writer shows their language tips to others (tips_shared), and in groups their name.
+const selectMessages = (room) =>
+  room.group
+    ? 'SELECT m.*, p.display_name AS sender_name, p.share_tips AS tips_shared FROM group_messages m LEFT JOIN profiles p ON p.user_id = m.sender'
+    : 'SELECT m.*, p.share_tips AS tips_shared FROM messages m LEFT JOIN profiles p ON p.user_id = m.sender';
 
 export async function getMessageRow(env, room, messageId) {
   return env.DB.prepare(`${selectMessages(room)} WHERE m.id = ? AND m.room_id = ?`).bind(String(messageId || ''), room.id).first();
@@ -270,7 +358,7 @@ async function overview(env, user, url, now) {
   const me = user.id;
   const day = clientDay(url.searchParams.get('today'), now);
   const { results } = await env.DB.prepare(
-    `SELECT f.id, f.created_at, f.last_message_at, p.display_name AS name,
+    `SELECT f.id, f.created_at, f.last_message_at, p.display_name AS name, p.username, p.avatar_v,
        s.share, s.as_of, s.last_day, s.run, s.best, s.level, s.week, s.known, s.share_words,
        (SELECT COUNT(*) FROM messages m WHERE m.room_id = f.id AND m.sender != ?1
           AND m.created_at > CASE WHEN f.user_a = ?1 THEN f.a_read_at ELSE f.b_read_at END) AS unread,
@@ -283,11 +371,14 @@ async function overview(env, user, url, now) {
      WHERE f.user_a = ?1 OR f.user_b = ?1
      ORDER BY COALESCE(f.last_message_at, f.created_at) DESC`,
   ).bind(me).all();
-  const name = await nameOf(env, me);
+  const mine = await myProfile(env, me);
+  const name = mine.name;
   const groups = await groupsOf(env, me);
   const friends = (results || []).map((r) => ({
     room: r.id,
     name: r.name || 'A Parlons learner',
+    username: r.username || null,
+    photo: photoUrl(`/api/rooms/${encodeURIComponent(r.id)}/avatar`, r.avatar_v),
     since: r.created_at,
     lastAt: r.last_message_at || null,
     lastText: preview(r.last_kind, r.last_text),
@@ -297,7 +388,7 @@ async function overview(env, user, url, now) {
     sharesWords: !!(r.share && r.share_words),
   }));
   return {
-    me: { name },
+    me: mine,
     invites: name ? await pendingInvites(env, me, now) : [],
     friends,
     groups,
@@ -315,6 +406,65 @@ const friendsRoutes = {
     const clean = cleanName(name);
     await env.DB.prepare('INSERT INTO profiles (user_id, display_name) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET display_name = excluded.display_name').bind(user.id, clean).run();
     return { ok: true, name: clean };
+  },
+
+  // Your profile: any of the name, the @username and the tips choice. Usernames are unique.
+  async 'POST profile'(env, request, url, user, now) {
+    const body = await readJson(request, 2048);
+    const sets = [];
+    const args = [];
+    if (body.name !== undefined) {
+      sets.push('display_name = ?');
+      args.push(cleanName(body.name));
+    }
+    if (body.username !== undefined) {
+      if (body.username === null || String(body.username).trim() === '') sets.push('username = NULL');
+      else {
+        const problem = usernameProblem(body.username);
+        if (problem) throw new HttpError(400, problem);
+        const username = tidyUsername(body.username);
+        const taken = await env.DB.prepare('SELECT 1 FROM profiles WHERE username = ? AND user_id != ?').bind(username, user.id).first();
+        if (taken) throw new HttpError(409, 'username-taken');
+        sets.push('username = ?');
+        args.push(username);
+      }
+    }
+    if (body.shareTips !== undefined) {
+      sets.push('share_tips = ?');
+      args.push(body.shareTips ? 1 : 0);
+    }
+    if (!sets.length) throw new HttpError(400, 'empty');
+    await env.DB.prepare('INSERT OR IGNORE INTO profiles (user_id) VALUES (?)').bind(user.id).run();
+    try {
+      await env.DB.prepare(`UPDATE profiles SET ${sets.join(', ')} WHERE user_id = ?`).bind(...args, user.id).run();
+    } catch (err) {
+      if (/UNIQUE/i.test(String(err?.message))) throw new HttpError(409, 'username-taken'); // two people chose it at once
+      throw err;
+    }
+    return { ok: true, me: await myProfile(env, user.id) };
+  },
+
+  // Your photo: the image is the request body. What is stored is checked by its own bytes (never SVG)
+  // and is small; the app has already shrunk it to a square.
+  async 'POST avatar'(env, request, url, user, now) {
+    if (!env.PROGRESS) throw new HttpError(503, 'off');
+    if (!/^image\/(?:jpeg|png|webp)\b/i.test(request.headers.get('Content-Type') || '')) throw new HttpError(415, 'bad-photo');
+    const bytes = await readBytes(request, PHOTO_MAX_BYTES);
+    const type = sniffImage(bytes);
+    if (!type) throw new HttpError(400, 'bad-photo');
+    await env.PROGRESS.put(avatarKey(user.id), bytes, { httpMetadata: { contentType: type } });
+    await env.DB.prepare('INSERT INTO profiles (user_id, avatar_v) VALUES (?, 1) ON CONFLICT(user_id) DO UPDATE SET avatar_v = avatar_v + 1').bind(user.id).run();
+    return { ok: true, me: await myProfile(env, user.id) };
+  },
+
+  async 'DELETE avatar'(env, request, url, user, now) {
+    await env.DB.prepare('UPDATE profiles SET avatar_v = 0 WHERE user_id = ?').bind(user.id).run();
+    if (env.PROGRESS) await env.PROGRESS.delete(avatarKey(user.id));
+    return { ok: true, me: await myProfile(env, user.id) };
+  },
+
+  async 'GET avatar'(env, request, url, user) {
+    return photoResponse(env, user.id);
   },
 
   // A new invite link, for one person. Older links keep working until they're used or expire.
@@ -460,8 +610,11 @@ const roomRoutes = {
       out.group = { name: room.name, owner: room.owner === user.id, members: await membersOf(env, room.id, user.id) };
     } else {
       const shared = await env.DB.prepare('SELECT * FROM progress_summary WHERE user_id = ? AND share = 1').bind(room.friendId).first();
+      const who = await env.DB.prepare('SELECT display_name, username, avatar_v FROM profiles WHERE user_id = ?').bind(room.friendId).first();
       out.friend = {
-        name: (await nameOf(env, room.friendId)) || 'A Parlons learner',
+        name: who?.display_name || 'A Parlons learner',
+        username: who?.username || null,
+        photo: photoUrl(`/api/rooms/${encodeURIComponent(room.id)}/avatar`, who?.avatar_v),
         readAt: room.friendReadAt,
         progress: progressFrom(shared, clientDay(url.searchParams.get('today'), now)),
         sharesWords: !!(shared && shared.share_words),
@@ -500,6 +653,30 @@ const roomRoutes = {
     const row = { id, room_id: room.id, sender: user.id, kind, text, created_at: now, updated_at: now, coach: coach && JSON.stringify(coach) };
     if (room.group) row.sender_name = null;
     return { message: shapeMessage(row, user.id) };
+  },
+
+  // Rewrite one of your messages. The first version is kept and shown to both of you as the original,
+  // the XP it earned stays, and the app asks the coach about the new words (peer.js).
+  async 'POST edit'(env, request, url, user, now, room) {
+    const body = await readJson(request, 16 * 1024);
+    const row = await getMessageRow(env, room, body.message);
+    if (!row || row.sender !== user.id || row.kind !== 'text') throw new HttpError(404, 'no-message');
+    const text = cleanMessageText(body.text);
+    if (text === row.text) throw new HttpError(400, 'unchanged');
+    if ((row.edit_count || 0) >= LIMITS.edits) throw new HttpError(400, 'too-many-edits');
+    const prior = parseCoach(row.coach) || {};
+    // What the coach said about the very first version stays with the original; later rewrites keep it.
+    const was = row.original_text ? prior.was || null : prior.feedback ? cleanFeedback(prior.feedback) : null;
+    const coach = { xp: prior.xp ?? 0, why: prior.why || [], moves: [], coached: false, ...(was ? { was } : {}) };
+    const original = row.original_text || row.text;
+    await env.DB.prepare(`UPDATE ${room.table} SET text = ?, original_text = ?, edited_at = ?, edit_count = edit_count + 1, coach = ?, updated_at = ? WHERE id = ? AND sender = ?`).bind(text, original, now, JSON.stringify(coach), now, row.id, user.id).run();
+    return { message: shapeMessage({ ...row, text, original_text: original, edited_at: now, edit_count: (row.edit_count || 0) + 1, coach: JSON.stringify(coach), updated_at: now }, user.id) };
+  },
+
+  // A friend's photo, if they have one. Friend rooms only: people you share a group with aren't shown it.
+  async 'GET avatar'(env, request, url, user, now, room) {
+    if (room.group) throw new HttpError(404, 'Not found');
+    return photoResponse(env, room.friendId);
   },
 
   async 'POST read'(env, request, url, user, now, room) {
@@ -587,7 +764,7 @@ export async function handleSocial(env, request, url, user, now = Date.now()) {
     if (!route) throw new HttpError(404, 'Not found');
     result = await route(env, request, url, user, now, await roomFor(env, parts[2], user.id));
   }
-  return json(result);
+  return result instanceof Response ? result : json(result);
 }
 
 // Everything social a learner leaves behind when they delete their account.

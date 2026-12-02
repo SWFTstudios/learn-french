@@ -1,9 +1,12 @@
 // AI coaching for conversations between two people. Neither side is an AI here: two
-// friends text each other, and each can ask the coach about their own messages.
+// friends text each other, and the coach reviews each person's own messages.
 //
-//   POST /api/rooms/coach  { room, message }  feedback on one of your messages, the moves you
-//                                              used (your friend sees those highlighted too),
-//                                              and XP for quality on top of the XP for effort
+//   POST /api/rooms/coach  { room, message }  feedback on one of your messages: each mistake with
+//                                              its fix, how natural it was, the moves you used and
+//                                              XP for quality on top of the XP for effort. Your
+//                                              friend sees the tips and the moves (unless you turned
+//                                              tips off), never your XP. Run again after you rewrite
+//                                              a message (social.js, POST edit).
 //   POST /api/rooms/ideas  { room }            two or three things you could say next
 //
 // Both run through the same gate, rate limit and billing as the rest of the coach (worker.js).
@@ -15,6 +18,7 @@ import { SHARED, LEVELS, cleanLevel, str, obj, arr, fnField, skillField, SKILLS,
 import { roomForUser, getMessageRow, contextBefore, shapeMessage } from './social.js';
 import { messageXp } from '../public/js/xp.js';
 import { FN_IDS } from '../public/js/data/functions.js';
+import { cleanFeedback, locateIssues, ISSUE_KINDS } from '../public/js/tips.js';
 
 const FNS = new Set(FN_IDS);
 
@@ -23,6 +27,15 @@ const COACH_SCHEMA = obj({
     verdict: { type: 'string', enum: ['great', 'ok', 'fix'] },
     natural: str('How a native speaker would naturally say what the learner meant. Empty string if verdict is great.'),
     note: str('One or two short sentences in English: the key correction, or what was natural.'),
+    issues: arr(
+      obj({
+        wrong: str("The exact words from the learner's message that are wrong or unnatural, as short as possible (a word or a short phrase)."),
+        fix: str('What to write instead for just those words.'),
+        why: str('One short sentence in English on what was off.'),
+        kind: { type: 'string', enum: ISSUE_KINDS },
+      }),
+      'Each separate mistake, most important first (at most four). Empty if the verdict is great.',
+    ),
   }),
   moves_used: arr(obj({ text: str("The exact words from the learner's message."), fn: fnField }), 'Conversation moves the learner used in this message (may be empty).'),
   upgrade: obj({
@@ -41,6 +54,8 @@ Right now the learner is texting in French with a friend, or with a small group 
 - natural: the most natural way to say what they meant, keeping their meaning and the register of the conversation (tu between friends unless they use vous).
 - Ignore missing accents and typos that don't change meaning. Texting style (abbreviations like "jsp", "mdr", dropped "ne") is fine between friends; don't correct it.
 - note: the most important meaning-changing grammar contrast, if any; or praise good use of a conversation move.
+- issues: list each separate mistake once, with "wrong" copied exactly from the learner's message (as few words as possible), "fix" for just those words, a one-sentence "why", and its kind (grammar, vocabulary, spelling, tone, or english for words written in English). Only real errors or clearly unnatural choices: never accents, texting style or taste. If the whole message is in English, one issue whose "wrong" is the whole message. Empty when the verdict is "great".
+- The learner's friend will read these tips too, so be encouraging, precise and brief.
 - moves_used: the conversation moves the learner actually used (exact text from their message).
 - upgrade: if they used a plain word ("très bien", "faire", "beaucoup") suggest one richer alternative; otherwise leave all three fields empty.
 - If they wrote in English, verdict "fix" and natural = how to say it in French.
@@ -85,6 +100,8 @@ export async function coachMessage(env, body, user) {
   });
 
   // Keep only what really appears in their message, so it can be highlighted.
+  const feedback = cleanFeedback(res.feedback);
+  feedback.issues = locateIssues(row.text, feedback.issues).map(({ start, end, ...issue }) => issue);
   const moves = (res.moves_used || []).filter((m) => FNS.has(m.fn) && m.text && row.text.includes(m.text)).slice(0, 8);
   const evidence = (res.evidence || []).filter((e) => SKILLS.has(e.id) && e.quote && row.text.includes(e.quote)).slice(0, 4);
   const mineBefore = before.filter((m) => m.sender === user.id && m.kind === 'text');
@@ -92,7 +109,7 @@ export async function coachMessage(env, body, user) {
   const score = messageXp({
     text: row.text,
     previous: mineBefore.map((m) => m.text),
-    feedback: res.feedback,
+    feedback,
     moves: moves.map((m) => m.fn),
     movesSoFar,
     evidence,
@@ -100,9 +117,11 @@ export async function coachMessage(env, body, user) {
     earnedToday: Math.max(0, Math.min(10_000, Number(body.earnedToday) || 0)),
   });
   const xp = Math.max(score.xp, prior.xp || 0); // coaching never takes XP away
-  const coach = { xp, why: score.xp >= (prior.xp || 0) ? score.reasons : prior.why, moves, feedback: res.feedback, upgrade: res.upgrade?.better ? res.upgrade : null, evidence, coached: true };
+  const coach = { xp, why: score.xp >= (prior.xp || 0) ? score.reasons : prior.why, moves, feedback, upgrade: res.upgrade?.better ? res.upgrade : null, evidence, coached: true, ...(prior.was ? { was: prior.was } : {}) };
   const now = Date.now();
-  await env.DB.prepare(`UPDATE ${room.table} SET coach = ?, updated_at = ? WHERE id = ?`).bind(JSON.stringify(coach), now, row.id).run();
+  // Only while the message still says what the coach read: if it was rewritten in the meantime, this is out of date.
+  const saved = await env.DB.prepare(`UPDATE ${room.table} SET coach = ?, updated_at = ? WHERE id = ? AND text = ?`).bind(JSON.stringify(coach), now, row.id, row.text).run();
+  if (!saved.meta?.changes) return { message: shapeMessage(await getMessageRow(env, room, row.id), user.id), gained: 0 };
   return { message: shapeMessage({ ...row, coach: JSON.stringify(coach), updated_at: now }, user.id), gained: xp - (prior.xp || 0) };
 }
 

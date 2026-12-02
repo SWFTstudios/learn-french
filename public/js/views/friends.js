@@ -6,6 +6,11 @@
 // progress (streak, level, XP this week, words known). New messages arrive every few seconds
 // while the chat is open.
 //
+// The coach's tips on a message are shown to both people (views/tip-panel.js): the bubble takes a
+// faint wash that warms with how much needed fixing, a small "i" opens the details in place, and
+// the writer can rewrite the message (it shows as edited, the original stays readable). Each
+// person has a profile: photo, name and @username (profile.js).
+//
 // Friends can also see each other's activity (XP, new words, levels, streaks) and words, share
 // lists of words, and chat in groups (views/social-feed.js).
 //
@@ -14,8 +19,8 @@
 //   #/invite/<code>    an invite someone sent you: nothing happens until you tap Accept
 
 import { account, onAccount } from '../account.js';
-import { social, onSocial, refreshFriends, socialApi, socialError, rememberInvite, forgetInvite, inviteLink } from '../social.js';
-import { state, save, addChatXp, chatXpToday, today, touchSettings } from '../store.js';
+import { social, onSocial, refreshFriends, socialApi, socialError, rememberInvite, forgetInvite, inviteLink, saveProfile } from '../social.js';
+import { state, save, addChatXp, chatXpToday, today, touchSettings, addToNotebook } from '../store.js';
 import { syncNow } from '../account.js';
 import { recordEvidence } from '../adaptive.js';
 import { recordVocab, tokenize } from '../vocab.js';
@@ -25,7 +30,9 @@ import { canListen } from '../speech.js';
 import { findSpans, highlightHtml } from '../highlight.js';
 import { FN_BY_ID } from '../data/functions.js';
 import { SPEAKING_PROMPTS } from '../data/prompts.js';
-import { feedbackHtml, xpChip, dictate } from './coach.js';
+import { xpChip, dictate } from './coach.js';
+import { personAvatar, myProfileHtml, openProfileSheet } from '../profile.js';
+import { hasTip, bubbleTint, bubbleTone, tipButtonHtml, tipPanelHtml, markedHtml, editedChipHtml, editFormHtml } from './tip-panel.js';
 import { esc, fr, on, icon, hueStyle, toast, sheet, plural, playBtn } from '../ui.js';
 import { feedCardHtml, loadFeed, bindCheers, wordShareHtml, openWordShare, addSharedWords, shareWordsSheet, newGroupSheet, groupMenu, groupAvatar } from './social-feed.js';
 
@@ -41,8 +48,8 @@ const accountReady = () =>
       });
 
 const FP_SHEET = 'fp-sheet';
-const hueOf = (name) => [...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 17);
-const avatar = (name, cls = '') => `<span class="avatar${cls ? ` ${cls}` : ''}" style="${hueStyle(hueOf(name))}">${esc(String(name || '?')[0].toUpperCase())}</span>`;
+// A person's avatar: pass their name, or the friend (name and photo).
+const avatar = (who, cls = '') => personAvatar(typeof who === 'string' ? { name: who } : who, cls);
 
 function ago(ts) {
   if (!ts) return '';
@@ -87,9 +94,13 @@ export function progressLine(p) {
 }
 
 // The small panel that opens from a conversation. Encouraging, never a ranking.
-export function progressPanelHtml(name, p, room = null) {
-  const more = room ? `<a class="btn" href="#/friend/${encodeURIComponent(room)}" data-close>${icon('book')}Their words and activity</a>` : '';
-  const head = `<div class="fp-head">${avatar(name, 'big')}<div><h3>${esc(name)}</h3><p class="muted">Their progress, shared with friends</p></div></div>`;
+// `who`: the friend's name, or the friend ({ name, username, photo }). `head: false` leaves out the
+// name and photo (the profile page shows them bigger above).
+export function progressPanelHtml(who, p, room = null, { head: withHead = true } = {}) {
+  const person = typeof who === 'string' ? { name: who } : who || {};
+  const name = person.name || 'Your friend';
+  const more = room ? `<a class="btn" href="#/friend/${encodeURIComponent(room)}" data-close>${icon('user')}Their profile, words and activity</a>` : '';
+  const head = withHead ? `<div class="fp-head">${avatar(person, 'big')}<div><h3>${esc(name)}</h3>${person.username ? `<p class="fp-user">@${esc(person.username)}</p>` : ''}<p class="muted">Their progress, shared with friends</p></div></div>` : '';
   if (!p) {
     return `<section class="fp-panel">${head}<div class="fp-empty"><strong>No progress shared yet</strong><p class="muted">It appears here once ${esc(name)} practises and syncs with sharing on.</p></div>${more}</section>`;
   }
@@ -123,7 +134,7 @@ function signedOutHtml() {
     <ul class="ticks">
       <li>Invite a friend and, once they accept, text each other in French.</li>
       <li>Phrases you're learning light up as either of you uses them.</li>
-      <li>Private tips on your own messages, like with the AI partners.</li>
+      <li>Language tips on every message, for you and your friend: what to fix and how much was right.</li>
       <li>Every message earns XP and keeps your streak going.</li>
       <li>See each other's streak and progress, if you both choose to share it.</li>
     </ul>
@@ -148,6 +159,7 @@ function friendsBodyHtml() {
   const waiting = social.invites || [];
   const share = state.settings.shareProgress !== false;
   const shareWords = share && state.settings.shareWords !== false;
+  const shareTips = social.me.shareTips !== false;
   return `
   ${list.length ? `<div id="actCard">${feedCardHtml(social.feed)}</div>` : ''}
   <section class="hero hero-coach invite-hero add-friend">
@@ -182,8 +194,8 @@ function friendsBodyHtml() {
       ? `<div class="list friend-list">${list
           .map(
             (f) => `<a class="list-row friend-row${f.unread ? ' has-unread' : ''}" href="#/friends/${encodeURIComponent(f.room)}">
-          ${avatar(f.name)}
-          <div><strong>${esc(f.name)}</strong>${progressLine(f.progress)}${f.unread && f.lastText ? `<span class="fr-last">${esc(f.lastText)}</span>` : ''}</div>
+          ${avatar(f)}
+          <div><strong>${esc(f.name)}${f.username ? ` <span class="uname">@${esc(f.username)}</span>` : ''}</strong>${progressLine(f.progress)}${f.unread && f.lastText ? `<span class="fr-last">${esc(f.lastText)}</span>` : ''}</div>
           <span class="friend-meta">${f.lastAt ? `<time>${ago(f.lastAt)}</time>` : ''}${f.unread ? `<b class="badge" aria-label="${plural(f.unread, 'unread message')}">${f.unread}</b>` : ''}</span>
         </a>`,
           )
@@ -205,9 +217,10 @@ function friendsBodyHtml() {
       : `<p class="empty">${list.length ? 'Chat in French with a few friends at once: start a group.' : 'Once you have friends, you can start a group chat with them.'}</p>`
   }
   <section class="card friends-prefs">
+    ${myProfileHtml()}
     <label class="share-row"><span><strong>Share my progress with friends</strong><span>Your streak, level, XP, new words and milestones, as they happen. Only friends see it.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-progress"${share ? ' checked' : ''}></label>
     <label class="share-row${share ? '' : ' off'}"><span><strong>Share my words with friends</strong><span>Friends can browse the words in My words and add them to their own notebook.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-words"${shareWords ? ' checked' : ''}${share ? '' : ' disabled'}></label>
-    <button class="btn sm" data-act="rename">${icon('pen')}Your name: ${esc(social.me.name)}</button>
+    <label class="share-row"><span><strong>Show my language tips to friends</strong><span>The coach's notes on your messages (what was off, the fix, how much was right) show to the friend you wrote to. Your XP stays private.</span></span><input type="checkbox" class="toggle" role="switch" data-act="share-tips"${shareTips ? ' checked' : ''}></label>
   </section>`;
 }
 
@@ -229,6 +242,21 @@ export function setShareWords(on) {
   save();
   syncNow();
   toast(on ? 'Friends can see your words.' : 'Your words are private now.');
+}
+
+// "Show my language tips to friends": saved on the server straight away, since it applies to
+// messages already sent as well as new ones.
+async function setShareTips(box) {
+  const on = box.checked;
+  box.disabled = true;
+  try {
+    social.me = (await saveProfile({ shareTips: on })).me;
+    toast(on ? 'Friends can see the tips on your messages.' : 'Only you see the tips on your messages now.');
+  } catch (err) {
+    box.checked = !on;
+    toast(socialError(err));
+  }
+  box.disabled = false;
 }
 
 // The sheet with a fresh invite link: share it, or copy it.
@@ -329,6 +357,7 @@ export function friendsHalf() {
         paint();
       }
       if (e.target.matches('[data-act="share-words"]')) setShareWords(e.target.checked);
+      if (e.target.matches('[data-act="share-tips"]')) setShareTips(e.target);
     });
 
     on(body, 'click', '[data-copy]', async (el) => {
@@ -373,18 +402,7 @@ export function friendsHalf() {
         el.disabled = false;
       }
       if (act === 'new-group') newGroupSheet();
-      if (act === 'rename') {
-        sheet(`<h3>Your name</h3>${nameForm(social.me.name)}`, {
-          onMount: (s, close) =>
-            s.querySelector('#nameForm').addEventListener('submit', async (e) => {
-              e.preventDefault();
-              if (await saveName(e.target)) {
-                close();
-                paint();
-              }
-            }),
-        });
-      }
+      if (act === 'edit-profile') openProfileSheet({ onSaved: paint });
     });
     return off;
   };
@@ -514,23 +532,39 @@ function topicHtml(messages, friendName) {
   return `<div class="mission topic-banner">${icon('target')}<div><strong>${t.mine ? 'You suggested' : `${esc(t.by || friendName)} suggested`}: talk about</strong><p lang="fr">${fr(t.text)}</p>${p ? `<p class="muted">${esc(p.en)}</p><div class="chips">${p.use.map((u) => `<span class="chip sm" lang="fr">${fr(u)}</span>`).join('')}</div>` : ''}</div></div>`;
 }
 
-function messageHtml(m, friendName, { seen, group = false }) {
+// One message. `friend`: who you're talking to ({ name, photo? }; in a group just a name, and `by` names the sender).
+// `ui`: which tips are open and which message is being rewritten.
+function messageHtml(m, friend, { seen, group = false, ui }) {
+  const friendName = friend.name;
   const from = group ? m.by || 'Someone' : friendName;
+  const sender = group ? { name: from } : friend; // groups show initials; a friend chat shows their photo
   if (m.kind === 'event') return `<p class="event-msg">${esc(m.text)}</p>`;
   if (m.kind === 'topic') {
     return `<div class="topic-msg"><span class="mono">${m.mine ? 'You' : esc(from)} suggested a topic</span><strong lang="fr">${fr(m.text)}</strong></div>`;
   }
   const by = group && !m.mine ? `<span class="msg-by">${esc(from)}</span>` : '';
   if (m.kind === 'words') {
-    if (!m.mine) return `<div class="msg a ws-msg" data-id="${esc(m.id)}">${avatar(from, 'sm')}<div class="bubble">${by}${wordShareHtml(m, from)}</div></div>`;
+    if (!m.mine) return `<div class="msg a ws-msg" data-id="${esc(m.id)}">${avatar(sender, 'sm')}<div class="bubble">${by}${wordShareHtml(m, from)}</div></div>`;
     return `<div class="msg b ws-msg" data-id="${esc(m.id)}"><div class="bubble">${wordShareHtml(m, from)}</div></div>${seen ? `<span class="msg-status">${esc(seen)}</span>` : ''}`;
   }
-  const body = `<div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${highlightHtml(m.text, m.coach?.moves)}</div>`;
-  if (!m.mine) return `<div class="msg a" data-id="${esc(m.id)}">${avatar(from, 'sm')}<div class="bubble">${by}${body}</div>${playBtn(m.text)}</div>`;
+
+  // A text message. Its bubble carries the language tip: a faint wash, a small "i" and, when opened, the details.
+  const open = ui.open.has(m.id);
+  const editing = ui.editing?.id === m.id;
+  const tip = hasTip(m);
+  const tint = bubbleTint(m);
+  const cls = `bubble${bubbleTone(m)}${tip && !editing ? ' has-tip' : ''}${open ? ' tip-open' : ''}${editing ? ' editing' : ''}`;
+  const style = tint ? ` style="${tint}"` : '';
+  const line = `<div class="fr-line inspectable" data-inspect="${esc(m.text)}" tabindex="0">${(open && markedHtml(m)) || highlightHtml(m.text, m.coach?.moves)}</div>`;
+  const inner = editing
+    ? `${editFormHtml(m, ui.editing.draft, ui.editing.busy)}${open ? tipPanelHtml(m, { editing: true }) : ''}`
+    : `${tip ? tipButtonHtml(m, open) : ''}${line}${open ? tipPanelHtml(m) : ''}`;
+  const edited = m.edited ? editedChipHtml(m, open) : '';
+  const wide = open || editing ? ' wide' : ''; // an open tip uses the whole row
+  if (!m.mine) return `<div class="msg a${wide}" data-id="${esc(m.id)}">${avatar(sender, 'sm')}<div class="${cls}"${style}>${by}${inner}</div>${wide ? '' : playBtn(m.text)}</div>${edited}`;
   const c = m.coach || {};
-  const fb = c.feedback ? feedbackHtml({ feedback: c.feedback, moves_used: c.moves, upgrade: c.upgrade }) : '';
   const status = m.pending ? '<span class="msg-status">Sending…</span>' : m.coaching ? '<span class="msg-status">Coach is reading…</span>' : seen ? `<span class="msg-status">${esc(seen)}</span>` : '';
-  return `<div class="msg b${m.pending ? ' pending' : ''}" data-id="${esc(m.id)}"><div class="bubble">${body}</div></div>${xpChip({ xp: c.xp, xpWhy: c.why })}${status}${fb}`;
+  return `<div class="msg b${m.pending ? ' pending' : ''}${wide}" data-id="${esc(m.id)}"><div class="${cls}"${style}>${inner}</div></div>${xpChip({ xp: c.xp, xpWhy: c.why })}${status}${edited}`;
 }
 
 // The button in a conversation's header that opens the friend's progress panel.
@@ -550,8 +584,8 @@ export function renderRoom(roomId) {
   <div class="chat-page adaptive-chat friend-chat${isGroup ? ' group-chat' : ''} theme-${state.settings.chatTheme === 'green' ? 'green' : 'blue'}">
     <a href="#/chat?with=friends" class="back">${icon('back')}Chat</a>
     <header class="chat-head" id="roomHead">
-      ${isGroup ? groupAvatar(title) : `<a href="#/friend/${encodeURIComponent(roomId)}" class="head-av" aria-label="${esc(title)}’s profile">${avatar(title)}</a>`}
-      <div><h1 id="friendName">${esc(title)}</h1><span class="muted" id="roomSub">${isGroup ? esc(group ? `You, ${group.members.join(', ')}` : 'Group') : 'Friend'}</span></div>
+      ${isGroup ? groupAvatar(title) : `<a href="#/friend/${encodeURIComponent(roomId)}" class="head-av" aria-label="${esc(title)}’s profile">${avatar(friend || title)}</a>`}
+      <div><h1 id="friendName">${esc(title)}</h1><span class="muted" id="roomSub">${isGroup ? esc(group ? `You, ${group.members.join(', ')}` : 'Group') : friend?.username ? `@${esc(friend.username)}` : 'Friend'}</span></div>
       ${isGroup ? '' : `<span id="fpChip">${progressChip(friend?.progress)}</span>`}
       <button class="icon-btn" data-act="menu" aria-label="${isGroup ? 'Group options' : 'Conversation options'}">${icon('settings')}</button>
     </header>
@@ -587,7 +621,9 @@ export function renderRoom(roomId) {
     const input = root.querySelector('#input');
     const panel = root.querySelector('#inspectPanel');
     let messages = [];
-    let friendInfo = isGroup ? { name: title, members: [], owner: false } : { name: friend?.name || '…', readAt: 0, progress: friend?.progress || null };
+    let friendInfo = isGroup ? { name: title, members: [], owner: false } : { name: friend?.name || '…', username: friend?.username || null, photo: friend?.photo || null, readAt: 0, progress: friend?.progress || null };
+    // Language tips: which messages have theirs open, and which one is being rewritten.
+    const ui = { open: new Set(), editing: null };
     let since = 0;
     let loaded = false;
     let ended = false;
@@ -597,11 +633,19 @@ export function renderRoom(roomId) {
     let coachOff = !(account.entitlement?.ai || state.settings.accessCode);
     let learnOpen = false;
 
+    const autosize = (el) => {
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(180, el.scrollHeight)}px`;
+    };
     const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
     const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
 
     function paint({ stick = false } = {}) {
       const atEnd = stick || nearBottom();
+      // A rewrite in progress survives the repaint: keep what was typed, and the cursor.
+      const typing = msgs.querySelector('[data-edit-input]');
+      const keep = typing && { focus: document.activeElement === typing, from: typing.selectionStart, to: typing.selectionEnd };
+      if (typing && ui.editing) ui.editing.draft = typing.value;
       const lastMine = [...messages].reverse().find((m) => m.mine && !m.pending && m.kind !== 'event');
       // "Seen" under your latest message (in a group: by whom).
       const seenText = (m) => {
@@ -610,8 +654,13 @@ export function renderRoom(roomId) {
         const by = (friendInfo.members || []).filter((x) => !x.me && x.readAt >= m.at).map((x) => x.name);
         return by.length ? `Seen by ${by.join(', ')}` : '';
       };
-      if (!messages.some((m) => m.kind !== 'event')) msgs.innerHTML = `${messages.map((m) => messageHtml(m, friendInfo.name, { group: isGroup })).join('')}<p class="empty">Say bonjour to ${esc(isGroup ? 'everyone' : friendInfo.name)}! Write in French: the phrases you're learning will light up as you use them.</p>`;
-      else msgs.innerHTML = messages.map((m) => messageHtml(m, friendInfo.name, { seen: seenText(m), group: isGroup })).join('');
+      if (!messages.some((m) => m.kind !== 'event')) msgs.innerHTML = `${messages.map((m) => messageHtml(m, friendInfo, { group: isGroup, ui })).join('')}<p class="empty">Say bonjour to ${esc(isGroup ? 'everyone' : friendInfo.name)}! Write in French: the phrases you're learning will light up as you use them.</p>`;
+      else msgs.innerHTML = messages.map((m) => messageHtml(m, friendInfo, { seen: seenText(m), group: isGroup, ui })).join('');
+      const box = msgs.querySelector('[data-edit-input]');
+      if (box) {
+        autosize(box);
+        if (keep?.focus) (box.focus({ preventScroll: true }), box.setSelectionRange(keep.from, keep.to));
+      }
       root.querySelector('#topic').innerHTML = topicHtml(messages, friendInfo.name);
       learnOpen = root.querySelector('.learn-strip')?.open || learnOpen;
       root.querySelector('#learn').innerHTML = learningHtml(learningSummary(messages), learnOpen);
@@ -647,7 +696,7 @@ export function renderRoom(roomId) {
         const data = await socialApi(`/api/rooms/${encodeURIComponent(roomId)}?${since ? `since=${since}` : 'read=1'}&today=${today()}`, { method: 'GET' });
         if (!root.isConnected) return;
         const info = isGroup ? data.group : data.friend;
-        const nameChanged = info.name !== friendInfo.name;
+        const nameChanged = info.name !== friendInfo.name || (!isGroup && (info.photo !== friendInfo.photo || info.username !== friendInfo.username));
         const seenChanged = isGroup ? JSON.stringify(info.members) !== JSON.stringify(friendInfo.members) : info.readAt !== friendInfo.readAt;
         if (!isGroup && JSON.stringify(info.progress || null) !== JSON.stringify(friendInfo.progress || null)) root.querySelector('#fpChip').innerHTML = progressChip(info.progress);
         if (isGroup && seenChanged) root.querySelector('#roomSub').textContent = groupSub(info.members);
@@ -659,7 +708,8 @@ export function renderRoom(roomId) {
           paint({ stick: !loaded });
           if (nameChanged) {
             root.querySelector('#friendName').textContent = friendInfo.name;
-            root.querySelector('#roomHead .avatar').outerHTML = isGroup ? groupAvatar(friendInfo.name) : avatar(friendInfo.name);
+            root.querySelector('#roomHead .avatar').outerHTML = isGroup ? groupAvatar(friendInfo.name) : avatar(friendInfo);
+            if (!isGroup) root.querySelector('#roomSub').textContent = friendInfo.username ? `@${friendInfo.username}` : 'Friend';
           }
         }
         loaded = true;
@@ -817,6 +867,111 @@ export function renderRoom(roomId) {
 
     on(root, 'click', '[data-add]', (el) => addToReviews(el.dataset.add));
 
+    // --- Language tips: open one, close it, keep a phrase, rewrite your message ----------------------
+    const find = (id) => messages.find((x) => x.id === id);
+    const focusTip = (id) => requestAnimationFrame(() => msgs.querySelector(`[data-tip="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }));
+    const toggleTip = (id, show) => {
+      if (show ?? !ui.open.has(id)) ui.open.add(id);
+      else ui.open.delete(id);
+      paint();
+      focusTip(id);
+    };
+    on(msgs, 'click', '[data-tip]', (el) => {
+      if (ui.editing?.id === el.dataset.tip) return; // the panel is part of the rewrite
+      toggleTip(el.dataset.tip);
+    });
+    on(msgs, 'click', '[data-tip-close]', (el) => toggleTip(el.dataset.tipClose, false));
+    on(msgs, 'click', '[data-tip-save]', (el) => {
+      const [id, what] = el.dataset.tipSave.split(':');
+      const m = find(id);
+      const text = what === 'upgrade' ? m?.coach?.upgrade?.better : m?.coach?.feedback?.natural;
+      if (!text) return;
+      addToNotebook({ fr: text, en: '', source: `A language tip in ${isGroup ? `the group “${friendInfo.name}”` : `your chat with ${friendInfo.name}`}` });
+      el.innerHTML = icon('check');
+      el.disabled = true;
+      toast('Saved to your notebook.');
+    });
+
+    on(msgs, 'click', '[data-tip-edit]', (el) => {
+      const m = find(el.dataset.tipEdit);
+      if (!m || !m.mine) return;
+      ui.editing = { id: m.id, draft: m.text, busy: false };
+      paint();
+      const box = msgs.querySelector('[data-edit-input]');
+      box?.focus({ preventScroll: true });
+      box?.setSelectionRange(box.value.length, box.value.length);
+    });
+    on(msgs, 'click', '[data-edit-cancel]', () => {
+      ui.editing = null;
+      paint();
+    });
+    on(msgs, 'click', '[data-edit-use]', (el) => {
+      const natural = find(el.dataset.editUse)?.coach?.feedback?.natural;
+      const box = msgs.querySelector('[data-edit-input]');
+      if (!natural || !ui.editing || !box) return;
+      box.value = natural; // paint() keeps what is in the box, so put it there as well
+      ui.editing.draft = natural;
+      autosize(box);
+      box.focus({ preventScroll: true });
+      box.setSelectionRange(natural.length, natural.length);
+    });
+    msgs.addEventListener('input', (e) => {
+      if (!e.target.matches('[data-edit-input]') || !ui.editing) return;
+      ui.editing.draft = e.target.value;
+      autosize(e.target);
+    });
+    msgs.addEventListener('keydown', (e) => {
+      if (!e.target.matches?.('[data-edit-input]')) return;
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        e.target.form.requestSubmit();
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        ui.editing = null;
+        paint();
+      }
+    });
+    msgs.addEventListener('submit', (e) => {
+      const form = e.target.closest?.('[data-edit-form]');
+      if (!form) return;
+      e.preventDefault();
+      saveEdit(form.dataset.editForm);
+    });
+
+    // Rewrite a message: the server keeps the first version (both of you can read it), then the coach
+    // looks at the new words.
+    async function saveEdit(id) {
+      const m = find(id);
+      const ed = ui.editing;
+      if (!m || !ed || ed.busy) return;
+      const box = msgs.querySelector('[data-edit-input]');
+      const text = (box ? box.value : ed.draft).trim();
+      if (!text) return toast('Write something first.');
+      if (text === m.text) {
+        ui.editing = null;
+        return paint();
+      }
+      ed.draft = text;
+      ed.busy = true;
+      paint();
+      try {
+        const res = await socialApi(`/api/rooms/${encodeURIComponent(roomId)}/edit`, { body: { message: id, text } });
+        ui.editing = null;
+        ui.open.delete(id);
+        const i = messages.findIndex((x) => x.id === id);
+        if (i >= 0) messages[i] = res.message;
+        recordVocab(text, 'u', Date.now(), { saveNow: false });
+        save();
+        paint();
+        toast('Message updated. Your friend can still read the original.');
+        if (i >= 0) coach(messages[i]);
+      } catch (err) {
+        ed.busy = false;
+        toast(socialError(err));
+        if (root.isConnected) paint();
+      }
+    }
+
     // Words a friend shared: add them to your notebook, or see the whole list.
     const fromOf = (m) => (isGroup ? m.by || 'a friend' : friendInfo.name);
     on(msgs, 'click', '[data-ws-add]', (el) => {
@@ -862,7 +1017,7 @@ export function renderRoom(roomId) {
           });
         else openMenu();
       }
-      if (act === 'progress') openProgressPanel(friendInfo.name, friendInfo.progress, roomId);
+      if (act === 'progress') openProgressPanel(friendInfo, friendInfo.progress, roomId);
       if (act === 'share-words') shareWordsSheet({ to: { room: roomId, name: friendInfo.name }, onSent: (m) => (absorb([m]), paint({ stick: true })) });
     });
 
@@ -893,7 +1048,7 @@ export function renderRoom(roomId) {
 
     function openMenu() {
       sheet(`<h3>${esc(friendInfo.name)}</h3>
-        <p class="muted">Your tips and XP are private. ${esc(friendInfo.name)} sees your messages and the moves highlighted in them.</p>
+        <p class="muted">${social.me?.shareTips === false ? `Your tips and XP are private. ${esc(friendInfo.name)} sees your messages and the moves highlighted in them.` : `Your XP is private. ${esc(friendInfo.name)} sees your messages, the moves highlighted in them and the language tips on them (you can turn that off in Chat → Friends).`}</p>
         <div class="list">
           <button class="list-row" data-m="remove"><div><strong>Remove friend</strong><span>Deletes this conversation for both of you.</span></div></button>
           <button class="list-row danger" data-m="block"><div><strong>Remove and block</strong><span>They also can't add you again from an old link.</span></div></button>
