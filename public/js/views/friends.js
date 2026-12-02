@@ -18,6 +18,7 @@
 //   #/friends/<room>   a conversation with a friend, or a group (group rooms start with "g-")
 //   #/invite/<code>    an invite someone sent you: nothing happens until you tap Accept
 
+import { FILTERS, filterConversations, filterCounts, withDayDividers, timeLabel } from '../chat-ui.js';
 import { chatTheme, ownedThemes } from '../rewards.js';
 import { account, onAccount } from '../account.js';
 import { social, onSocial, refreshFriends, socialApi, socialError, rememberInvite, forgetInvite, inviteLink, saveProfile } from '../social.js';
@@ -164,8 +165,25 @@ function convoRowHtml(c) {
       <strong>${esc(c.name)}${c.username ? ` <span class="uname">@${esc(c.username)}</span>` : ''}</strong>
       <span class="convo-last${last ? '' : ' none'}">${last || esc(quiet)}</span>
     </div>
-    <span class="convo-side">${c.lastAt ? `<time>${ago(c.lastAt)}</time>` : ''}${unread ? `<b class="badge" aria-label="${plural(unread, 'unread message')}">${unread}</b>` : streak}</span>
+    <span class="convo-side">${c.lastAt ? `<time>${ago(c.lastAt)}</time>` : ''}${unread ? `<b class="badge unread-pill" aria-label="${plural(unread, 'unread message')}">${unread}</b>` : streak}</span>
   </a>`;
+}
+
+// Search and filter tabs above the list. The state lives here so a repaint (a new message arriving)
+// keeps what you typed and the tab you picked.
+const inbox = { q: '', f: 'all' };
+function inboxToolsHtml(rows) {
+  const n = filterCounts(rows);
+  return `<div class="inbox-tools">
+    <label class="inbox-search">${icon('search')}<input type="search" id="inboxSearch" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off" value="${esc(inbox.q)}"></label>
+    <div class="inbox-filters" role="group" aria-label="Show">${FILTERS.map(([id, label]) => `<button type="button" class="chip${inbox.f === id ? ' on' : ''}" data-filter="${id}" aria-pressed="${inbox.f === id}">${label}<b>${n[id]}</b></button>`).join('')}</div>
+  </div>`;
+}
+function inboxListHtml(rows) {
+  const shown = filterConversations(rows, inbox);
+  return shown.length
+    ? `<div class="list convo-list">${shown.map(convoRowHtml).join('')}</div>`
+    : `<p class="empty inbox-empty">${inbox.q ? `No conversations match “${esc(inbox.q)}”.` : inbox.f === 'unread' ? 'You’re all caught up.' : 'Nothing here yet.'}</p>`;
 }
 
 // The AI partners as a row of faces: a quick way into a conversation without leaving the list.
@@ -208,7 +226,7 @@ function messagesBodyHtml() {
   ${waitingRowHtml()}
   ${
     rows.length
-      ? `<div class="list convo-list">${rows.map(convoRowHtml).join('')}</div>`
+      ? `${inboxToolsHtml(rows)}<div id="inboxList">${inboxListHtml(rows)}</div>`
       : `<section class="hero hero-coach invite-hero add-friend">
     <span class="hero-label">Add a friend</span>
     <span class="hero-title sm">Practise with someone you know</span>
@@ -468,6 +486,24 @@ export function messagesHalf() {
       }
     });
     on(body, 'click', '[data-act="new"]', () => openNewSheet({ onChange: paint }));
+    // Search and filter only redraw the list, so the search box keeps focus while you type.
+    const relist = () => {
+      const list = body.querySelector('#inboxList');
+      if (list) list.innerHTML = inboxListHtml(conversationList(social.friends, social.groups));
+    };
+    body.addEventListener('input', (e) => {
+      if (e.target.id !== 'inboxSearch') return;
+      inbox.q = e.target.value;
+      relist();
+    });
+    on(body, 'click', '[data-filter]', (el) => {
+      inbox.f = el.dataset.filter;
+      body.querySelectorAll('[data-filter]').forEach((b) => {
+        b.classList.toggle('on', b === el);
+        b.setAttribute('aria-pressed', b === el);
+      });
+      relist();
+    });
     off.repaint = paint;
     return off;
   };
@@ -625,11 +661,12 @@ function messageHtml(m, friend, { seen, group = false, ui }) {
     ? `${editFormHtml(m, ui.editing.draft, ui.editing.busy)}${open ? tipPanelHtml(m, { editing: true }) : ''}`
     : `${tip ? tipButtonHtml(m, open) : ''}${line}${open ? tipPanelHtml(m) : ''}`;
   const edited = m.edited ? editedChipHtml(m, open) : '';
+  const stamp = m.pending || !m.at ? '' : `<time class="bt" datetime="${new Date(m.at).toISOString()}">${timeLabel(m.at)}</time>`;
   const wide = open || editing ? ' wide' : ''; // an open tip uses the whole row
-  if (!m.mine) return `<div class="msg a${wide}" data-id="${esc(m.id)}">${avatar(sender, 'sm')}<div class="${cls}"${style}>${by}${inner}</div>${wide ? '' : playBtn(m.text)}</div>${edited}`;
+  if (!m.mine) return `<div class="msg a${wide}" data-id="${esc(m.id)}">${avatar(sender, 'sm')}<div class="${cls}"${style}>${by}${inner}${stamp}</div>${wide ? '' : playBtn(m.text)}</div>${edited}`;
   const c = m.coach || {};
   const status = m.pending ? '<span class="msg-status">Sending…</span>' : m.coaching ? '<span class="msg-status">Coach is reading…</span>' : seen ? `<span class="msg-status">${esc(seen)}</span>` : '';
-  return `<div class="msg b${m.pending ? ' pending' : ''}${wide}" data-id="${esc(m.id)}"><div class="${cls}"${style}>${inner}</div></div>${xpChip({ xp: c.xp, xpWhy: c.why })}${status}${edited}`;
+  return `<div class="msg b${m.pending ? ' pending' : ''}${wide}" data-id="${esc(m.id)}"><div class="${cls}"${style}>${inner}${stamp}</div></div>${xpChip({ xp: c.xp, xpWhy: c.why })}${status}${edited}`;
 }
 
 // The button in a conversation's header that opens the friend's progress panel.
@@ -672,7 +709,7 @@ export function renderRoom(roomId) {
     <form class="composer" id="composer">
       ${canListen() ? `<button type="button" class="icon-btn" data-act="mic" aria-label="Dictate in French">${icon('mic')}</button>` : ''}
       <textarea id="input" rows="1" maxlength="600" placeholder="Écris en français…" lang="fr" autocomplete="off"></textarea>
-      <button class="btn primary" type="submit" id="send">Send</button>
+      <button class="btn primary send-btn" type="submit" id="send" aria-label="Send">${icon('send')}</button>
     </form>
   </div>`;
 
@@ -719,8 +756,8 @@ export function renderRoom(roomId) {
         const by = (friendInfo.members || []).filter((x) => !x.me && x.readAt >= m.at).map((x) => x.name);
         return by.length ? `Seen by ${by.join(', ')}` : '';
       };
-      if (!messages.some((m) => m.kind !== 'event')) msgs.innerHTML = `${messages.map((m) => messageHtml(m, friendInfo, { group: isGroup, ui })).join('')}<p class="empty">Say bonjour to ${esc(isGroup ? 'everyone' : friendInfo.name)}! Write in French: the phrases you're learning will light up as you use them.</p>`;
-      else msgs.innerHTML = messages.map((m) => messageHtml(m, friendInfo, { seen: seenText(m), group: isGroup, ui })).join('');
+      if (!messages.some((m) => m.kind !== 'event')) msgs.innerHTML = `${withDayDividers(messages, (m) => messageHtml(m, friendInfo, { group: isGroup, ui }))}<p class="empty">Say bonjour to ${esc(isGroup ? 'everyone' : friendInfo.name)}! Write in French: the phrases you're learning will light up as you use them.</p>`;
+      else msgs.innerHTML = withDayDividers(messages, (m) => messageHtml(m, friendInfo, { seen: seenText(m), group: isGroup, ui }));
       const box = msgs.querySelector('[data-edit-input]');
       if (box) {
         autosize(box);
