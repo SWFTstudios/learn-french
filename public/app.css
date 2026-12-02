@@ -2142,77 +2142,67 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .user-field input { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ink); font: inherit; font-weight: 500; outline: none; }
 .user-field:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--klein) 45%, transparent); }
 
-/* The bubble. A graded one takes its colour from the accuracy scale (tips.js): blue, green, yellow,
-   orange, red, as a soft gradient. Text is white on the deeper colours and dark on yellow and orange. */
-.friend-chat .bubble { position: relative; isolation: isolate; }
+/* The bubble: the same calm glass as the cards, for both people. A graded one gets a soft glow in its
+   bottom-right corner, in a colour from the accuracy scale (tips.js: blue, green, yellow, orange, red),
+   built like the card glows. The words keep the normal ink colour. */
+.friend-chat .bubble { position: relative; }
+.friend-chat.adaptive-chat .chat .msg .bubble { background: var(--bubble); color: var(--ink); box-shadow: var(--bubble-shadow); }
+.friend-chat.adaptive-chat .chat .msg .bubble.graded { background: radial-gradient(95% 130% at 100% 100%, rgb(var(--g) / calc(var(--glow-a) * 1.7)), rgb(var(--g) / 0) 62%), var(--bubble); }
 .friend-chat .bubble.has-tip { padding-right: 48px; }
 .friend-chat .bubble.tip-open, .friend-chat .bubble.editing { flex: 1 1 auto; }
 .chat .msg.wide { max-width: min(100%, 760px); }
 .friend-chat .bubble.tip-open { cursor: default; }
 
 /* The small "i" in the top-right corner. Its tap target is bigger than it looks. */
-.tip-btn { position: absolute; top: 8px; right: 8px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.16); color: inherit; cursor: pointer; transition: background 0.2s, transform 0.25s var(--spring); }
+.tip-btn { position: absolute; top: 8px; right: 8px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--soft-flat); color: var(--muted); cursor: pointer; transition: background 0.2s, color 0.2s, transform 0.25s var(--spring); }
 .tip-btn::after { content: ''; position: absolute; inset: -8px; }
 .tip-btn:active { transform: scale(0.9); }
 .tip-btn .ic { width: 17px; height: 17px; }
-.tip-btn.open { background: rgba(255, 255, 255, 0.3); }
-.tip-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.msg.a .tip-btn { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-.msg.a .tip-btn.open { background: color-mix(in srgb, var(--ink) 16%, transparent); }
-.msg.a .tip-btn:focus-visible { outline-color: var(--klein); }
+.tip-btn:hover, .tip-btn.open { background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
+.tip-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 60%, transparent); outline-offset: 2px; }
 
 /* A mistake in the message while its tip is open. */
-.tip-err { text-decoration: underline wavy #ff8a78; text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
-.msg.a .tip-err { text-decoration-color: var(--rouge); }
+.tip-err { text-decoration: underline wavy var(--rouge); text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
 
 /* The open tip. */
-.tip-panel { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.14); font-size: 0.9375rem; line-height: 1.4; text-align: left; }
-.msg.a .tip-panel { background: var(--soft-flat); }
-.tip-panel small { display: block; opacity: 0.8; font-size: 0.8125rem; }
+.tip-panel { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--soft-flat); font-size: 0.9375rem; line-height: 1.4; text-align: left; }
+.tip-panel small { display: block; color: var(--muted); font-size: 0.8125rem; }
 .tip-panel p { margin: 0; }
-.tip-panel s { text-decoration-thickness: 2px; text-decoration-color: #ffb199; opacity: 0.85; }
-.msg.a .tip-panel s { text-decoration-color: var(--rouge); }
+.tip-panel s { text-decoration-thickness: 2px; text-decoration-color: var(--rouge); color: var(--muted); }
 .tip-score { display: flex; align-items: baseline; gap: 8px; }
 .tip-score b { font: 700 1.625rem var(--display); font-stretch: var(--display-stretch); font-variant-numeric: tabular-nums; }
-.tip-score span { opacity: 0.85; font-weight: 600; }
-.tip-meter { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); overflow: hidden; }
-.msg.a .tip-meter { background: var(--track); }
-.tip-meter i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
+.tip-score span { color: var(--muted); font-weight: 600; }
+.tip-meter { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.tip-meter i { display: block; height: 100%; border-radius: inherit; background: rgb(var(--g, 82 99 255)); }
 .tip-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .tip-issues li { display: grid; gap: 2px; }
-.tip-kind, .tip-k { font: 600 0.6875rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.75; }
+.tip-kind, .tip-k { color: var(--muted); font: 600 0.6875rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; }
 .tip-fix { font-size: 1.0625rem; }
 .tip-fix b { font-weight: 700; }
 .tip-natural { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 8px; }
 .tip-natural .tip-k { grid-column: 1; grid-row: 1; }
 .tip-nat-acts { grid-column: 2; grid-row: 1; display: inline-flex; margin: -6px -6px -6px 0; }
 .tip-nat-text { grid-column: 1 / -1; grid-row: 2; font: 500 1.0625rem var(--voice); }
-.tip-panel .icon-btn { color: inherit; width: 36px; height: 36px; }
-.tip-panel .icon-btn:hover { background: rgba(255, 255, 255, 0.18); color: inherit; }
-.msg.a .tip-panel .icon-btn { color: var(--klein); }
-.msg.a .tip-panel .icon-btn:hover { background: var(--surface-2); }
-.tip-orig { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.22); }
-.msg.a .tip-orig { border-top-color: var(--line); }
-.tip-orig-text { font: 500 1rem var(--voice); opacity: 0.9; }
+.tip-panel .icon-btn { width: 36px; height: 36px; color: var(--klein); }
+.tip-orig { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+.tip-orig-text { font: 500 1rem var(--voice); }
 .tip-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .edit-form .tip-acts { flex-wrap: nowrap; }
 .edit-form .tip-act { flex: 0 1 auto; padding: 0 12px; white-space: nowrap; font-size: 0.875rem; }
-.tip-act { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.16); color: inherit; font: 650 0.9375rem var(--ui); cursor: pointer; transition: transform 0.2s var(--spring), background 0.2s; }
+.tip-act { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--soft-flat); color: var(--ink); font: 650 0.9375rem var(--ui); cursor: pointer; transition: transform 0.2s var(--spring), background 0.2s; }
+.tip-act:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .tip-act:active { transform: scale(0.96); }
 .tip-act:disabled { opacity: 0.6; cursor: default; }
 .tip-act .ic { width: 16px; height: 16px; }
-.tip-act.primary { background: #fff; color: #2338ff; }
-.msg.a .tip-act { background: var(--soft-flat); color: var(--ink); }
-.msg.a .tip-act.primary { background: var(--klein); color: var(--on-klein); }
-.tip-act:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.tip-act.primary { background: var(--klein); color: var(--on-klein); }
+.tip-act.primary:hover { background: var(--klein); filter: brightness(1.1); }
+.tip-act:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 60%, transparent); outline-offset: 2px; }
 
 /* Rewriting. */
 .edit-form { display: grid; gap: 10px; }
-.edit-input { width: 100%; min-height: 56px; max-height: 180px; resize: none; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 14px; background: rgba(255, 255, 255, 0.14); color: inherit; font: inherit; font-size: 1.125rem; line-height: 1.45; }
-.edit-input::placeholder { color: inherit; opacity: 0.6; }
-.edit-input:focus { outline: 3px solid rgba(255, 255, 255, 0.55); outline-offset: 1px; }
-.edit-hint { margin: 0; font-size: 0.8125rem; opacity: 0.8; }
-.msg.a .edit-input { border-color: var(--line); background: var(--soft-flat); }
+.edit-input { width: 100%; min-height: 56px; max-height: 180px; resize: none; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--well); box-shadow: var(--well-shadow); color: var(--ink); font: inherit; font-size: 1.125rem; line-height: 1.45; }
+.edit-input:focus { outline: 3px solid color-mix(in srgb, var(--klein) 55%, transparent); outline-offset: 1px; }
+.edit-hint { margin: 0; color: var(--muted); font-size: 0.8125rem; }
 
 /* "Edited" under a rewritten message. */
 .msg-edited { display: inline-flex; align-items: center; gap: 5px; align-self: flex-end; margin: -2px 8px 4px 0; padding: 4px 8px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 600 0.75rem var(--ui); cursor: pointer; }
@@ -2223,28 +2213,3 @@ a.stat-streak { color: inherit; text-decoration: none; }
 
 @media (prefers-reduced-motion: reduce) { .tip-btn, .tip-act { transition: none; } }
 
-/* Graded bubbles: the same scale for both people. */
-.friend-chat.adaptive-chat .chat .msg .bubble.graded {
-  --tip-ink: #fff;
-  background: linear-gradient(165deg, var(--tip-a), var(--tip-b));
-  color: var(--tip-ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 12px 24px -12px var(--tip-b);
-}
-.friend-chat.adaptive-chat .chat .msg .bubble.graded.tone-dark { --tip-ink: #1d1606; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 12px 24px -12px var(--tip-b); }
-.friend-chat .bubble.graded .tip-btn { background: color-mix(in srgb, var(--tip-ink) 18%, transparent); color: var(--tip-ink); }
-.friend-chat .bubble.graded .tip-btn.open { background: color-mix(in srgb, var(--tip-ink) 30%, transparent); }
-.friend-chat .bubble.graded .tip-btn:focus-visible { outline-color: var(--tip-ink); }
-.friend-chat .bubble.graded .tip-panel { background: color-mix(in srgb, var(--tip-ink) 14%, transparent); }
-.friend-chat .bubble.graded .tip-meter { background: color-mix(in srgb, var(--tip-ink) 24%, transparent); color: var(--tip-ink); }
-.friend-chat .bubble.graded .tip-orig { border-top-color: color-mix(in srgb, var(--tip-ink) 28%, transparent); }
-.friend-chat .bubble.graded .tip-panel s { text-decoration-color: currentColor; }
-.friend-chat .bubble.graded .tip-panel .icon-btn { color: var(--tip-ink); }
-.friend-chat .bubble.graded .tip-panel .icon-btn:hover { background: color-mix(in srgb, var(--tip-ink) 16%, transparent); }
-.friend-chat .bubble.graded .tip-act { background: color-mix(in srgb, var(--tip-ink) 16%, transparent); color: var(--tip-ink); }
-.friend-chat .bubble.graded .tip-act.primary { background: var(--tip-ink); color: var(--tip-b); }
-.friend-chat .bubble.graded.tone-dark .tip-act.primary { color: #fff; }
-.friend-chat .bubble.graded .edit-input { border-color: color-mix(in srgb, var(--tip-ink) 40%, transparent); background: color-mix(in srgb, var(--tip-ink) 12%, transparent); }
-.friend-chat .bubble.graded .tip-err { text-decoration-color: var(--tip-ink); }
-.friend-chat .bubble.graded.tone-light .tip-err { text-decoration-color: #fff; }
-.friend-chat .bubble.graded.tone-dark .tip-err { text-decoration-color: #7a1305; }
-.friend-chat .bubble.graded .tip-fix b, .friend-chat .bubble.graded .tip-score b { color: var(--tip-ink); }

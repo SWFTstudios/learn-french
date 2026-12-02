@@ -7,8 +7,8 @@
 //   · which of those really are in the message (so nothing is ever highlighted that isn't there),
 //   · "% correct": the share of the message's words that aren't part of a mistake, held down when
 //     the coach says the message was merely unnatural or needed fixing,
-//   · a colour for the bubble, the same scale for everyone: blue, green, yellow, orange, red as less
-//     of the message was right.
+//   · a colour for a glow in the bubble's corner, the same scale for everyone: blue, green, yellow,
+//     orange, red as less of the message was right.
 
 export const MAX_ISSUES = 4;
 export const MAX_EDITS = 5; // times one message can be rewritten (each is coached again)
@@ -110,67 +110,40 @@ export const tipLabel = (pct) => (pct >= 98 ? 'Spot on' : pct >= 90 ? 'Nearly th
 // --- The bubble -------------------------------------------------------------------------------------
 
 // One colour scale for every bubble, whoever wrote it, running from cool (accurate) to hot:
-// blue → green → yellow → orange → red. Each band holds its colour over a range of percentages and
-// blends into the next, so a message at 94% is a blue-green and one at 66% an orange-yellow.
-// [percentage, name, hue, saturation %, lightness %]
+// blue → green → yellow → orange → red. It is the colour of a soft glow in the bubble's corner, like
+// the glows on the app's cards (the words stay in the normal ink colour). Each band holds its colour
+// over a range of percentages and blends into the next, so a message at 94% glows blue-green.
+// [percentage, name, red, green, blue] (the same colours as the card glows: .glow-blue, -teal, -yellow, -coral)
 export const TIP_STOPS = [
-  [100, 'blue', 228, 74, 56],
-  [97, 'blue', 228, 74, 56],
-  [91, 'green', 152, 52, 28],
-  [86, 'green', 152, 52, 28],
-  [78, 'yellow', 46, 86, 57],
-  [72, 'yellow', 46, 86, 57],
-  [62, 'orange', 24, 82, 53],
-  [55, 'orange', 24, 82, 53],
-  [40, 'red', 4, 66, 47],
-  [0, 'red', 4, 66, 47],
+  [100, 'blue', 82, 99, 255],
+  [97, 'blue', 82, 99, 255],
+  [91, 'green', 38, 170, 120],
+  [86, 'green', 38, 170, 120],
+  [78, 'yellow', 255, 210, 63],
+  [72, 'yellow', 255, 210, 63],
+  [62, 'orange', 255, 150, 60],
+  [55, 'orange', 255, 150, 60],
+  [40, 'red', 255, 96, 80],
+  [0, 'red', 255, 96, 80],
 ];
 
-const hslToRgb = (h, s, l) => {
-  s /= 100;
-  l /= 100;
-  const k = (n) => (n + h / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
-};
-const luminance = (h, s, l) => {
-  const [r, g, b] = hslToRgb(h, s, l).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-
-// Contrast of white or of the dark ink on a colour (for tests and for choosing the text).
-export const contrastOn = (h, s, l) => {
-  const L = luminance(h, s, l);
-  return { light: 1.05 / (L + 0.05), dark: (L + 0.05) / 0.0568 };
-};
-
-// The colour for a percentage: { name, h, s, l, tone } where `tone` is the text that stays readable on
-// it ('light' on blue, green and red; 'dark' on yellow and orange), or null when there is no score.
+// The colour for a percentage: { name, rgb: [r, g, b] }, or null when there is no score.
 export function tipColor(pct) {
   if (pct == null || !Number.isFinite(pct)) return null;
   const p = Math.max(0, Math.min(100, pct));
   let i = 0;
   while (i < TIP_STOPS.length - 2 && p < TIP_STOPS[i + 1][0]) i++;
-  const [p1, n1, h1, s1, l1] = TIP_STOPS[i];
-  const [p2, n2, h2, s2, l2] = TIP_STOPS[i + 1];
+  const [p1, n1, ...c1] = TIP_STOPS[i];
+  const [p2, n2, ...c2] = TIP_STOPS[i + 1];
   const t = p1 === p2 ? 0 : (p1 - p) / (p1 - p2);
-  const mix = (x, y) => Math.round((x + (y - x) * t) * 10) / 10;
-  const h = mix(h1, h2);
-  const s = mix(s1, s2);
-  const l = mix(l1, l2);
-  // Whichever of white and the dark ink reads better on it.
-  const c = contrastOn(h, s, l);
-  return { name: t < 0.5 ? n1 : n2, h, s, l, tone: c.dark > c.light ? 'dark' : 'light' };
+  return { name: t < 0.5 ? n1 : n2, rgb: c1.map((v, k) => Math.round(v + (c2[k] - v) * t)) };
 }
 
-// The inline style that gives a bubble its colour: a soft gradient from a slightly lighter, bluer
-// shade to a slightly deeper, warmer one of the same colour ('' when there is no score).
-export function tipStyle(pct) {
+// The inline style that gives a bubble its glow colour ('' when there is no score).
+export const tipStyle = (pct) => {
   const c = tipColor(pct);
-  if (!c) return '';
-  const hsl = (dh, dl) => `hsl(${Math.round(c.h + dh)} ${Math.round(c.s)}% ${Math.round(c.l + dl)}%)`;
-  return `--tip-a:${hsl(6, 4)};--tip-b:${hsl(-7, -5)}`;
-}
+  return c ? `--g:${c.rgb.join(' ')}` : '';
+};
 
 // A message cut into pieces, with the mistakes marked: [{ text, issue? }] where `issue` is the
 // index into `issues` (from locateIssues).

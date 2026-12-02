@@ -1,7 +1,7 @@
 // The language tip on a message in a friend chat, as both people see it:
 //
-//   · the bubble takes a colour from one scale for everyone (blue, green, yellow, orange, red: the
-//     less of the message was right, the hotter), as a soft gradient;
+//   · the bubble gets a soft glow in its corner, in a colour from one scale for everyone (blue, green,
+//     yellow, orange, red: the less of the message was right, the hotter), like the cards elsewhere;
 //   · a small "i" in the bubble's top-right corner opens the tip in place: the percentage that
 //     was right, each mistake with its fix, the more natural way to say it, an upgrade, and, if
 //     the message was rewritten, the original;
@@ -17,11 +17,11 @@ import { ago } from './social-feed.js';
 // Has this message anything to open: a tip on it, or an earlier version?
 export const hasTip = (m) => !!(m.kind === 'text' && (m.coach?.feedback || m.edited));
 
-// Its coloured bubble: the inline style and the classes ('' while there is no score yet).
+// Its glow: the inline style and the classes ('' while there is no score yet).
 export const bubbleTint = (m) => (m.coach?.feedback ? tipStyle(m.coach.feedback.pct) : '');
 export const bubbleTone = (m) => {
   const c = m.coach?.feedback && tipColor(m.coach.feedback.pct);
-  return c ? ` graded tint-${c.name} tone-${c.tone}` : '';
+  return c ? ` graded tint-${c.name}` : '';
 };
 
 const label = (m, open) => {

@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanIssues, cleanFeedback, locateIssues, gradeText, presentFeedback, tipColor, contrastOn, tipStyle, tipLabel, TIP_STOPS, markText, MAX_ISSUES } from '../public/js/tips.js';
+import { cleanIssues, cleanFeedback, locateIssues, gradeText, presentFeedback, tipColor, tipStyle, tipLabel, TIP_STOPS, markText, MAX_ISSUES } from '../public/js/tips.js';
 
 const issue = (wrong, fix = 'x', extra = {}) => ({ wrong, fix, why: 'because', kind: 'grammar', ...extra });
 
@@ -88,7 +88,7 @@ test('what a viewer is shown: older messages (no issues) still get a percentage'
   assert.equal(full.pct, 33);
 });
 
-test('the bubble colour: one scale for everyone, blue → green → yellow → orange → red as less was right', () => {
+test('the bubble glow: one scale for everyone, blue → green → yellow → orange → red as less was right', () => {
   const name = (pct) => tipColor(pct).name;
   assert.deepEqual([100, 98, 97].map(name), ['blue', 'blue', 'blue']);
   assert.deepEqual([91, 88, 86].map(name), ['green', 'green', 'green']);
@@ -97,30 +97,19 @@ test('the bubble colour: one scale for everyone, blue → green → yellow → o
   assert.deepEqual([40, 20, 0].map(name), ['red', 'red', 'red']);
   assert.deepEqual(TIP_STOPS.map((x) => x[1]).filter((n, i, a) => a.indexOf(n) === i), ['blue', 'green', 'yellow', 'orange', 'red'], 'the five colours, in order');
 
-  // Between bands the colour blends (a 94% is a blue-green), and it only ever moves one way: hue falls steadily.
-  assert.ok(tipColor(94).h < tipColor(97).h && tipColor(94).h > tipColor(91).h);
-  let last = Infinity;
-  for (let pct = 100; pct >= 0; pct--) {
-    const c = tipColor(pct);
-    assert.ok(c.h <= last, `hue never turns back at ${pct}%`);
-    last = c.h;
-  }
-
-  // Text stays readable: white on the blue, green and red bands, dark on yellow and orange, and at every
-  // percentage whichever reads better is chosen (never worse than 4:1).
-  for (const pct of [100, 97, 91, 88, 86, 40, 10, 0]) assert.equal(tipColor(pct).tone, 'light', `${pct}%`);
-  for (const pct of [78, 75, 72, 62, 58, 55]) assert.equal(tipColor(pct).tone, 'dark', `${pct}%`);
-  for (let pct = 0; pct <= 100; pct++) {
-    const c = tipColor(pct);
-    assert.ok(contrastOn(c.h, c.s, c.l)[c.tone] >= 4, `${pct}% is readable`);
-  }
+  // A band holds its colour; between bands it blends (a 94% glows blue-green, between blue and green).
+  assert.deepEqual(tipColor(100).rgb, [82, 99, 255]);
+  assert.deepEqual(tipColor(88).rgb, tipColor(91).rgb);
+  const [r, g, b] = tipColor(94).rgb;
+  assert.ok(r > 38 && r < 82 && g > 99 && g < 170 && b > 120 && b < 255, 'between the two');
+  for (let pct = 0; pct <= 100; pct++) for (const v of tipColor(pct).rgb) assert.ok(Number.isInteger(v) && v >= 0 && v <= 255);
 
   assert.equal(tipColor(null), null);
   assert.equal(tipColor(NaN), null);
   assert.equal(tipColor(150).name, 'blue', 'clamped');
   assert.equal(tipColor(-5).name, 'red');
   assert.equal(tipStyle(null), '');
-  assert.match(tipStyle(100), /^--tip-a:hsl\(\d+ \d+% \d+%\);--tip-b:hsl\(\d+ \d+% \d+%\)$/);
+  assert.equal(tipStyle(100), '--g:82 99 255', 'the same "r g b" the card glows use');
   assert.notEqual(tipStyle(100), tipStyle(50));
   assert.equal(tipLabel(100), 'Spot on');
   assert.equal(tipLabel(92), 'Nearly there');
