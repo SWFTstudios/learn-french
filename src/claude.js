@@ -4,10 +4,16 @@ import Anthropic from '@anthropic-ai/sdk';
 import { HttpError } from './http.js';
 import { cleanKey, keyShape } from './key.js';
 
-// Chat replies need to come back in a few seconds, so they run on Sonnet.
-// Rewrites and transcript analysis need the most nuanced French, so they run on Opus.
-export const CHAT_MODEL = 'claude-sonnet-5-5';
+// Conversations and the dictionary are the app's busiest AI features, so they run on Haiku:
+// fast replies at a small fraction of the cost. Rewrites, transcript analysis and scene
+// writing need the most nuanced French, so they stay on Opus.
+export const CHAT_MODEL = 'claude-haiku-5-5';
+export const DICT_MODEL = 'claude-haiku-5-5';
 export const COACH_MODEL = 'claude-opus-5-5';
+
+// Models that accept the server-side refusal fallback. Haiku has none: a refusal there comes
+// back as a 422 'refused', which the app already shows as "try rephrasing".
+const HAS_FALLBACK = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2']);
 
 export async function claudeJson(env, { model, system, messages, schema, effort = 'low' }) {
   const client = new Anthropic({ apiKey: cleanKey(env.ANTHROPIC_API_KEY), baseURL: env.ANTHROPIC_BASE_URL || undefined });
@@ -17,8 +23,7 @@ export async function claudeJson(env, { model, system, messages, schema, effort 
       model,
       max_tokens: 16000,
       // If a safety classifier declines a benign request, re-run it on the recommended fallback model.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      ...(HAS_FALLBACK.has(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
       cache_control: { type: 'ephemeral' },
       system,
       output_config: { effort, format: { type: 'json_schema', schema } },

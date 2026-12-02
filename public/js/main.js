@@ -29,7 +29,8 @@ import { exportVocabulary, importFromFile } from './data-tools.js';
 import { scenesShelfHtml, sceneProgress } from './views/scenes.js';
 import { maybeGenerateScene } from './custom-scenes.js';
 import { enter, transition, countUp, swapIn } from './anim.js';
-import { bindDictionary, onSingleTap } from './dictionary.js';
+import { bindDictionary, bindLibrary, onSingleTap } from './dictionary.js';
+import { bindSelectLookup } from './select-lookup.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
 import { openStreakCalendar } from './views/streak.js';
 import { seedFromPlacement } from './knowledge.js';
@@ -809,6 +810,8 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyThe
 window.addEventListener('hashchange', route);
 bindAnatomyPopover();
 bindDictionary();
+bindSelectLookup();
+bindLibrary();
 // Learners who took a placement before My words existed: start their library from it.
 {
   const pl = (state.placements || []).find((p) => p.report?.level);

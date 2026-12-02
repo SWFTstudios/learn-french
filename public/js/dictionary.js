@@ -1,8 +1,10 @@
-// Double-tap (or double-click) any French word in the app: the word glows blue and a
-// dictionary card opens. What the course already knows about the word shows at once,
-// offline; the full entry (translations, meaning in this sentence, form, examples,
-// related words) comes from the AI and is kept on the device. Looking a word up also
-// files it in My words as "new to you".
+// Double-tap (or double-click) any French word in the app, or highlight a phrase and tap
+// "Look up" (select-lookup.js): the word glows blue and a dictionary card opens. What the
+// course already knows about the word shows at once, offline. The full entry (translations,
+// meaning in this sentence, form, examples, related words) comes from, in order: this
+// device (dict-store.js, works offline), the app's shared library (one lookup by anyone
+// serves everyone), and only then the AI, whose answer joins the shared library. Looking a
+// word up also files it in My words as "new to you".
 
 import { PATTERNS } from './data/functions.js';
 import { WORDS } from './data/words.js';
@@ -11,6 +13,7 @@ import { addToNotebook } from './store.js';
 import { tokenize } from './vocab.js';
 import { noteLookup, setWord, setEnglish, wordLevel, LEVEL_NAME, LEVEL_KEY, KNOWN, SOME, NEW } from './knowledge.js';
 import { post } from './api.js';
+import { dictKey, contextKey, getEntry, getContext, saveEntry, saveContext, syncPopular, fetchShared } from './dict-store.js';
 import { esc, fr, icon, sheet, toast, playBtn } from './ui.js';
 
 // --- Double tap ----------------------------------------------------------------------------
@@ -26,8 +29,8 @@ export function onSingleTap(fn, wait = 300) {
   }, wait);
 }
 
-const SKIP = 'button, a, input, textarea, select, label, .option, .tok, .spotting, .onboard, [contenteditable], .sheet-wrap .dict';
-const FRENCH = '[lang^="fr"], .fr-line, .ob-sentence, .caption, .analysed';
+export const SKIP = 'button, a, input, textarea, select, label, .option, .tok, .spotting, .onboard, [contenteditable], .sheet-wrap .dict';
+export const FRENCH = '[lang^="fr"], .fr-line, .ob-sentence, .caption, .analysed';
 const LETTER = /[\p{L}\p{M}'’-]/u;
 const ELIDED = new Set(['c', 'd', 'j', 'l', 'm', 'n', 's', 't', 'qu', 'jusqu', 'lorsqu', 'puisqu', 'quoiqu']);
 
@@ -47,10 +50,8 @@ function caretAt(x, y) {
 export function wordAt(x, y) {
   const c = caretAt(x, y);
   if (!c || c.node?.nodeType !== 3) return null;
-  const el = c.node.parentElement;
-  if (!el || el.closest(SKIP)) return null;
-  const host = el.closest(FRENCH);
-  if (!host || (host.closest('[lang]') && !host.closest('[lang]').lang.toLowerCase().startsWith('fr'))) return null;
+  const host = frenchHost(c.node.parentElement);
+  if (!host) return null;
   const t = c.node.data;
   let a = Math.min(c.offset, t.length);
   let b = a;
@@ -71,9 +72,17 @@ export function wordAt(x, y) {
   return { node: c.node, start: a, end: b, word, context: contextOf(host, word) };
 }
 
+// The French block `el` sits in, or null (English, a button, a form field...).
+export function frenchHost(el) {
+  if (!el || el.closest(SKIP)) return null;
+  const host = el.closest(FRENCH);
+  if (!host || (host.closest('[lang]') && !host.closest('[lang]').lang.toLowerCase().startsWith('fr'))) return null;
+  return host;
+}
+
 const clean = (s) => String(s || '').replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim();
 
-function contextOf(host, word) {
+export function contextOf(host, word) {
   // The whole French passage the word sits in, never the English next to it.
   let block = host;
   for (let up = block.parentElement?.closest(FRENCH); up; up = up.parentElement?.closest(FRENCH)) block = up;
@@ -164,31 +173,6 @@ export function courseEntry(word) {
   return { exact, seen: (index().get(key) || []).filter((x) => x.fr !== exact?.fr).slice(0, 3) };
 }
 
-// --- Saved entries -----------------------------------------------------------------------------
-
-const CACHE_KEY = 'parlons:dict:v1';
-const cacheKey = (word, context) => `${norm(word)}|${norm(context).slice(0, 200)}`;
-function readCache() {
-  try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY)) || {};
-  } catch {
-    return {};
-  }
-}
-function cached(word, context) {
-  const all = readCache();
-  return all[cacheKey(word, context)] || Object.entries(all).find(([k]) => k.startsWith(norm(word) + '|'))?.[1] || null;
-}
-function remember(word, context, entry) {
-  try {
-    const all = readCache();
-    all[cacheKey(word, context)] = entry;
-    const keys = Object.keys(all);
-    for (const k of keys.slice(0, Math.max(0, keys.length - 400))) delete all[k];
-    localStorage.setItem(CACHE_KEY, JSON.stringify(all));
-  } catch {}
-}
-
 // --- The card ----------------------------------------------------------------------------------
 
 function contextHtml(context, word) {
@@ -219,40 +203,42 @@ const tagsHtml = (e) =>
   [e?.pos, e?.gender, e?.register && e.register !== 'everyday' ? e.register : ''].filter(Boolean).map((t) => `<span class="pill">${esc(t)}</span>`).join('');
 
 export function openDictionary(word, context = '', { unglow } = {}) {
-  const course = courseEntry(word);
-  const say = word.replace(/['’]$/, 'e');
-  const hit = cached(word, context);
+  word = clean(word).replace(/^[\s,.;:!?«»"“”()]+|[\s,.;:!?«»"“”()]+$/g, ''); // as the server keys it
+  const key = dictKey(word);
+  const phrase = word.includes(' ');
+  const ckey = context ? contextKey(key, context) : '';
+  const course = phrase ? { exact: null, seen: [] } : courseEntry(word);
+  const say = phrase ? word : word.replace(/['’]$/, 'e');
   const html = `
   <section class="dict" aria-label="Dictionary: ${esc(word)}">
     <header class="dict-top">
       <div class="dict-title">
-        <h2 class="dict-word" lang="fr">${esc(word)}</h2>
-        <p class="dict-ipa" data-f="ipa">${esc(hit?.ipa || '')}</p>
+        <h2 class="dict-word${word.length > 18 ? ' long' : ''}" lang="fr">${esc(word)}</h2>
+        <p class="dict-ipa" data-f="ipa"></p>
       </div>
       <div class="dict-tools">
         <button type="button" class="round-btn" data-say="${esc(say)}" aria-label="Hear it">${icon('play')}</button>
         <button type="button" class="round-btn" data-dict="save" aria-label="Save to notebook">${icon('bookmark')}</button>
       </div>
     </header>
-    <div class="dict-tags" data-f="tags">${tagsHtml(hit)}</div>
+    <div class="dict-tags" data-f="tags"></div>
     ${course.exact ? `<p class="dict-course"><span class="pill ok">In your course</span>${esc(course.exact.en)}</p>` : ''}
     ${context ? `<div class="well dict-ctx"><span class="dict-h">In this sentence</span><p>${contextHtml(context, word)}</p></div>` : ''}
-    <div data-f="ai">${hit ? aiHtml(hit, context) : '<div class="dict-loading" aria-label="Looking it up"><i></i><i></i><i></i></div>'}</div>
+    <div data-f="ai"><div class="dict-loading" aria-label="Looking it up"><i></i><i></i><i></i></div></div>
     ${course.seen.length ? `<h3 class="dict-h">Where you've seen it</h3><ul class="swaps">${course.seen.map((x) => `<li><div>${fr(x.fr)}</div><span>${esc(x.en)}${x.where ? ` · ${esc(x.where)}` : ''}</span></li>`).join('')}</ul>` : ''}
-    <h3 class="dict-h">How well do you know it?</h3>
-    ${levelPicker(word)}
+    ${phrase ? '' : `<h3 class="dict-h">How well do you know it?</h3>${levelPicker(word)}`}
   </section>`;
 
-  let entry = hit;
-  noteLookup(word, hit?.translations?.[0] || course.exact?.en);
+  let entry = null;
+  if (!phrase) noteLookup(word, course.exact?.en);
   sheet(html, {
     onClose: () => unglow?.(),
     onMount: (el) => {
       el.classList.add('sheet-dict');
       const host = el.querySelector('.dict');
-      const level = host.querySelector('.dict-level');
       // noteLookup has just changed it; show the new level.
-      level.outerHTML = levelPicker(word);
+      const level = host.querySelector('.dict-level');
+      if (level) level.outerHTML = levelPicker(word);
       host.addEventListener('click', (e) => {
         const b = e.target.closest('[data-lvl], [data-dict]');
         if (!b) return;
@@ -262,31 +248,89 @@ export function openDictionary(word, context = '', { unglow } = {}) {
           toast(`Saved in My words: ${LEVEL_NAME[Number(b.dataset.lvl)].toLowerCase()}.`);
         }
         if (b.dataset.dict === 'save') {
-          addToNotebook({ fr: entry?.headword || word, en: (entry?.translations || [course.exact?.en]).filter(Boolean).join(', '), context, source: 'Dictionary' });
+          addToNotebook({ fr: entry?.headword && !phrase ? entry.headword : word, en: (entry?.translations || [course.exact?.en]).filter(Boolean).join(', '), context, source: 'Dictionary' });
           b.classList.add('on');
           toast('Saved to your notebook.');
         }
       });
-      if (hit) return;
       const ai = host.querySelector('[data-f="ai"]');
-      const fail = (msg, action = '') => (ai.innerHTML = `<p class="dict-off">${esc(msg)}${action}</p>`);
-      if (!navigator.onLine) return fail("You're offline. The full entry needs a connection; what the course knows is below.");
-      post('/api/define', { word, context }, { quiet: true })
-        .then((e) => {
-          entry = { ...e, word };
-          remember(word, context, entry);
-          if (!host.isConnected) return;
-          ai.innerHTML = aiHtml(entry, context);
-          host.querySelector('[data-f="ipa"]').textContent = e.ipa || '';
-          host.querySelector('[data-f="tags"]').innerHTML = tagsHtml(e);
-          setEnglish(word, e.translations?.[0]);
-        })
-        .catch((err) => {
-          if (!host.isConnected) return;
-          if (['login', 'trial-ended', 'daily-limit', 'budget'].includes(err.code))
-            return fail(`${err.message} The full dictionary is part of the AI coach.`, err.code === 'login' ? ' <a class="link" href="#/account" data-close>Create a free account</a>' : '');
-          fail(err.message);
-        });
+      const show = (e, inContext = '') => {
+        entry = { ...e, word };
+        if (!host.isConnected) return;
+        ai.innerHTML = aiHtml({ ...entry, inContext }, context);
+        host.querySelector('[data-f="ipa"]').textContent = e.ipa || '';
+        host.querySelector('[data-f="tags"]').innerHTML = tagsHtml(e);
+        if (!phrase) setEnglish(word, e.translations?.[0]);
+      };
+      const fail = (msg, action = '') => host.isConnected && (ai.innerHTML = `<p class="dict-off">${esc(msg)}${action}</p>`);
+      lookUp(word, key, context, ckey, show, fail);
     },
   });
+}
+
+// This device first, then the shared library, then (only for a word nobody has looked up) the AI.
+async function lookUp(word, key, context, ckey, show, fail) {
+  const local = await getEntry(key);
+  const here = ckey ? await getContext(ckey) : '';
+  if (local) {
+    show(local.entry, here || '');
+    saveEntry(key, local.entry); // you looked it up: keep it
+    if (here !== null) return;
+  }
+  if (!navigator.onLine) {
+    if (!local) fail("You're offline and this one isn't saved on your device yet. What the course knows is below.");
+    return;
+  }
+  try {
+    const e = await post('/api/define', { word, context }, { quiet: true });
+    await saveEntry(key, e);
+    if (ckey && e.inContext) await saveContext(ckey, e.inContext);
+    show(e, e.inContext);
+  } catch (err) {
+    if (local) return; // the entry is showing; only the in-this-sentence line is missing
+    if (['login', 'trial-ended', 'daily-limit', 'budget'].includes(err.code))
+      return fail(`${err.message} Words nobody has looked up yet need the AI coach.`, err.code === 'login' ? ' <a class="link" href="#/account" data-close>Create a free account</a>' : '');
+    fail(err.message);
+  }
+}
+
+// --- Keeping the device's dictionary stocked ---------------------------------------------------------
+
+// French that appears on screen (a conversation, a friend's message, a lesson) is looked up in
+// the shared library quietly, a batch at a time, so a tap later opens instantly, offline too.
+// Library only: this never calls the AI.
+export function bindLibrary() {
+  const seen = new Set();
+  const pending = new Set();
+  let timer = null;
+  const flush = async () => {
+    timer = null;
+    if (!navigator.onLine || document.hidden) return schedule(15000);
+    const words = [...pending].slice(0, 80);
+    words.forEach((w) => pending.delete(w));
+    await fetchShared(words);
+    if (pending.size) schedule();
+  };
+  const schedule = (wait = 4000) => (timer ||= setTimeout(flush, wait));
+  const collect = (text) => {
+    for (const w of tokenize(text)) {
+      if (seen.has(w)) continue;
+      seen.add(w);
+      pending.add(w);
+    }
+    if (pending.size) schedule();
+  };
+  const scan = (node) => {
+    if (node.nodeType !== 1 || node.closest('.sheet-wrap .dict, input, textarea, [contenteditable]')) return;
+    if (node.matches(FRENCH)) return collect(node.textContent);
+    node.querySelectorAll(FRENCH).forEach((el) => collect(el.textContent));
+  };
+  new MutationObserver((records) => {
+    for (const r of records) r.addedNodes.forEach(scan);
+  }).observe(document.body, { childList: true, subtree: true });
+  scan(document.body);
+
+  const sync = () => syncPopular();
+  (window.requestIdleCallback || ((f) => setTimeout(f, 3000)))(sync);
+  window.addEventListener('online', sync);
 }

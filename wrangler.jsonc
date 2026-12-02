@@ -31,8 +31,14 @@
     // Hard stop: if the whole app's AI spend reaches this many US dollars in a day, AI pauses until tomorrow.
     "DAILY_BUDGET_USD": "5",
     // Prepaid credit is drawn down at this multiple of our cost (for later paid plans).
-    "CREDIT_MARKUP": "2"
+    "CREDIT_MARKUP": "2",
+    // The shared dictionary's background job explains up to this many new words per hourly run
+    // (words learners keep meeting first, then the most common words). 0 switches it off.
+    // About $0.0003 a word on Haiku; it never uses more than half of DAILY_BUDGET_USD.
+    "DICT_PREFILL_PER_RUN": "20"
   },
+  // Hourly run of the shared dictionary's background job (src/dictionary.js).
+  "triggers": { "crons": ["17 * * * *"] },
   "ratelimits": [
     // AI coach calls per learner (or per IP when signed out); each one is a Claude API call.
     { "name": "AI_LIMITER", "namespace_id": "5101", "simple": { "limit": 12, "period": 60 } },
@@ -41,7 +47,10 @@
     // Progress syncs per learner.
     { "name": "SYNC_LIMITER", "namespace_id": "5103", "simple": { "limit": 30, "period": 60 } },
     // Friends and their conversations per learner. An open chat checks for new messages every few seconds.
-    { "name": "SOCIAL_LIMITER", "namespace_id": "5104", "simple": { "limit": 120, "period": 60 } }
+    { "name": "SOCIAL_LIMITER", "namespace_id": "5104", "simple": { "limit": 120, "period": 60 } },
+    // Dictionary lookups per learner (or per IP). Most are answered from the shared library
+    // without the AI; one that needs the AI also counts against AI_LIMITER.
+    { "name": "DICT_LIMITER", "namespace_id": "5105", "simple": { "limit": 90, "period": 60 } }
   ],
   // The AI coach needs a Claude API key: `npx wrangler secret put ANTHROPIC_API_KEY`.
   // Protect it with an access code so only you can use it: `npx wrangler secret put ACCESS_CODE`.

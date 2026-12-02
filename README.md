@@ -45,7 +45,7 @@ Behind the scenes the app also writes scenes for *you*, from what you choose to 
 - **Hidden assessment:** every reply carries an assessor note, a running CEFR estimate and whether you understood, which you never see. When time runs out (or you end early), a separate review of the whole transcript produces your **CEFR level (A1–C2)** with a confidence rating, a level for each skill (understanding, range, accuracy, fluency, interaction), strengths, priorities, corrections quoted from your own messages, and the conversation moves to learn first.
 - Your coach, chat partners and daily scenes then match your level (A1–C1; a C2 result gets C1 content). Past placements are kept on your device.
 
-The conversation runs on `claude-sonnet-5-5` for quick replies. The report uses `claude-opus-5-5` at medium effort (`src/placement.js`).
+The conversation runs on `claude-haiku-5-5` for quick, low-cost replies. The report uses `claude-opus-5-5` at medium effort (`src/placement.js`).
 
 ## Chat: friends and AI partners
 
@@ -59,7 +59,7 @@ The **Chat** tab (formerly Coach; `#/coach` still works) has two halves behind a
 - **See each other's progress:** each friend in the list shows their streak, level and XP this week; in a conversation, the flame button opens a small panel with their streak, best streak, level, XP this week, the days they practised this week and how many words they know (from My words), plus "You both practised today" when you did. No rankings. **Share my progress with friends** (on by default; in Chat → Friends and Settings) turns it off. Only these numbers are shared, and only with friends: the Worker works them out when you sync (`public/js/friend-progress.js`) and keeps just the summary in D1 (`progress_summary`), never your email, notebook, chats or words.
 - **Live:** an open chat checks for new messages every 2.5 seconds (slower when the app is in the background), with "Seen" receipts and an unread badge on the Chat tab.
 - **Highlights as you go:** phrases from the course light up in both people's messages the moment they're sent, found on the device with no AI (accents optional). Phrases already in your reviews get a yellow underline; tap any highlight for its meaning and *Add to reviews*.
-- **Private coaching:** after you send a message, the coach (`claude-sonnet-5-5`) reviews *your* message: a more natural version, the conversation moves you used, a vocabulary upgrade. Your friend sees your words and the moves highlighted, never your corrections or XP. It uses the same trial, limits and billing as the coach, and each message is coached (and charged) once.
+- **Private coaching:** after you send a message, the coach (`claude-haiku-5-5`) reviews *your* message: a more natural version, the conversation moves you used, a vocabulary upgrade. Your friend sees your words and the moves highlighted, never your corrections or XP. It uses the same trial, limits and billing as the coach, and each message is coached (and charged) once.
 - **XP and progress in real time:** every message earns XP (effort first, more for natural French and new moves, the same rules as the AI chats), and a strip at the top of the chat shows what you've practised in it: XP, moves used, course phrases spotted (by you or them), and new words.
 - **Reply ideas** and **Suggest a topic** (a speaking prompt with phrases to try) when the conversation stalls. *Explain selection* works on either person's messages.
 
@@ -117,7 +117,8 @@ Most courses group phrases by topic (food, travel…). Real conversation is buil
 
 - **Streak calendar:** tap the flame (top bar or Today) to see your current and best streak and a month-by-month calendar of the days you practised, with the days you met your goal lit up.
 - **Today:** the Sprint, then a rail of next steps (spot the moves in today's dialogue, the move of the day, a 2-minute speaking prompt, scene progress), a daily XP goal, a streak and a weekly chart.
-- **Double-tap any French word** anywhere in the app: it glows blue and a dictionary card opens with the word's translations, what it means in that sentence, its form (e.g. "1st person of aller"), register, a usage note, examples and related words, plus where you've already met it in the course. The course matches show offline; the full entry comes from the AI (`/api/define`) and is kept on the device.
+- **Double-tap any French word** anywhere in the app, **or highlight a phrase** (or part of a sentence) and tap the *Look up* button that appears once you stop selecting: a dictionary card opens with the translations, what it means in that sentence, its form (e.g. "1st person of aller"), register, a usage note, examples and related words, plus where you've already met it in the course.
+- **One shared dictionary, AI only once per word.** An entry is looked up on the device first (IndexedDB, works offline), then in the app's shared library in D1 (`src/dictionary.js`), and only a word or phrase nobody has ever looked up goes to the AI; its answer is saved for every learner. The sentence-specific line is cached per sentence too, and a new sentence for a known word asks only for that one line. Library answers are free: no AI call, no trial allowance, and they work signed out. Devices download the most looked-up entries about once a day and quietly fetch library entries for French words that appear on screen, so a train ride without signal still has a dictionary. An hourly cron (`DICT_PREFILL_PER_RUN` in `wrangler.jsonc`, 0 turns it off) fills in words learners keep meeting, then the most common words, using at most half the daily AI budget.
 - **My words** (Library): your own word and phrase library that fills itself. Every word gets a level, *Known*, *Getting there* or *New to you*, from what you do: using a word in a chat lifts it, getting it right in a lesson lifts it, looking it up or missing it drops it. After a placement conversation the most common words below your level start as known (`public/js/data/common-words.js`). Phrases take their level from their review cards. You can change any level by hand from the dictionary card.
 - **Conversation partners have faces:** an original illustrated portrait for each character (`public/js/avatars.js`).
 - **Library:** a front page with where you left off and one card per shelf.
@@ -192,7 +193,7 @@ src/claude.js        Shared Claude API call (structured output, refusal fallback
 tests/               Content integrity, answer checking, scheduler, session builder, conjugation
 ```
 
-**AI models:** chat replies run on `claude-sonnet-5-5` for speed. "Say it naturally", the pattern spotter and "Made for you" scenes (at medium effort) run on `claude-opus-5-5`, where nuance matters most. All three use structured JSON output, low effort for quick responses, prompt caching, and server-side refusal fallbacks. The AI tags phrases with the same move ids as the library, so its output links back to the course.
+**AI models:** conversations (chat, placement chat, friend coaching, explain-a-selection) and the dictionary run on `claude-haiku-5-5`, for speed and cost. "Say it naturally", the pattern spotter and "Made for you" scenes (at medium effort) run on `claude-opus-5-5`, where nuance matters most. All of them use structured JSON output, low effort for quick responses and prompt caching; the Opus calls also use server-side refusal fallbacks (Haiku has none, so a refusal there shows "try rephrasing"). The AI tags phrases with the same move ids as the library, so its output links back to the course.
 
 **Content rules:** dialogue markup is `[move:phrase]`. Never change an existing item `id` (`react.1`, `idioms.4`, `conj.aller.futur.nous`, …): saved progress is keyed by it. `npm test` checks that ids are unique, that every dialogue tag is a real move, and that every multiple-choice question has exactly one right answer.
 
@@ -216,7 +217,7 @@ Or connect the repository in the Cloudflare dashboard (**Workers & Pages → Cre
 
 ### Accounts
 
-The Worker needs a D1 database (`DB`), an R2 bucket (`PROGRESS`) and the Email Service binding (`EMAIL`); all three are declared in `wrangler.jsonc`. Create the tables with `npx wrangler d1 migrations apply parlons-db --remote` (run it again after pulling new migrations, such as `0002_friends.sql` for friends and `0003_friend_progress.sql` for friend progress and single-use invites). The free trial length and spending limits are `vars` in the same file. Full details: [`docs/accounts.md`](docs/accounts.md).
+The Worker needs a D1 database (`DB`), an R2 bucket (`PROGRESS`) and the Email Service binding (`EMAIL`); all three are declared in `wrangler.jsonc`. Create the tables with `npx wrangler d1 migrations apply parlons-db --remote` (run it again after pulling new migrations, such as `0002_friends.sql` for friends `0003_friend_progress.sql` for friend progress and single-use invites, and `0004_dictionary.sql` for the shared dictionary). The free trial length and spending limits are `vars` in the same file. Full details: [`docs/accounts.md`](docs/accounts.md).
 
 ### Turn on the AI coach
 

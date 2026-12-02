@@ -1522,6 +1522,14 @@ mark.dict-hit.fading { color: inherit; text-shadow: none; }
 @keyframes dict-pulse { from { text-shadow: 0 0 22px var(--dict-halo), 0 0 6px var(--dict-halo); } }
 
 .sheet-dict { max-width: 600px; padding-top: 26px; }
+.dict-word.long { font-size: clamp(1.5rem, 6vw, 2rem); line-height: 1.15; }
+
+/* Highlight a phrase: the "Look up" button that appears next to the selection. */
+.sel-lookup { position: fixed; top: 0; left: 0; z-index: 60; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100vw - 16px); padding: 8px 14px 8px 11px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font: 600 0.875rem/1.2 var(--ui); box-shadow: 0 10px 24px -10px rgba(14, 15, 20, 0.45); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.15s; -webkit-user-select: none; user-select: none; }
+.sel-lookup.show { opacity: 1; pointer-events: auto; }
+.sel-lookup .ic { width: 16px; height: 16px; flex: none; }
+.sel-lookup b { font: 600 0.875rem/1.2 var(--voice); color: inherit; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .sel-lookup { transition: none; } }
 .dict { display: flex; flex-direction: column; gap: 14px; }
 .dict-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-right: 52px; }
 .dict-title { min-width: 0; }
