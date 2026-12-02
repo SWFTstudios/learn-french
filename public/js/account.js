@@ -282,3 +282,7 @@ function stopSync() {
   clearTimeout(timer);
   clearInterval(pullTimer);
 }
+
+// Email notification settings (src/notify.js).
+export const loadNotify = () => api('/api/notify', { method: 'GET' });
+export const saveNotify = (body) => api('/api/notify', { method: 'PATCH', body });

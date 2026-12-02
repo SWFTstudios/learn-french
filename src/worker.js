@@ -13,6 +13,7 @@ import { recordUsage } from './usage.js';
 import { handleSync } from './sync.js';
 import { trialDays } from './entitlement.js';
 import { handleSocial, invitePreview } from './social.js';
+import { handleNotify } from './notify.js';
 import { coachMessage, replyIdeas } from './peer.js';
 
 const AI_ROUTES = {
@@ -120,6 +121,15 @@ export default {
         }
         checkOrigin(request, url);
         return await handleAuth(env, request, url, path.slice('/api/auth/'.length));
+      }
+
+      if (path === '/api/notify') {
+        if (!env.DB) throw new HttpError(503, 'off');
+        checkOrigin(request, url);
+        const user = await getSessionUser(env, request);
+        if (!user) throw new HttpError(401, 'login');
+        await rateLimit(env.SOCIAL_LIMITER, user.id);
+        return await handleNotify(env, request, user);
       }
 
       // Friends, groups, the activity feed and conversations (the AI coaching on them is in AI_ROUTES above).
