@@ -102,3 +102,57 @@ test('messages they already read, or switching the kind off, send nothing', asyn
   await call(env, ada, 'PATCH', { friendMessages: false });
   assert.equal((await sendFriendMessageEmails(env, T + H * 5)).sent, 0);
 });
+
+// --- Practice reminders ----------------------------------------------------------------------
+import { sendPracticeReminderEmails, REMINDER_COOLDOWN, GIVE_UP_AFTER } from '../src/notify.js';
+import { practiceReminderMessage } from '../src/mail.js';
+
+const NOON = Date.UTC(2026, 5, 10, 12, 0); // a daytime hour (UTC)
+
+async function learner({ allow = true, awayHours = 30 } = {}) {
+  const env = fakeEnv({ APP_URL: 'https://parlons.test' });
+  const ada = await signedIn(env);
+  await env.DB.prepare('UPDATE users SET email_verified = 1').run();
+  const id = (await env.DB.prepare('SELECT id FROM users').first()).id;
+  if (allow) await call(env, ada, 'PATCH', { emailConsent: true, practiceReminders: true });
+  await env.DB.prepare('UPDATE sessions SET last_seen = ?').bind(NOON - awayHours * H).run();
+  await env.DB.prepare('UPDATE users SET last_login_at = ?').bind(NOON - awayHours * H).run();
+  return { env, id, ada };
+}
+
+test('a reminder goes to someone away for a day who allowed it', async () => {
+  const { env } = await learner();
+  assert.equal((await sendPracticeReminderEmails(env, NOON)).sent, 1);
+  const mail = env.EMAIL.sent.at(-1);
+  assert.equal(mail.to, 'ada@example.com');
+  assert.match(mail.text, /allowed practice reminders/);
+  assert.match(mail.text, /parlons\.test\/#\/settings/);
+});
+
+test('no reminder without permission, the kind off, in the app, at night, too soon or once lapsed', async () => {
+  assert.equal((await sendPracticeReminderEmails((await learner({ allow: false })).env, NOON)).sent, 0);
+
+  const { env, ada } = await learner();
+  assert.equal((await sendPracticeReminderEmails(env, Date.UTC(2026, 5, 10, 3, 0))).sent, 0, 'night');
+  assert.equal((await sendPracticeReminderEmails(env, NOON)).sent, 1);
+  assert.equal((await sendPracticeReminderEmails(env, NOON + H)).sent, 0, 'cooldown');
+  assert.equal((await sendPracticeReminderEmails(env, NOON + REMINDER_COOLDOWN + 1)).sent, 1, 'after the cooldown');
+  await call(env, ada, 'PATCH', { practiceReminders: false });
+  assert.equal((await sendPracticeReminderEmails(env, NOON + 2 * REMINDER_COOLDOWN)).sent, 0, 'switched off');
+
+  assert.equal((await sendPracticeReminderEmails((await learner({ awayHours: 20 })).env, NOON)).sent, 0, 'was in the app today');
+  assert.equal((await sendPracticeReminderEmails((await learner({ awayHours: GIVE_UP_AFTER / H + 5 })).env, NOON)).sent, 0, 'lapsed');
+});
+
+test('the streak is mentioned only while it is alive', async () => {
+  const { env, id } = await learner();
+  await env.DB.prepare("INSERT INTO progress_summary (user_id, as_of, last_day, run, updated_at) VALUES (?, '2026-06-09', '2026-06-09', 6, 0)").bind(id).run();
+  await sendPracticeReminderEmails(env, NOON);
+  assert.match(env.EMAIL.sent.at(-1).subject, /6-day streak/);
+
+  const { env: env2, id: id2 } = await learner();
+  await env2.DB.prepare("INSERT INTO progress_summary (user_id, as_of, last_day, run, updated_at) VALUES (?, '2026-06-01', '2026-06-01', 6, 0)").bind(id2).run();
+  await sendPracticeReminderEmails(env2, NOON);
+  assert.doesNotMatch(env2.EMAIL.sent.at(-1).subject, /streak/);
+  assert.match(practiceReminderMessage(1, 'x', 'y').subject, /French/);
+});

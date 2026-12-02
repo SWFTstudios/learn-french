@@ -13,7 +13,7 @@ import { recordUsage } from './usage.js';
 import { handleSync } from './sync.js';
 import { trialDays } from './entitlement.js';
 import { handleSocial, invitePreview } from './social.js';
-import { handleNotify, sendFriendMessageEmails } from './notify.js';
+import { handleNotify, sendFriendMessageEmails, sendPracticeReminderEmails } from './notify.js';
 import { coachMessage, replyIdeas } from './peer.js';
 
 const AI_ROUTES = {
@@ -164,6 +164,7 @@ export default {
   // Hourly: the background job that fills the shared dictionary (see src/dictionary.js).
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(sendFriendMessageEmails(env, controller.scheduledTime || Date.now()).catch((e) => console.error('friend message emails failed', e)));
+    ctx.waitUntil(sendPracticeReminderEmails(env, controller.scheduledTime || Date.now()).catch((e) => console.error('practice reminder emails failed', e)));
     ctx.waitUntil(prefillDictionary(env).then((r) => console.log('dictionary prefill', JSON.stringify(r))).catch((e) => console.error('dictionary prefill failed', e)));
   },
 };

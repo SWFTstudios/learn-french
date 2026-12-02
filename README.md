@@ -87,6 +87,8 @@ Tables in `migrations/0005_social.sql`.
 
 **Friend message emails.** Settings → Notifications asks permission before Parlons emails anything optional (`src/notify.js`, migration `0007`). The hourly cron sends one digest ("Ben wrote to you", never the message text) to someone who allowed it and switched on *Messages from friends*, when a 1:1 message has sat unread for an hour and they haven't been in the app for two. At most one digest per six hours; group chats aren't emailed. It needs migration `0008` and an `APP_URL` var (the site's public address, used for links in the email); without them nothing is sent.
 
+**Practice reminders.** Same hourly cron, for people who switched on *Practice reminders*: one short email once they've been away a day, at most one per three days, only between 10:00 and 19:00 UTC (time zones aren't stored), and none to anyone away more than two weeks. It mentions their streak only while it's still alive. Needs migration `0009` and `APP_URL`; without them nothing is sent.
+
 ## Progress: streak calendar and fluency forecast
 
 **Today → your calendar** (or tap the streak).
