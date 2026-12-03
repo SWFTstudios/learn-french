@@ -6,6 +6,8 @@ import { account, onAccount, signup, verify, login, resendCode, forgotPassword, 
 import { net, onNet } from '../connectivity.js';
 import { state, learnedCount } from '../store.js';
 import { balance } from '../rewards.js';
+import { tiersEarned, starsLeft } from '../badges.js';
+import { activeColorway } from '../colorways.js';
 import { vocabSize, vocabCount } from '../vocab.js';
 import { exportVocabulary, importFromFile } from '../data-tools.js';
 import { esc, icon, sheet, toast, plural } from '../ui.js';
@@ -146,6 +148,8 @@ export function renderAccount() {
   const html = `<header class="page-head"><h1>You</h1><p class="lede">Your account, your goal and how Parlons sounds.</p></header>
   <div class="glass group">
     <a href="#/rewards" class="group-row"><span>Rewards</span><span class="muted">${balance(state)} XP to spend</span>${icon('next', 'chev')}</a>
+    <a href="#/badges" class="group-row"><span>Badges</span><span class="muted">${tiersEarned(state)} earned · ✦ ${starsLeft(state)}</span>${icon('next', 'chev')}</a>
+    <a href="#/colorways" class="group-row"><span>Colorway</span><span class="muted">${esc(activeColorway(state).name)}</span>${icon('next', 'chev')}</a>
     <a href="#/settings" class="group-row"><span>Daily goal</span><span class="muted">${s.goal} XP</span>${icon('next', 'chev')}</a>
     <a href="#/settings" class="group-row"><span>Level</span><span class="muted">${esc(s.level || 'B1')}</span>${icon('next', 'chev')}</a>
     <a href="#/settings" class="group-row"><span>Theme</span><span class="muted">${({ light: 'Light', dark: 'Dark' })[s.theme] || 'Auto'}</span>${icon('next', 'chev')}</a>
