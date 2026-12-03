@@ -1,7 +1,7 @@
 // Offline support. Network-first so a new deploy is picked up immediately;
 // the cache is the fallback when there's no connection. API calls are never cached.
 
-const CACHE = 'parlons-v23-xp-badge';
+const CACHE = 'parlons-v24-answer-notes';
 const SHELL = [
   '/',
   '/app.css',
@@ -20,6 +20,7 @@ const SHELL = [
   '/js/views/placement.js',
   '/js/views/conversations.js',
   '/js/xp.js',
+  '/js/mistakes.js',
   '/js/forecast.js',
   '/js/activity.js',
   '/js/social.js',

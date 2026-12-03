@@ -306,6 +306,25 @@ const CONTRASTS = [
     drill: { track: 'conj-tense:passe-compose', label: 'Drill the passé composé' },
   },
   {
+    id: 'pronoun-placement',
+    title: 'Where do y and en go?',
+    line: 'Before the verb, except in a positive command',
+    rule: 'Y (there, about it) and en (some, of it) go before the verb in statements, questions and negative commands. In a positive command they follow it, with a hyphen.',
+    heads: ['Saying or asking', 'Telling someone to'],
+    pairs: [
+      [{ fr: 'Tu y vas souvent ?', en: 'Do you go there often?' }, { fr: 'Vas-y !', en: 'Go on! Go ahead!' }],
+      [{ fr: 'Ta sœur y va souvent ?', en: 'Does your sister go there often?' }, { fr: 'Allez-y !', en: 'Go ahead!' }],
+      [{ fr: 'Tu en prends.', en: 'You’re having some.' }, { fr: 'Prends-en !', en: 'Have some!' }],
+      [{ fr: 'Tu en parles à Léa ?', en: 'Are you talking to Léa about it?' }, { fr: 'Parles-en à Léa.', en: 'Talk to Léa about it.' }],
+    ],
+    examples: [
+      { fr: 'On y va demain.', en: 'We’re going there tomorrow.' },
+      { fr: "N'y va pas seul.", en: 'Don’t go there alone.' },
+      { fr: 'Je vais y réfléchir.', en: 'I’ll think about it.' },
+    ],
+    trap: 'Va gets its s back only in front of y: va au marché, but vas-y. With two verbs, y goes before the infinitive: je vais y aller.',
+  },
+  {
     id: 'subjonctif-triggers',
     title: 'Indicatif or subjonctif?',
     line: 'Which expressions trigger the subjonctif',

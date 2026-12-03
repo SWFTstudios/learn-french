@@ -13,7 +13,7 @@ import { SCENARIO_BY_ID } from '../data/scenarios.js';
 import { buildSession, shuffle } from '../session.js';
 import { state, save } from '../store.js';
 import { newCard, DAY } from '../srs.js';
-import { checkTyped, similarity } from '../answer.js';
+import { checkTyped, similarity, normalize, reordered } from '../answer.js';
 import { speak, stop } from '../speech.js';
 import { enter, pop } from '../anim.js';
 import { esc, fr, icon, playBtn, hueStyle, plural } from '../ui.js';
@@ -279,12 +279,12 @@ const RENDERERS = {
         return;
       }
       let res = checkTyped(v, accepted);
-      if (res === 'wrong' && Math.max(...accepted.map((x) => similarity(v, x))) >= 0.8) res = 'typo';
+      if (res === 'wrong' && accepted.some((x) => similarity(v, x) >= 0.8 && !reordered(normalize(v), normalize(x)))) res = 'typo';
       input.disabled = true;
       input.classList.add(res === 'wrong' ? 'bad' : 'good');
       ctx.score(res !== 'wrong');
       if (res !== 'wrong') ctx.xp(2);
-      ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, { fr: t.fr, en: t.en });
+      ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, { fr: t.fr, en: t.en, attempt: v, accepted });
     };
     input.addEventListener('keydown', (e) => e.key === 'Enter' && !input.disabled && (e.preventDefault(), check()));
     input.addEventListener('attempt', () => check());

@@ -44,6 +44,27 @@ export function variants(fr) {
   return [...out].map((s) => s.trim()).filter(Boolean);
 }
 
+// The right words in the wrong order ("vas y" for "y va") is a grammar mistake, not a
+// slip of the fingers. Takes two normalized strings.
+export function reordered(got, want) {
+  const g = got.split(' ');
+  const w = want.split(' ');
+  if (g.length !== w.length) return false;
+  const near = (a, b) => a === b || (Math.min(a.length, b.length) > 1 && levenshtein(a, b) <= 1);
+  if (g.every((x, i) => near(x, w[i]))) return false;
+  const left = [...w];
+  const rest = g.filter((x) => {
+    const i = left.indexOf(x);
+    if (i >= 0) left.splice(i, 1);
+    return i < 0;
+  });
+  return rest.every((x) => {
+    const i = left.findIndex((y) => near(x, y));
+    if (i >= 0) left.splice(i, 1);
+    return i >= 0;
+  });
+}
+
 // Returns 'correct', 'typo' (close enough: counted right, spelling shown) or 'wrong'.
 export function checkTyped(input, accepted) {
   const got = normalize(input);
@@ -52,7 +73,7 @@ export function checkTyped(input, accepted) {
   if (wants.includes(got)) return 'correct';
   for (const want of wants) {
     const allowed = want.length >= 4 ? Math.max(1, Math.floor(want.length / 7)) : 0;
-    if (levenshtein(got, want) <= allowed) return 'typo';
+    if (levenshtein(got, want) <= allowed && !reordered(got, want)) return 'typo';
   }
   return 'wrong';
 }

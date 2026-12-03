@@ -10,12 +10,15 @@ import { buildSession, makeQuestion, TYPE_LABEL } from '../session.js';
 import { state, grade, addXp, dueCount, lastDays, today } from '../store.js';
 import { recordVocab } from '../vocab.js';
 import { noteMiss } from '../knowledge.js';
-import { checkTyped } from '../answer.js';
+import { checkTyped, normalize, reordered } from '../answer.js';
+import { explain } from '../mistakes.js';
+import { GRAMMAR_BY_ID } from '../data/grammar.js';
+import { renderGrammarPage } from './grammar.js';
 import { speak, stop, canListen, listen } from '../speech.js';
 import { checkForm, TENSES, PERSONS } from '../conjugate.js';
 import { enter, pop, shake, swapIn } from '../anim.js';
 import { hydratePhotos } from '../photos.js';
-import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, plural } from '../ui.js';
+import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, plural, sheet } from '../ui.js';
 
 export function renderPractice() {
   const due = dueCount();
@@ -172,11 +175,14 @@ export function mountPlayer(root, steps, { exit = '#/', empty = '', renderers = 
       bar.innerHTML = `<button class="btn primary wide" data-act="next">${label}${icon('next')}</button>`;
       bar.querySelector('button').focus({ preventScroll: true });
     },
-    feedback(ok, { fr: f, en = '', extra = '', say = true } = {}) {
+    feedback(ok, { fr: f, en = '', extra = '', say = true, attempt = '', accepted = [] } = {}) {
+      const notes = ok === true || !attempt ? [] : explain(attempt, accepted);
+      const grammar = notes.some((n) => n.kind !== 'spelling');
       bar.className = `answer-bar ${ok ? 'good' : 'bad'}`;
       bar.innerHTML = `<div class="fb">
-          <strong>${ok === 'typo' ? 'Almost. Watch the spelling' : ok ? pick(['Exactement.', 'Parfait.', 'Bien joué.', 'Nickel.']) : 'Not quite'}</strong>
+          <strong>${ok === 'typo' ? (grammar ? 'Almost. Check the grammar' : 'Almost. Watch the spelling') : ok ? pick(['Exactement.', 'Parfait.', 'Bien joué.', 'Nickel.']) : 'Not quite'}</strong>
           ${f ? `<div class="fb-answer">${fr(f)} ${playBtn(f)}${en ? `<span class="muted"> · ${esc(en)}</span>` : ''}</div>` : ''}
+          ${whyHtml(notes)}
           ${extra}
         </div>
         <button class="btn primary" data-act="next">Continue${icon('next')}</button>`;
@@ -227,6 +233,8 @@ export function mountPlayer(root, steps, { exit = '#/', empty = '', renderers = 
   }
 
   // Shared events.
+  // The lesson opens over the session, so your place in it is kept.
+  on(root, 'click', '[data-lesson]', (el) => sheet(`<div class="sheet-lesson">${renderGrammarPage(el.dataset.lesson).html}</div>`));
   on(root, 'click', '[data-act="next"]', () => next());
   on(root, 'click', '[data-act="mic"]', (el) => bindMic(el, stage.querySelector('#typed'), () => stage.querySelector('#typed')?.dispatchEvent(new Event('attempt'))));
   const onKey = (e) => {
@@ -239,6 +247,15 @@ export function mountPlayer(root, steps, { exit = '#/', empty = '', renderers = 
   document.addEventListener('keydown', onKey);
   show();
   return ctx;
+}
+
+function whyHtml(notes) {
+  if (!notes.length) return '';
+  const lessons = [...new Set(notes.map((n) => n.lesson).filter((id) => GRAMMAR_BY_ID.has(id)))];
+  return `<div class="fb-why">
+    <ul>${notes.map((n) => `<li><b>${esc(n.title)}</b><span>${esc(n.text)}</span>${n.tip ? `<span><em>Tip:</em> ${esc(n.tip)}</span>` : ''}</li>`).join('')}</ul>
+    ${lessons.map((id) => `<button type="button" class="btn sm" data-lesson="${esc(id)}">${icon('book')}${esc(GRAMMAR_BY_ID.get(id).title)}</button>`).join('')}
+  </div>`;
 }
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -318,7 +335,7 @@ const BUILT_IN = {
       input.disabled = true;
       input.classList.add(res === 'wrong' ? 'bad' : 'good');
       ctx.record(step, res === 'correct' ? 2 : res === 'typo' ? 1 : 0);
-      ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, { fr: it.fr, en: it.en });
+      ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, { fr: it.fr, en: it.en, attempt: giveUp ? '' : input.value, accepted: [step.answer] });
     };
     input.addEventListener('keydown', (e) => e.key === 'Enter' && !input.disabled && (e.preventDefault(), check()));
     ctx.bar.querySelector('[data-k="check"]').addEventListener('click', () => check());
@@ -355,7 +372,7 @@ const BUILT_IN = {
       input.disabled = true;
       input.classList.add(res === 'wrong' ? 'bad' : 'good');
       ctx.record(step, res === 'correct' ? 2 : res === 'typo' ? 1 : 0);
-      ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, { fr: it.fr, en: it.en });
+      ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, { fr: it.fr, en: it.en, attempt: giveUp ? '' : input.value, accepted: [step.answer] });
     };
     input.addEventListener('keydown', (e) => e.key === 'Enter' && !input.disabled && (e.preventDefault(), check()));
     ctx.bar.querySelector('[data-k="check"]').addEventListener('click', () => check());
@@ -384,7 +401,7 @@ const BUILT_IN = {
       if (!giveUp && !v) return input.focus();
       let res = giveUp ? 'wrong' : checkTyped(v, [it.fill]);
       if (res === 'wrong' && !giveUp) res = checkTyped(v, [it.fr]);
-      if (res === 'wrong' && !giveUp && Math.max(similarity(v, it.fill), similarity(v, it.fr)) >= 0.8) res = 'typo';
+      if (res === 'wrong' && !giveUp && [it.fill, it.fr].some((x) => similarity(v, x) >= 0.8 && !reordered(normalize(v), normalize(x)))) res = 'typo';
       input.disabled = true;
       input.classList.add(res === 'wrong' ? 'bad' : 'good');
       ctx.record(step, res === 'correct' ? 2 : res === 'typo' ? 1 : 0);
@@ -392,6 +409,9 @@ const BUILT_IN = {
       ctx.feedback(res === 'correct' ? true : res === 'typo' ? 'typo' : false, {
         fr: it.fr,
         en: it.en,
+        attempt: giveUp ? '' : v,
+        // The slot alone, or the whole sentence: explain against whichever they typed.
+        accepted: [similarity(v, it.fr) > similarity(v, it.fill) ? it.fr : it.fill],
         extra: elided ? '<p>Before a vowel, <strong>de</strong> becomes <strong>d\'</strong> and <strong>que</strong> becomes <strong>qu\'</strong>.</p>' : '',
       });
     };
