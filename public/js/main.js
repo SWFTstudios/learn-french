@@ -32,6 +32,8 @@ import { renderBadges, watchBadges } from './views/badges.js';
 import { metrics } from './badges.js';
 import { applyTheme, bindAppearance } from './appearance.js';
 import { maybeShowNews } from './whatsnew.js';
+import { bindSwipeNav } from './swipe-nav.js';
+import { reduced as reducedMotion } from './anim.js';
 import { applyFreezes, balance } from './rewards.js';
 import { notificationsHtml, mountNotifications } from './views/notifications.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
@@ -853,6 +855,7 @@ if (applyFreezes(state)) save(); // a missed day is covered by a streak freeze y
 bindAppearance();
 watchBadges();
 maybeShowNews();
+bindSwipeNav(app, { reduced: reducedMotion });
 
 window.addEventListener('hashchange', route);
 bindAnatomyPopover();
