@@ -2760,3 +2760,12 @@ main { touch-action: pan-y pinch-zoom; }
 
 /* The XP note beside your message opens towards the bubble, so it never runs off the screen. */
 .convo.chat .msg.b .xp-chip .xp-why { left: 0; right: auto; max-width: min(260px, 70vw); }
+
+/* The optional "Use it" challenge in a chat: a glass card with a warm yellow glow, text in ink
+   (it used to be dark text meant for a yellow card, which the glass cards now cover). */
+.card.chat-challenge { color: var(--ink); background: radial-gradient(110% 90% at 0% 0%, rgb(255 210 63 / 0.16), rgb(255 210 63 / 0) 60%), var(--glass); box-shadow: inset 0 0 0 1px rgb(255 210 63 / 0.3), var(--glass-shadow); }
+.card.chat-challenge summary { color: var(--ink); line-height: 1.4; }
+.card.chat-challenge p { color: var(--ink-2); }
+.card.chat-challenge .btn { border-color: var(--line); color: var(--ink); }
+.card.chat-challenge .btn.primary { background: var(--sub); border-color: var(--sub); color: var(--on-sub); }
+.card.chat-challenge .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
