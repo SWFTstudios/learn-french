@@ -1,7 +1,7 @@
 // Colorways: pick the lava-lamp background, buy new ones with XP or stars, or see how to earn one.
 
 import { state, save, touchSettings } from '../store.js';
-import { COLORWAYS, RARITIES, rarityName, unlocked, whyNotColorway, buyColorway, activeColorway, previewStyle, unlockLabel, unlockedCount } from '../colorways.js';
+import { COLORWAYS, RARITIES, rarityName, unlocked, whyNotColorway, buyColorway, activeColorway, previewStyle, unlockLabel, unlockedCount, familyOf } from '../colorways.js';
 import { BADGE_BY_ID, badgeList, goalText, starsLeft, TIERS } from '../badges.js';
 import { balance } from '../rewards.js';
 import { applyTheme } from '../appearance.js';
@@ -48,6 +48,7 @@ function openColorway(c, redraw) {
       <h2 id="cwTitle">${esc(c.name)}</h2>
       <div class="cw-big" aria-hidden="true"><span style="${previewStyle(c, false)}">Light</span><span style="${previewStyle(c, true)}">Dark</span></div>
       <p>${esc(c.vibe)}</p>
+      ${familyOf(c) ? `<p class="muted cw-family"><strong>${esc(familyOf(c).name)}.</strong> ${esc(familyOf(c).blurb)}</p>` : ''}
       ${
         mine
           ? `<div class="row-actions"><button type="button" class="btn primary" data-use${on ? ' disabled' : ''}>${on ? 'In use' : 'Use this colorway'}</button></div>`

@@ -125,3 +125,18 @@ test('every colorway has a rarity, and the rarest are the hardest to get', async
   for (const c of COLORWAYS.filter((x) => ['legendary', 'mythic'].includes(x.rarity))) assert.ok(!c.unlock.free && !c.unlock.xp, `${c.id} cannot be bought with XP`);
   assert.ok(COLORWAYS.filter((c) => c.rarity === 'mythic').length >= 2);
 });
+
+test('every colorway sits in a colour-wheel family, with unique ids that fit the ledger', async () => {
+  const { FAMILIES } = await import('../public/js/colorways.js');
+  const fams = FAMILIES.map((f) => f.id);
+  const ids = new Set();
+  for (const c of COLORWAYS) {
+    assert.ok(fams.includes(c.family), c.id);
+    assert.match(c.id, /^[a-z]{2,16}$/);
+    assert.ok(!ids.has(c.id), `duplicate ${c.id}`);
+    ids.add(c.id);
+    assert.equal(c.blobs.length, 4, c.id);
+  }
+  assert.ok(COLORWAYS.length >= 55);
+  for (const f of fams) assert.ok(COLORWAYS.some((c) => c.family === f), f);
+});

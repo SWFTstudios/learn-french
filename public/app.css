@@ -2596,3 +2596,43 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .cw-tile.r-mythic .rarity { background: linear-gradient(90deg, rgba(127, 178, 255, 0.22), rgba(255, 122, 217, 0.22), rgba(255, 210, 63, 0.22)); }
 .cw-tile.r-legendary .cw-swatch::after, .cw-tile.r-mythic .cw-swatch::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) -120% 0 / 250% 100% no-repeat; animation: medal-sheen 6s ease-in-out infinite; }
 .cw-tile.on.r-legendary, .cw-tile.on.r-mythic { box-shadow: var(--glass-shadow), 0 0 0 2px var(--klein); }
+
+/* --- Colorway accents ----------------------------------------------------------------------------
+   Cards and your chat bubbles pick up the colorway: a faint glow tint and a tinted edge on glass
+   cards, and a light gradient tint (not a solid fill) on your own messages. --acc and --acc2 are
+   the colorway's first two colours (rgb triplets), or Parlons blue and violet. */
+:root {
+  --acc: var(--cw1, 82 99 255); --acc2: var(--cw2, 140 110 255);
+  --glass: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.07), rgb(var(--acc) / 0) 62%), linear-gradient(180deg, #ffffff, #fbfaf7);
+  --glass-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgb(var(--acc) / 0.16), 0 18px 36px -22px rgb(var(--acc) / 0.32), 0 2px 6px rgba(14, 15, 20, 0.05);
+  --mine-a: 0.2; --mine-b: 0.09; --mine-edge: 0.3; --mine-glow: 0.4; --mine-base: rgba(255, 255, 255, 0.6); --mine-hi: rgba(255, 255, 255, 0.75);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --glass: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.1), rgb(var(--acc) / 0) 62%), radial-gradient(90% 80% at 100% 100%, rgb(var(--acc2) / 0.06), rgb(var(--acc2) / 0) 60%), linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0f1016;
+    --glass-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.2), inset 1px 1px 0 rgb(var(--acc) / 0.28), 0 22px 44px -26px rgb(var(--acc) / 0.5), 0 20px 40px -16px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --mine-a: 0.32; --mine-b: 0.14; --mine-edge: 0.4; --mine-glow: 0.6; --mine-base: rgba(255, 255, 255, 0.02); --mine-hi: rgba(255, 255, 255, 0.1);
+  }
+}
+:root[data-theme="dark"] {
+  --glass: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.1), rgb(var(--acc) / 0) 62%), radial-gradient(90% 80% at 100% 100%, rgb(var(--acc2) / 0.06), rgb(var(--acc2) / 0) 60%), linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0f1016;
+  --glass-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.2), inset 1px 1px 0 rgb(var(--acc) / 0.28), 0 22px 44px -26px rgb(var(--acc) / 0.5), 0 20px 40px -16px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --mine-a: 0.32; --mine-b: 0.14; --mine-edge: 0.4; --mine-glow: 0.6; --mine-base: rgba(255, 255, 255, 0.02); --mine-hi: rgba(255, 255, 255, 0.1);
+}
+.hero { box-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.26), var(--hero-shadow); }
+
+/* Your messages: tinted glass in the colorway (or the chat theme you picked), text in ink. */
+.chat, .pl-chat, .ob-chat, .adaptive-chat { --mine: var(--acc); --mine2: var(--acc2); }
+.adaptive-chat.theme-green { --mine: 15 140 100; --mine2: 31 140 128; }
+.adaptive-chat.theme-violet { --mine: 138 99 255; --mine2: 90 47 224; }
+.adaptive-chat.theme-sunset { --mine: 255 143 102; --mine2: 224 82 43; }
+.chat .msg.b .bubble, .pl-chat .msg.b .bubble, .ob-chat .msg.b .bubble, .adaptive-chat .msg.b .bubble, .adaptive-chat[class*="theme-"] .msg.b .bubble {
+  color: var(--ink);
+  background: linear-gradient(135deg, rgb(var(--mine) / var(--mine-a)), rgb(var(--mine2) / var(--mine-b))), var(--mine-base);
+  box-shadow: inset 0 0 0 1px rgb(var(--mine) / var(--mine-edge)), inset 0 1px 0 var(--mine-hi), 0 14px 30px -18px rgb(var(--mine) / var(--mine-glow));
+  backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+.chat .msg.b .en-line, .pl-chat .msg.b .en-line, .ob-chat .msg.b .en-line, .adaptive-chat .msg.b .bubble .en-line { color: var(--muted); }
+.chat .msg.b .an-frame, .pl-chat .msg.b .an-frame, .ob-chat .msg.b .an-frame, .adaptive-chat .msg.b .an-frame { background: rgb(var(--mine) / 0.16); }
+.chat .msg.b .ws-list li, .adaptive-chat .msg.b .ws-list li { background: rgb(var(--mine) / 0.12); }
+.hero-today { --hero-glow: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.42), rgb(var(--acc) / 0) 65%), radial-gradient(80% 80% at 100% 100%, rgb(var(--acc2) / 0.16), rgb(var(--acc2) / 0) 60%); }
