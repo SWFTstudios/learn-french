@@ -2746,3 +2746,17 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .tip-sec.tip-natural .tip-nat-acts { grid-column: 2; grid-row: 1; margin: -8px -8px -8px 0; }
 .tip-sec.tip-natural .tip-nat-text { grid-column: 1 / -1; grid-row: 2; font-size: 1.0625rem; line-height: 1.45; }
 .tip-acts { padding-top: 2px; }
+
+/* Swiping between the main tabs: the page slides out the way you swiped and the next slides in. */
+:root[data-navdir="next"]::view-transition-old(root) { animation: vt-left-out 0.22s ease both; }
+:root[data-navdir="next"]::view-transition-new(root) { animation: vt-right-in 0.36s var(--ease) both; }
+:root[data-navdir="prev"]::view-transition-old(root) { animation: vt-right-out 0.22s ease both; }
+:root[data-navdir="prev"]::view-transition-new(root) { animation: vt-left-in 0.36s var(--ease) both; }
+@keyframes vt-left-out { to { opacity: 0; transform: translateX(-40px); } }
+@keyframes vt-right-out { to { opacity: 0; transform: translateX(40px); } }
+@keyframes vt-right-in { from { opacity: 0; transform: translateX(48px); } }
+@keyframes vt-left-in { from { opacity: 0; transform: translateX(-48px); } }
+main { touch-action: pan-y pinch-zoom; }
+
+/* The XP note beside your message opens towards the bubble, so it never runs off the screen. */
+.convo.chat .msg.b .xp-chip .xp-why { left: 0; right: auto; max-width: min(260px, 70vw); }
