@@ -36,7 +36,7 @@ export function tipButtonHtml(m, open) {
 }
 
 const issueHtml = (i) =>
-  `<li><span class="tip-kind">${esc(KIND_LABEL[i.kind] || 'Grammar')}</span><span class="tip-fix"><s>${frPlain(i.wrong)}</s> → <b>${frPlain(i.fix || '…')}</b></span>${i.why ? `<small>${esc(i.why)}</small>` : ''}</li>`;
+  `<li><span class="tip-fix"><s>${frPlain(i.wrong)}</s><span class="tip-arrow" aria-label="becomes">→</span><b>${frPlain(i.fix || '…')}</b></span><span class="tip-kind">${esc(KIND_LABEL[i.kind] || 'Grammar')}</span>${i.why ? `<small>${esc(i.why)}</small>` : ''}</li>`;
 
 // What the first version said, with what was wrong in it.
 function originalHtml(m) {
@@ -59,14 +59,16 @@ export function tipPanelHtml(m, { editing = false } = {}) {
   const fb = m.coach?.feedback;
   let html = '';
   if (fb) {
-    html += `<div class="tip-score"><b>${fb.pct}%</b><span>correct · ${esc(tipLabel(fb.pct))}</span></div>
-      <div class="tip-meter" role="img" aria-label="${fb.pct}% correct"><i style="width:${fb.pct}%"></i></div>`;
+    // Four clear blocks, each with its own heading: the score, the fixes, the coach's note, and a
+    // more natural (or upgraded) way to say it.
+    html += `<div class="tip-head"><div class="tip-score"><b>${fb.pct}%</b><span>correct · ${esc(tipLabel(fb.pct))}</span></div>
+      <div class="tip-meter" role="img" aria-label="${fb.pct}% correct"><i style="width:${fb.pct}%"></i></div></div>`;
     if (isPerfect(fb.pct) && m.mine && (m.coach.why || []).some((w) => /perfect/.test(w))) html += `<p class="tip-bonus">${icon('sparkle')}<span>Perfect message: bonus XP earned</span></p>`;
-    if (fb.issues.length) html += `<ul class="tip-issues">${fb.issues.map(issueHtml).join('')}</ul>`;
-    if (fb.note) html += `<p class="tip-note">${esc(fb.note)}</p>`;
-    if (fb.natural && fb.verdict !== 'great') html += `<div class="tip-natural"><span class="tip-k">More natural</span><span class="tip-nat-text" lang="fr">${frPlain(fb.natural)}</span><span class="tip-nat-acts">${playBtn(fb.natural)}${saveBtn(m, 'natural')}</span></div>`;
+    if (fb.issues.length) html += `<section class="tip-sec"><h4 class="tip-k">${fb.issues.length === 1 ? 'One fix' : `${fb.issues.length} fixes`}</h4><ul class="tip-issues">${fb.issues.map(issueHtml).join('')}</ul></section>`;
+    if (fb.note) html += `<section class="tip-sec"><h4 class="tip-k">Coach’s note</h4><p class="tip-note">${esc(fb.note)}</p></section>`;
+    if (fb.natural && fb.verdict !== 'great') html += `<section class="tip-sec tip-natural"><h4 class="tip-k">More natural</h4><span class="tip-nat-acts">${playBtn(fb.natural)}${saveBtn(m, 'natural')}</span><span class="tip-nat-text" lang="fr">${frPlain(fb.natural)}</span></section>`;
     const up = m.coach.upgrade;
-    if (up?.better) html += `<div class="tip-natural"><span class="tip-k">Upgrade</span><span class="tip-nat-text" lang="fr">${up.plain ? `<s>${frPlain(up.plain)}</s> → ` : ''}<b>${frPlain(up.better)}</b>${up.why ? `<small>${esc(up.why)}</small>` : ''}</span><span class="tip-nat-acts">${saveBtn(m, 'upgrade')}</span></div>`;
+    if (up?.better) html += `<section class="tip-sec tip-natural"><h4 class="tip-k">Upgrade</h4><span class="tip-nat-acts">${saveBtn(m, 'upgrade')}</span><span class="tip-nat-text" lang="fr">${up.plain ? `<s>${frPlain(up.plain)}</s> → ` : ''}<b>${frPlain(up.better)}</b>${up.why ? `<small>${esc(up.why)}</small>` : ''}</span></section>`;
   }
   if (m.edited) html += originalHtml(m);
   const canRewrite = m.mine && !m.pending && !m.noRewrite && (m.edited?.count || 0) < MAX_EDITS;

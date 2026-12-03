@@ -9,6 +9,13 @@ export const isDark = () => {
   return t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 };
 
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+// a × t + b × (1 − t), as a hex colour.
+export function mixHex(a, b, t) {
+  const [x, y] = [hexRgb(a), hexRgb(b)];
+  return `#${x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, '0')).join('')}`;
+}
+
 let painted = null; // the colorway last painted, so saving progress doesn't repaint it
 
 export function applyTheme() {
@@ -23,9 +30,13 @@ export function applyTheme() {
   if (painted?.key !== `${c.id}:${dark}`) painted = { key: `${c.id}:${dark}`, top: applyColorway(c, dark) };
   const { top } = painted;
   // Browser chrome (address bar, status bar) follows the theme and colorway too.
+  // It takes the colour of the aura at the top of the screen, not the plain base, so the status
+  // bar blends into the background instead of sitting on it as a band.
+  const base = top || (dark ? '#0b0c10' : '#f2f0ea');
+  const glow = mixHex(c.blobs[0], base, dark ? 0.34 : 0.22);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     m.removeAttribute('media');
-    m.content = top || (dark ? '#0b0c10' : '#f2f0ea');
+    m.content = glow;
   });
 }
 
