@@ -10,7 +10,7 @@ import { SPEAKING_PROMPTS } from './data/prompts.js';
 import { state, save, onChange, streak, today, dueCount, addToNotebook, removeFromNotebook, exportData, importData, touchSettings } from './store.js';
 import { newCard } from './srs.js';
 import { speak, stop, canSpeak, frenchVoices } from './speech.js';
-import { esc, fr, frPlain, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, plural } from './ui.js';
+import { esc, fr, frPlain, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, plural, dropSheets } from './ui.js';
 import { renderDialogues, renderDialogue } from './views/dialogue.js';
 import { renderPractice, renderSession } from './views/practice.js';
 import { renderChat, renderSay, renderSpot, renderPrompts, renderPrompt } from './views/coach.js';
@@ -744,7 +744,7 @@ function parse() {
 export function route() {
   stop();
   // A sheet belongs to the page it opened on (Back on a phone should close it too).
-  document.querySelectorAll('.sheet-wrap').forEach((w) => w.remove());
+  dropSheets();
   const { parts, query } = parse();
   const [a, b] = parts;
   let html;

@@ -3,6 +3,7 @@
 import { FN_BY_ID, REGISTERS } from './data/functions.js';
 import { annotate, typography } from './anatomy.js';
 import { state } from './store.js';
+import { lockScroll, swipeToClose } from './scroll-lock.js';
 
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -109,10 +110,14 @@ export function sheet(html, { onMount, onClose } = {}) {
   wrap.className = 'sheet-wrap';
   wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x" data-close aria-label="Close">${icon('x')}</button>${html}</div>`;
   let closed = false;
+  // The page behind stays put while the sheet is open.
+  const unlock = lockScroll();
+  wrap._release = unlock;
   const close = () => {
     if (closed) return;
     closed = true;
     onClose?.();
+    unlock();
     wrap.classList.remove('open');
     setTimeout(() => wrap.remove(), 200);
     document.removeEventListener('keydown', onKey);
@@ -125,10 +130,21 @@ export function sheet(html, { onMount, onClose } = {}) {
     if (e.target === wrap || e.target.closest('[data-close]')) close();
   });
   document.addEventListener('keydown', onKey);
+  // Dragging on the dimmed backdrop does nothing (it used to scroll the page on iPhone).
+  wrap.addEventListener('touchmove', (e) => e.target === wrap && e.preventDefault(), { passive: false });
+  swipeToClose(wrap.querySelector('.sheet'), wrap, close);
   document.body.append(wrap);
   requestAnimationFrame(() => wrap.classList.add('open'));
   onMount?.(wrap.querySelector('.sheet'), close);
   return close;
+}
+
+// Removes every open sheet at once, without the closing animation (used when the page changes).
+export function dropSheets() {
+  document.querySelectorAll('.sheet-wrap').forEach((w) => {
+    w._release?.();
+    w.remove();
+  });
 }
 
 export const plural = (n, word, many = word + 's') => `${n} ${n === 1 ? word : many}`;
