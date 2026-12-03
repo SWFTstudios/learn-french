@@ -1,7 +1,7 @@
 // Colorways: pick the lava-lamp background, buy new ones with XP or stars, or see how to earn one.
 
 import { state, save, touchSettings } from '../store.js';
-import { COLORWAYS, unlocked, whyNotColorway, buyColorway, activeColorway, previewStyle, unlockLabel, unlockedCount } from '../colorways.js';
+import { COLORWAYS, RARITIES, rarityName, unlocked, whyNotColorway, buyColorway, activeColorway, previewStyle, unlockLabel, unlockedCount } from '../colorways.js';
 import { BADGE_BY_ID, badgeList, goalText, starsLeft, TIERS } from '../badges.js';
 import { balance } from '../rewards.js';
 import { applyTheme } from '../appearance.js';
@@ -12,15 +12,17 @@ const badgeLabel = (id, tier) => {
   return b ? goalText(b, b.goals[tier]) : 'Earn it';
 };
 const label = (c) => unlockLabel(c, badgeLabel);
+const rank = (c) => RARITIES.findIndex((r) => r.id === c.rarity);
 
 function tileHtml(c) {
   const mine = unlocked(state, c);
   const on = activeColorway(state).id === c.id;
   const how = mine ? (on ? 'In use' : 'Yours') : label(c);
   const lockIcon = mine ? '' : icon(c.unlock.badge ? 'trophy' : 'lock');
-  return `<button type="button" class="cw-tile${on ? ' on' : ''}${mine ? '' : ' locked'}" data-cw="${c.id}" aria-label="${esc(c.name)}: ${esc(how)}">
+  return `<button type="button" class="cw-tile r-${c.rarity}${on ? ' on' : ''}${mine ? '' : ' locked'}" data-cw="${c.id}" aria-label="${esc(c.name)}, ${esc(rarityName(c))}: ${esc(how)}">
     <span class="cw-swatch" aria-hidden="true"><span style="${previewStyle(c, false)}"></span><span style="${previewStyle(c, true)}"></span></span>
     ${on ? `<span class="cw-on" aria-hidden="true">${icon('check')}</span>` : ''}
+    <span class="rarity r-${c.rarity}">${esc(rarityName(c))}</span>
     <strong>${esc(c.name)}</strong>
     <small>${lockIcon}${esc(how)}</small>
   </button>`;
@@ -42,7 +44,7 @@ function openColorway(c, redraw) {
     const u = c.unlock;
     const price = u.xp ? `${u.xp} XP` : u.stars ? `✦ ${u.stars}` : '';
     el.querySelector('.cw-body').innerHTML = `
-      <p class="eyebrow">${mine ? 'Yours' : u.badge ? 'Earned, never bought' : `Costs ${price}`}</p>
+      <p class="eyebrow"><span class="rarity r-${c.rarity}">${esc(rarityName(c))}</span> · ${mine ? 'Yours' : u.badge ? 'Earned, never bought' : `Costs ${price}`}</p>
       <h2 id="cwTitle">${esc(c.name)}</h2>
       <div class="cw-big" aria-hidden="true"><span style="${previewStyle(c, false)}">Light</span><span style="${previewStyle(c, true)}">Dark</span></div>
       <p>${esc(c.vibe)}</p>
@@ -94,7 +96,9 @@ export function renderColorways() {
         [`Unlock with XP · ${balance(state)} XP`, COLORWAYS.filter((c) => c.unlock.xp && !unlocked(state, c))],
         [`Unlock with stars · ✦ ${starsLeft(state)}`, COLORWAYS.filter((c) => c.unlock.stars && !unlocked(state, c))],
         ['Earn them', COLORWAYS.filter((c) => c.unlock.badge && !unlocked(state, c))],
-      ].filter(([, list]) => list.length);
+      ]
+        .map(([t, list]) => [t, [...list].sort((a, b) => rank(a) - rank(b))])
+        .filter(([, list]) => list.length);
       root.querySelector('#cwList').innerHTML =
         groups.map(([title, list]) => `<h2 class="section-title">${esc(title)}</h2><div class="cw-grid">${list.map(tileHtml).join('')}</div>`).join('') +
         `<p class="muted rw-foot">Stars (✦) come from badges and weekly challenges. ${state.settings.lava === false ? 'The background is still: turn motion on in <a class="link" href="#/settings">Settings</a>.' : 'Turn the motion off any time in <a class="link" href="#/settings">Settings</a>.'}</p>`;

@@ -116,3 +116,12 @@ test('colorway purchases and seen badges survive syncing', () => {
   assert.ok(merged.ledger['cw.aurore']);
   assert.ok(sanitizeState({ settings: { colorway: 'nuit', lava: false } }).settings.colorway === 'nuit');
 });
+
+test('every colorway has a rarity, and the rarest are the hardest to get', async () => {
+  const { RARITIES } = await import('../public/js/colorways.js');
+  const ids = RARITIES.map((r) => r.id);
+  for (const c of COLORWAYS) assert.ok(ids.includes(c.rarity), c.id);
+  assert.ok(COLORWAYS.length >= 40);
+  for (const c of COLORWAYS.filter((x) => ['legendary', 'mythic'].includes(x.rarity))) assert.ok(!c.unlock.free && !c.unlock.xp, `${c.id} cannot be bought with XP`);
+  assert.ok(COLORWAYS.filter((c) => c.rarity === 'mythic').length >= 2);
+});

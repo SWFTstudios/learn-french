@@ -47,9 +47,42 @@ const RAW = [
   ['solstice', 'Solstice', 'The longest day: 100 days with French behind you.', { badge: 'days', tier: 3 }, ['#ffb03f', '#ff6a57', '#ffe07a', '#ff8fc2'], ['#fbf5ec', '#f3e9d9'], ['#160d05', '#0b0602']],
   ['cerisier', 'Cerisier', 'Cherry blossom, for finishing 5 weekly challenges.', { badge: 'challenges', tier: 1 }, ['#ffb3c7', '#ff7aa3', '#fff0f5', '#c27aff'], ['#fbf2f5', '#f3e4ea'], ['#170b10', '#0b0508']],
   ['cosmos', 'Cosmos', 'Deep space and nebula dust, for 10,000 XP.', { badge: 'xp', tier: 5 }, ['#6a3df0', '#ff4fa8', '#2fd3ff', '#1f1a6b'], ['#f2f0f8', '#e4e0f0'], ['#06041a', '#02010b']],
+  ['champagne', 'Champagne', 'Pale gold and cream, poured slowly. For the long haul.', { xp: 900, opens: 8000 }, ['#f2dcae', '#d6b37a', '#fff4dc', '#a3825a'], ['#faf6ee', '#f1eadc'], ['#13100b', '#090705']],
+  ['obsidienne', 'Obsidienne', 'Volcanic glass: near black with a violet edge.', { stars: 50 }, ['#5b2a86', '#1e1b3a', '#9b6bff', '#0b0a14'], ['#f3f1f6', '#e7e3ee'], ['#08070d', '#030206']],
+  ['platine', 'Platine', 'Brushed platinum. A cool sheen passes through now and then.', { stars: 60 }, ['#c9d2dc', '#8a96a8', '#eef2f6', '#3c4656'], ['#f3f4f6', '#e6e9ed'], ['#0c0e11', '#060708']],
+  ['lumiere', 'Ville lumière', 'Paris at night from the rooftops: deep blue, gold and a slow glitter.', { stars: 100 }, ['#1f2a8f', '#ffd23f', '#6a3df0', '#0b0f2a'], ['#f2f1f7', '#e5e3ef'], ['#05071a', '#02030c']],
+  ['ambre', 'Ambre', 'Warm amber with a glow that moves. For a 60-day streak.', { badge: 'streak', tier: 4 }, ['#ff9f1c', '#c2410c', '#ffd08a', '#7a2e0e'], ['#faf3ea', '#f2e6d6'], ['#150b03', '#0a0501']],
+  ['emeraude', 'Émeraude', 'Deep emerald with a thread of gold, for knowing 1,200 words.', { badge: 'words', tier: 4 }, ['#1f9d6b', '#0b5c45', '#7fe0b8', '#d4af37'], ['#eff6f2', '#e0ece5'], ['#03110b', '#010805']],
+  ['saphir', 'Saphir', 'Sapphire blue and silver, for 500 phrases learned.', { badge: 'phrases', tier: 4 }, ['#1f4fd6', '#0b2a7a', '#7fa8ff', '#c9d2dc'], ['#eff2f8', '#e1e7f2'], ['#030816', '#01040b']],
+  ['rubis', 'Rubis', 'Ruby red with a spark of gold, for 120 conversations.', { badge: 'chats', tier: 4 }, ['#d6204f', '#7a0b2a', '#ff7a9a', '#ffd23f'], ['#f8eff2', '#efe0e5'], ['#14030a', '#0a0105']],
+  ['eclair', 'Éclair', 'A storm sky that lights up now and then. For 150 perfect messages.', { badge: 'perfect', tier: 3 }, ['#7aa2ff', '#3b2fd6', '#e0f0ff', '#1a1446'], ['#f0f2f9', '#e2e6f3'], ['#05061a', '#02020b']],
+  ['ormassif', 'Or massif', 'Solid gold, with light that moves across it. For 25,000 XP.', { badge: 'xp', tier: 6 }, ['#f0b23a', '#c8862a', '#fff0b3', '#6b4510'], ['#faf6ea', '#f1e9d3'], ['#120d03', '#080601']],
+  ['eclipse', 'Éclipse', 'A ring of fire around a black sun. For reaching C2.', { badge: 'level', tier: 3 }, ['#ff6a1f', '#2a0f3e', '#ffd8a8', '#000000'], ['#f7f1ec', '#ece3dc'], ['#0a0503', '#030100']],
+  ['diamant', 'Diamant', 'Light split into every colour, always shifting. For a 365-day streak.', { badge: 'streak', tier: 6 }, ['#bfe8ff', '#d8c2ff', '#ffe3f1', '#7fb2ff'], ['#f4f6fa', '#e8ecf3'], ['#070a12', '#020409']],
 ];
 
-export const COLORWAYS = RAW.map(([id, name, vibe, unlock, blobs, light, dark]) => ({ id, name, vibe, unlock, blobs, light, dark }));
+// Rarity, from what it takes to get one. You can tell someone's progress at a glance from theirs.
+export const RARITIES = [
+  { id: 'common', name: 'Common' },
+  { id: 'rare', name: 'Rare' },
+  { id: 'epic', name: 'Epic' },
+  { id: 'legendary', name: 'Legendary' },
+  { id: 'mythic', name: 'Mythic' },
+];
+const FIXED_RARITY = { lumiere: 'legendary', eclair: 'legendary', ormassif: 'legendary', ambre: 'epic', eclipse: 'mythic', diamant: 'mythic', cosmos: 'legendary', or: 'epic', velours: 'epic', platine: 'epic', obsidienne: 'epic' };
+function rarityFor(id, u) {
+  if (FIXED_RARITY[id]) return FIXED_RARITY[id];
+  if (u.free) return 'common';
+  if (u.xp) return u.xp < 400 ? 'common' : 'rare';
+  if (u.stars) return u.stars < 20 ? 'rare' : 'epic';
+  return u.tier <= 2 ? 'rare' : 'epic';
+}
+// A moving effect on top of the aura, for the rarest: a sheen of light, a flash of lightning,
+// or an iridescent shimmer.
+const FX = { or: 'sheen', ormassif: 'sheen', platine: 'sheen', ambre: 'sheen', champagne: 'sheen', eclair: 'flash', lumiere: 'shimmer', diamant: 'shimmer', cosmos: 'shimmer', eclipse: 'sheen', opale: 'shimmer', aurore: 'shimmer' };
+
+export const COLORWAYS = RAW.map(([id, name, vibe, unlock, blobs, light, dark]) => ({ id, name, vibe, unlock, blobs, light, dark, rarity: rarityFor(id, unlock), fx: FX[id] || '' }));
+export const rarityName = (c) => RARITIES.find((r) => r.id === c.rarity)?.name || 'Common';
 export const DEFAULT = 'parlons';
 const BY_ID = new Map(COLORWAYS.map((c) => [c.id, c]));
 export const colorway = (id) => BY_ID.get(id) || BY_ID.get(DEFAULT);
@@ -128,19 +161,23 @@ export function applyColorway(c, dark) {
   for (const k of VAR_NAMES) root.style.removeProperty(k);
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.cw = c.id;
+  if (c.fx) root.dataset.fx = c.fx;
+  else delete root.dataset.fx;
   try {
     if (c.id === DEFAULT) localStorage.removeItem(CACHE_KEY);
-    else localStorage.setItem(CACHE_KEY, JSON.stringify({ light: colorwayVars(c, false), dark: colorwayVars(c, true) }));
+    else localStorage.setItem(CACHE_KEY, JSON.stringify({ light: colorwayVars(c, false), dark: colorwayVars(c, true), fx: c.fx }));
   } catch {
     // Storage blocked: the colorway still applies once the app loads.
   }
   return vars['--bg-top'];
 }
 
-// A small static preview of a colorway: its base with the four blobs, for swatches.
+// A small static preview of a colorway, as the app draws it: one aura of light from above,
+// a quieter counter-glow, the colour pulled towards the base.
 export function previewStyle(c, dark) {
   const [top, bottom] = dark ? c.dark : c.light;
-  const a = dark ? 0.75 : 0.6;
-  const [b1, b2, b3, b4] = c.blobs.map(rgb);
-  return `background:radial-gradient(60% 60% at 20% 25%, rgb(${b1} / ${a}), transparent 70%),radial-gradient(55% 55% at 85% 30%, rgb(${b2} / ${a}), transparent 70%),radial-gradient(60% 60% at 70% 90%, rgb(${b3} / ${a}), transparent 70%),radial-gradient(50% 50% at 15% 90%, rgb(${b4} / ${a * 0.8}), transparent 70%),linear-gradient(180deg, ${top}, ${bottom})`;
+  const k = dark ? 72 : 46; // a swatch is small: show the colour a little stronger than the page does
+  const mix = (hex, p) => `color-mix(in oklab, ${hex} ${p}%, ${bottom})`;
+  const [b1, b2, b3] = c.blobs;
+  return `background:radial-gradient(170% 110% at 30% -10%, ${mix(b1, k)} 0%, transparent 70%),radial-gradient(120% 80% at 105% 108%, ${mix(b2, Math.round(k * 0.7))} 0%, transparent 70%),radial-gradient(90% 60% at -10% 75%, ${mix(b3, Math.round(k * 0.4))} 0%, transparent 70%),linear-gradient(180deg, ${top}, ${bottom})`;
 }

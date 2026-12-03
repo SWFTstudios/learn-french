@@ -10,6 +10,7 @@ try {
   if (cw && cw.light && cw.dark) {
     var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
     var vars = dark ? cw.dark : cw.light;
+    if (/^(sheen|flash|shimmer)$/.test(cw.fx || '')) document.documentElement.dataset.fx = cw.fx;
     for (var k in vars) if (/^--[a-z0-9-]+$/.test(k)) document.documentElement.style.setProperty(k, String(vars[k]));
   }
 } catch (e) {}
