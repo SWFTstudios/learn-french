@@ -800,7 +800,7 @@ export function route() {
   else if (a === 'account') ({ html, bind } = renderAccount()), (active = 'account');
   else if (a === 'rewards') ({ html, bind } = renderRewards()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
-  else if (a === 'about') [active, html] = ['account', renderAbout()];
+  else if (a === 'about') ({ html, bind } = renderAbout()), (active = 'account');
   else html = notFound();
 
   if (!html) html = notFound();
