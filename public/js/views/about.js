@@ -1,5 +1,5 @@
 // #/about: who makes Parlons and why. Linked quietly from the bottom of You and Settings only.
-// The page has its own slow gradient and GSAP text reveals. GSAP loads only when this page opens,
+// The page adds scroll-in GSAP line reveals for its cards (headings use the app-wide text animation). GSAP loads only when this page opens,
 // and nothing moves when the device asks for reduced motion.
 
 import { icon } from '../ui.js';
@@ -39,24 +39,6 @@ export const aboutLink = () => `<p class="about-foot"><a href="#/about">About SW
 
 // --- Motion ---------------------------------------------------------------------------------
 
-// A soft aura behind the page: three blurred blobs in the current page-glow colours, drifting slowly.
-// It sits on <body> (the page itself is transformed during transitions), and leaves with the page.
-function mountAura() {
-  document.querySelector('.about-aura')?.remove();
-  if (document.querySelector('.lava')) return; // the app-wide animated background already covers this page
-  const aura = document.createElement('div');
-  aura.className = 'about-aura';
-  aura.setAttribute('aria-hidden', 'true');
-  aura.innerHTML = '<i></i><i></i><i></i>';
-  document.body.append(aura);
-  const leave = () => {
-    if (location.hash.startsWith('#/about')) return;
-    aura.remove();
-    removeEventListener('hashchange', leave);
-  };
-  addEventListener('hashchange', leave);
-}
-
 const loadScript = (src) =>
   new Promise((resolve, reject) => {
     if (document.querySelector(`script[src="${src}"]`)) return resolve();
@@ -71,7 +53,6 @@ let gsapReady = null;
 const loadGsap = () => (gsapReady ||= window.gsap && window.SplitText ? Promise.resolve(window.gsap.registerPlugin(window.SplitText)) : loadScript('/vendor/gsap.min.js').then(() => loadScript('/vendor/SplitText.min.js')).then(() => window.gsap.registerPlugin(window.SplitText)));
 
 async function bindAbout(root) {
-  mountAura();
   const box = root.querySelector('.about');
   if (!box.dataset.anim) return;
   const reveal = () => delete box.dataset.anim;
@@ -84,14 +65,7 @@ async function bindAbout(root) {
   await document.fonts?.ready; // split after the fonts settle, so lines break where they will stay
   const { gsap, SplitText } = window;
   const ease = 'power3.out';
-  const title = SplitText.create(box.querySelector('.about-title'), { type: 'words,chars', mask: 'chars' });
-  const lede = SplitText.create(box.querySelector('.about-lede'), { type: 'words' });
-  reveal();
-
-  gsap
-    .timeline({ defaults: { ease } })
-    .from(title.chars, { yPercent: 110, duration: 0.9, stagger: 0.025 })
-    .from(lede.words, { opacity: 0, y: 8, filter: 'blur(6px)', duration: 0.8, stagger: 0.04 }, '-=0.5');
+  reveal(); // the title and intro animate like every other page heading (anim.js textIn)
 
   // Each card, the sign-off and the button arrive line by line as they scroll into view.
   const items = [...box.querySelectorAll('.about-card, .about-sign, .about-cta')];

@@ -10,7 +10,7 @@ import { SPEAKING_PROMPTS } from './data/prompts.js';
 import { state, save, onChange, streak, today, dueCount, addToNotebook, removeFromNotebook, exportData, importData, touchSettings } from './store.js';
 import { newCard } from './srs.js';
 import { speak, stop, canSpeak, frenchVoices } from './speech.js';
-import { esc, fr, frPlain, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, plural } from './ui.js';
+import { esc, fr, frPlain, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, sheet, plural, dropSheets } from './ui.js';
 import { renderDialogues, renderDialogue } from './views/dialogue.js';
 import { renderPractice, renderSession } from './views/practice.js';
 import { renderChat, renderSay, renderSpot, renderPrompts, renderPrompt } from './views/coach.js';
@@ -27,12 +27,16 @@ import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
 import { renderAbout, aboutLink } from './views/about.js';
 import { renderRewards } from './views/rewards.js';
+import { renderColorways } from './views/colorways.js';
+import { renderBadges, watchBadges } from './views/badges.js';
+import { metrics } from './badges.js';
+import { applyTheme, bindAppearance } from './appearance.js';
 import { applyFreezes, balance } from './rewards.js';
 import { notificationsHtml, mountNotifications } from './views/notifications.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
 import { scenesShelfHtml, sceneProgress } from './views/scenes.js';
 import { maybeGenerateScene } from './custom-scenes.js';
-import { enter, transition, countUp, swapIn } from './anim.js';
+import { enter, transition, countUp, swapIn, textIn } from './anim.js';
 import { bindDictionary, bindLibrary, onSingleTap } from './dictionary.js';
 import { bindSelectLookup } from './select-lookup.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
@@ -158,6 +162,14 @@ const friendsCardInner = () => {
   return `<strong>Talk with friends${social.unread ? ` <b class="badge">${social.unread}</b>` : ''}</strong><span>${esc(sub)}</span>`;
 };
 
+// This week's challenges, on Today: how many are done and the next one to do.
+function challengeCard() {
+  const week = metrics(state).week;
+  const done = week.filter((c) => c.done).length;
+  const next = week.find((c) => !c.done);
+  return `<strong>Weekly challenges · ${done}/3</strong><span>${next ? `${esc(next.text)} · ${next.have}/${next.goal} · +${next.stars} ✦` : 'All done this week. New ones on Monday.'}</span>`;
+}
+
 function renderToday() {
   const due = dueCount();
   const xp = state.days[today()] || 0;
@@ -241,8 +253,11 @@ function renderToday() {
     <a class="row-card glow-violet" href="#/move/${fn.id}?open=${encodeURIComponent(move.id)}">
       <span><strong>Move of the day</strong><span class="sub-fr" lang="fr">${frPlain(move.fr.split(' / ')[0])}</span></span>${icon('next', 'chev')}
     </a>
+    <a class="row-card glow-yellow" href="#/badges">
+      <span>${challengeCard()}</span>${icon('next', 'chev')}
+    </a>
     <a class="row-card glow-violet" href="#/rewards">
-      <span><strong>Spend your XP</strong><span>${balance(state)} XP: streak freezes and chat colours.</span></span>${icon('next', 'chev')}
+      <span><strong>Spend your XP</strong><span>${balance(state)} XP: colorways, streak freezes and more.</span></span>${icon('next', 'chev')}
     </a>
     <a class="row-card glow-teal" href="#/placement">
       <span><strong>${lastPl?.report ? `Your level: ${esc(lastPl.report.level)}` : 'Find your level'}</strong><span>${lastPl?.report ? 'Retake it any time.' : 'A 5-minute chat. No corrections.'}</span></span>${icon('next', 'chev')}
@@ -645,6 +660,11 @@ function renderSettings() {
     </label>
     <label>Appearance
       <select name="theme">${[['auto', 'Auto: match this device'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}"${(s.theme || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <small>Pick a colorway for the background in <a class="link" href="#/colorways">Colorways</a>.</small>
+    </label>
+    <label>Background motion
+      <select name="lava"><option value="on"${s.lava !== false ? ' selected' : ''}>On: colours drift slowly, like a lava lamp</option><option value="off"${s.lava === false ? ' selected' : ''}>Off: keep it still</option></select>
+      <small>Always still if your device asks for reduced motion.</small>
     </label>
     <label>Sentence anatomy
       <select name="anatomy"><option value="on"${s.anatomy !== false ? ' selected' : ''}>On: highlight frames, slots, slang and verb forms</option><option value="off"${s.anatomy === false ? ' selected' : ''}>Off: plain text</option></select>
@@ -681,7 +701,7 @@ function bindSettings(root) {
   form.addEventListener('change', () => {
     const f = new FormData(form);
     const sharing = state.settings.shareProgress !== false;
-    Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim(), anatomy: f.get('anatomy') !== 'off', theme: f.get('theme') || 'auto', shareProgress: f.get('share') !== 'off' });
+    Object.assign(state.settings, { level: f.get('level'), goal: Number(f.get('goal')), voice: f.get('voice'), rate: Number(f.get('rate')), accessCode: String(f.get('accessCode')).trim(), anatomy: f.get('anatomy') !== 'off', theme: f.get('theme') || 'auto', lava: f.get('lava') !== 'off', shareProgress: f.get('share') !== 'off' });
     touchSettings();
     applyTheme();
     save();
@@ -746,7 +766,7 @@ function parse() {
 export function route() {
   stop();
   // A sheet belongs to the page it opened on (Back on a phone should close it too).
-  document.querySelectorAll('.sheet-wrap').forEach((w) => w.remove());
+  dropSheets();
   const { parts, query } = parse();
   const [a, b] = parts;
   let html;
@@ -799,6 +819,8 @@ export function route() {
   else if (a === 'placement') ({ html, bind } = renderPlacement(b)), (active = 'chat');
   else if (a === 'account') ({ html, bind } = renderAccount()), (active = 'account');
   else if (a === 'rewards') ({ html, bind } = renderRewards()), (active = 'account');
+  else if (a === 'colorways') ({ html, bind } = renderColorways()), (active = 'account');
+  else if (a === 'badges') ({ html, bind } = renderBadges()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else if (a === 'about') ({ html, bind } = renderAbout()), (active = 'account');
   else html = notFound();
@@ -813,6 +835,7 @@ export function route() {
     main.querySelector('.tabs.scroll .tab.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     const page = main.querySelector('.page');
     if (page) enter(page, { y: 18, gap: 0.045 });
+    textIn(main);
     main.querySelectorAll('[data-count]').forEach((el) => countUp(el, Number(el.dataset.count)));
   };
   if (firstRender) {
@@ -822,25 +845,12 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', about: 'About' };
+const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', colorways: 'Colorways', badges: 'Badges', about: 'About' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
-// Light / Dark / Auto. Auto leaves data-theme unset so the CSS follows the device.
-function applyTheme() {
-  const t = state.settings.theme;
-  const root = document.documentElement;
-  if (t === 'light' || t === 'dark') root.dataset.theme = t;
-  else delete root.dataset.theme;
-  // Browser chrome (address bar, status bar) follows the chosen theme too.
-  const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.removeAttribute('media');
-    m.content = dark ? '#0b0c10' : '#f2f0ea';
-  });
-}
 if (applyFreezes(state)) save(); // a missed day is covered by a streak freeze you hold
-applyTheme();
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+bindAppearance();
+watchBadges();
 
 window.addEventListener('hashchange', route);
 bindAnatomyPopover();

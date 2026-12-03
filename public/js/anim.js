@@ -49,3 +49,54 @@ export function transition(update) {
   t.finished.catch(() => {});
   return t;
 }
+
+// Text: headings settle in letter by letter, short intros word by word. GSAP + SplitText
+// (public/vendor, loaded as window.gsap and window.SplitText). Each split is undone as soon as
+// its animation ends, so the text is plain again for selecting, the dictionary and screen
+// readers. Nothing happens with reduced motion or if the libraries didn't load.
+const G = () => (typeof window !== 'undefined' && window.gsap && window.SplitText ? window.gsap : null);
+let registered = false;
+const textOk = () => {
+  const g = G();
+  if (!g || reduced()) return null;
+  if (!registered) g.registerPlugin(window.SplitText), (registered = true);
+  return g;
+};
+
+const HEADINGS = '.page-head h1, .today-head h1, .hero-title, .stage-title';
+const INTROS = '.page-head .lede, .hero-sub';
+
+export function textIn(root, { delay = 0.05 } = {}) {
+  const g = textOk();
+  if (!g || !root) return;
+  // Leave alone anything a number counts up inside, and anything already moving.
+  const usable = (el) => !el.querySelector('[data-count], input, button') && !el.dataset.split;
+  root.querySelectorAll(HEADINGS).forEach((el, i) => {
+    if (!usable(el)) return;
+    el.dataset.split = '1';
+    const split = new window.SplitText(el, { type: 'words,chars', wordsClass: 'tx-w', charsClass: 'tx-c' });
+    g.from(split.chars, {
+      opacity: 0, yPercent: 60, rotateX: -40, filter: 'blur(6px)',
+      duration: 0.8, ease: 'power3.out', stagger: { each: 0.018, from: 'start' }, delay: delay + i * 0.08,
+      onComplete: () => (split.revert(), delete el.dataset.split),
+    });
+  });
+  root.querySelectorAll(INTROS).forEach((el) => {
+    if (!usable(el)) return;
+    el.dataset.split = '1';
+    const split = new window.SplitText(el, { type: 'words', wordsClass: 'tx-w' });
+    g.from(split.words, {
+      opacity: 0, y: 8, filter: 'blur(4px)',
+      duration: 0.7, ease: 'power2.out', stagger: 0.022, delay: delay + 0.2,
+      onComplete: () => (split.revert(), delete el.dataset.split),
+    });
+  });
+}
+
+// One line of text, letter by letter (the new-badge card).
+export function lettersIn(el, { delay = 0.25 } = {}) {
+  const g = textOk();
+  if (!g || !el) return;
+  const split = new window.SplitText(el, { type: 'chars', charsClass: 'tx-c' });
+  g.from(split.chars, { opacity: 0, y: 10, scale: 0.6, duration: 0.5, ease: 'back.out(2.2)', stagger: 0.02, delay, onComplete: () => split.revert() });
+}

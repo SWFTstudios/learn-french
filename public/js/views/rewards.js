@@ -3,6 +3,12 @@
 import { state, save, streak, touchSettings } from '../store.js';
 import { CATALOG, MAX_FREEZES, balance, earned, spent, freezesLeft, whyNot, buy, owns, chatTheme, history } from '../rewards.js';
 import { esc, on, icon, toast, sheet } from '../ui.js';
+import { COLORWAYS, activeColorway, previewStyle, unlockedCount } from '../colorways.js';
+import { starsLeft, tiersEarned, metrics } from '../badges.js';
+import { nudgeLine } from './badges.js';
+import { isDark } from '../appearance.js';
+
+const CW_NAMES = Object.fromEntries(COLORWAYS.map((c) => [c.id, c.name]));
 
 const SWATCH = { blue: '#3f4fe8', green: '#0f6b4b', violet: '#6a3df0', sunset: '#e8663d' };
 
@@ -24,11 +30,11 @@ function itemHtml(item) {
 const when = (t) => (t ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
 
 function historyHtml() {
-  const rows = history(state);
+  const rows = history(state, CW_NAMES);
   if (!rows.length) return '';
   return `<h2 class="section-title">Your rewards</h2>
     <div class="card rw-card">${rows
-      .map((r) => `<div class="rw-item rw-row"><span class="rw-text"><strong>${esc(r.name)}</strong><small>${when(r.at)}${r.usedOn ? ` · used to save ${esc(r.usedOn)}` : r.id.startsWith('fz.') ? ' · ready' : ''}</small></span><span class="rw-cost">−${r.cost} XP</span></div>`)
+      .map((r) => `<div class="rw-item rw-row"><span class="rw-text"><strong>${esc(r.name)}</strong><small>${when(r.at)}${r.usedOn ? ` · used to save ${esc(r.usedOn)}` : r.id.startsWith('fz.') ? ' · ready' : ''}</small></span><span class="rw-cost">${r.cost ? `−${r.cost} XP` : ''}${r.stars ? `${r.cost ? ' · ' : ''}−✦ ${r.stars}` : ''}</span></div>`)
       .join('')}</div>`;
 }
 
@@ -83,7 +89,19 @@ export function renderRewards() {
   const bind = (root) => {
     const draw = () => {
       root.querySelector('#rwBal').textContent = balance(state);
+      const week = metrics(state).week;
+      const cw = activeColorway(state);
+      const nudge = nudgeLine();
       root.querySelector('#rwList').innerHTML = `
+        <div class="rw-summary">
+          <a href="#/badges"><b>${tiersEarned(state)}</b><span>badges earned</span></a>
+          <a href="#/badges"><b class="stars">${starsLeft(state)}</b><span>stars to spend</span></a>
+          <a href="#/badges"><b>${week.filter((c) => c.done).length}/3</b><span>challenges this week</span></a>
+        </div>
+        <div class="glass group">
+          <a href="#/colorways" class="group-row"><span class="rw-swatch" style="${previewStyle(cw, isDark())}" aria-hidden="true"></span><span class="rw-row-text">Colorways<br><small class="muted">${esc(cw.name)} · ${unlockedCount(state)} of ${COLORWAYS.length} yours</small></span>${icon('next', 'chev')}</a>
+          <a href="#/badges" class="group-row"><span class="rw-swatch rw-badge" aria-hidden="true">${icon('trophy')}</span><span class="rw-row-text">Badges and challenges<br><small class="muted">${esc(nudge || 'Start practising to earn your first')}</small></span>${icon('next', 'chev')}</a>
+        </div>
         <h2 class="section-title">Protect your streak</h2>
         <div class="card rw-card">
           <p class="muted">You have <strong>${freezesLeft(state)}</strong> of ${MAX_FREEZES} freezes${streak() ? ` and a ${streak()}-day streak` : ''}.</p>
@@ -96,7 +114,7 @@ export function renderRewards() {
           ${CATALOG.filter((i) => i.kind === 'theme').map(itemHtml).join('')}
         </div>
         ${historyHtml()}
-        <p class="muted rw-foot">Earn XP by chatting, practising and finishing scenes. Rewards are kept with your progress and sync across your devices.</p>`;
+        <p class="muted rw-foot">Earn XP by chatting, practising and finishing scenes. Earn stars (✦) with badges and weekly challenges. Rewards are kept with your progress and sync across your devices.</p>`;
     };
     draw();
     on(root, 'click', '[data-buy]', (el) => {

@@ -6,6 +6,7 @@
 import { state, save } from '../store.js';
 import { annotate, analyse, explain } from '../anatomy.js';
 import { esc, icon } from '../ui.js';
+import { lockScroll } from '../scroll-lock.js';
 import { legendHtml } from './structures.js';
 import { enter, reduced } from '../anim.js';
 import { account } from '../account.js';
@@ -189,6 +190,7 @@ export function startOnboarding() {
     </div>`;
   document.body.append(wrap);
   document.documentElement.classList.add('ob-open');
+  const unlock = lockScroll();
   const body = wrap.querySelector('#obBody');
 
   const render = (dir = 1) => {
@@ -225,6 +227,7 @@ export function startOnboarding() {
     save();
     document.removeEventListener('keydown', onKey);
     document.documentElement.classList.remove('ob-open');
+    unlock();
     wrap.classList.add('closing');
     setTimeout(() => wrap.remove(), reduced() ? 0 : 220);
     open = false;
