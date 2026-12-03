@@ -1,0 +1,146 @@
+// Colorways: the lava-lamp background behind the whole app. Each one has a light and a dark
+// version (the base it floats on) and four blobs of colour that drift like a lava lamp.
+//
+// How you get one:
+//   free                 yours from the start
+//   { xp, opens? }       buy with XP; some only open once you've earned `opens` XP in total
+//   { stars }            buy with stars (✦), the tokens you earn from badges and weekly challenges
+//   { badge, tier }      earned, never bought: reach that tier of a badge (see badges.js)
+//
+// A bought colorway is a ledger entry `cw.<id>` (see rewards.js), so it syncs and merges like
+// every other reward. An earned one is worked out from your progress, so it needs no storage.
+// Pure functions (tested), apart from applyColorway(), which touches the page.
+
+import { balance } from './rewards.js';
+import { tierOf, starsLeft } from './badges.js';
+
+// [id, name, vibe, unlock, blobs (4 colours), light base [top, bottom], dark base [top, bottom]]
+const RAW = [
+  ['parlons', 'Parlons', 'Klein blue and violet. The glow shifts with each place in the app.', { free: true }, ['#5263ff', '#1f8c80', '#8c6eff', '#ffd23f'], ['#f6f4ef', '#ebe8e0'], ['#0e0f15', '#07080b']],
+  ['aube', 'Aube', 'First light: peach, rose and a little gold. For early mornings.', { free: true }, ['#ff9a7a', '#ff7eb3', '#ffc861', '#b9a3ff'], ['#fbf4ef', '#f3e8e2'], ['#1a1214', '#0d090b']],
+  ['brume', 'Brume', 'Morning mist on the Seine. Quiet greys and the palest blue.', { free: true }, ['#9fb4d6', '#c3c7d6', '#a9c6c4', '#b7aed4'], ['#f3f4f6', '#e7e9ed'], ['#111318', '#08090c']],
+
+  ['ardoise', 'Ardoise', 'Paris rooftops: slate, zinc and rain. Calm and serious.', { xp: 150 }, ['#5b6b80', '#8494a8', '#3e4a5c', '#a3b1c2'], ['#f1f2f4', '#e3e6ea'], ['#0f1115', '#07080a']],
+  ['lavande', 'Lavande', 'A field in Provence in July. Lavender, sage and dusk pink.', { xp: 150 }, ['#9b7bff', '#c58fd6', '#8fb59a', '#e7a3c4'], ['#f6f3fa', '#ece6f3'], ['#15111d', '#0a080f']],
+  ['citron', 'Citron pressé', 'Lemon, lime and mint on a café terrace. Bright and awake.', { xp: 150 }, ['#ffe14d', '#b4e04a', '#6fe0b0', '#ffc24d'], ['#fbfaee', '#f2f0dc'], ['#13140c', '#090a05']],
+  ['lagon', 'Lagon', 'Turquoise water over white sand. Breathe out.', { xp: 200 }, ['#2fd3c6', '#1f8fd6', '#7fe6d9', '#f2d6a2'], ['#eff8f7', '#e0efee'], ['#08151a', '#040b0e']],
+  ['menthe', 'Menthe à l’eau', 'A cold mint cordial: fresh greens and clear aqua.', { xp: 200 }, ['#4fe0a6', '#5cc8e6', '#a6f07a', '#2fb39a'], ['#f0f8f3', '#e2f0e8'], ['#08150f', '#040b08']],
+  ['pivoine', 'Pivoine', 'Peonies at the market: pink, magenta and cream.', { xp: 250 }, ['#ff5fa2', '#ff8f7a', '#d65fff', '#ffc2d6'], ['#fbf1f5', '#f3e3ea'], ['#1b0d14', '#0e060a']],
+  ['mistral', 'Mistral', 'The wind that clears the sky. Cobalt, cyan and white.', { xp: 300 }, ['#2f7bff', '#4fd2ff', '#9fc2ff', '#2a4fd6'], ['#f0f5fb', '#e1eaf5'], ['#08101e', '#04080f']],
+  ['foret', 'Forêt', 'Fontainebleau in autumn: moss, fern, pine and amber.', { xp: 300, opens: 1000 }, ['#3f9a5c', '#8fbf4f', '#1f5c45', '#e0a63f'], ['#f2f5ef', '#e4eadf'], ['#0b130d', '#050a06']],
+  ['terre', 'Terre cuite', 'Sun-baked tiles in the south: terracotta, ochre and olive.', { xp: 400, opens: 1500 }, ['#e0703f', '#e6a84f', '#8f9a4f', '#c2523a'], ['#faf3ee', '#f1e5dc'], ['#1a0f0a', '#0d0705']],
+  ['nuit', 'Nuit étoilée', 'Indigo night with a few gold stars. For late study.', { xp: 500, opens: 2500 }, ['#3a3fd6', '#6a3df0', '#ffd23f', '#1f2a8f'], ['#f0f0f8', '#e2e2f0'], ['#080a1c', '#03040d']],
+  ['bordeaux', 'Bordeaux', 'A glass of red by the fire: wine, plum and rose gold.', { xp: 600, opens: 3000 }, ['#a3264f', '#6a2a6f', '#e08f7a', '#d64f5c'], ['#f8f0f2', '#efe1e5'], ['#160810', '#0b0408']],
+  ['riviera', 'Riviera', 'The Côte d’Azur in August: azure, coral and sunshine.', { xp: 750, opens: 5000 }, ['#1fa3ff', '#ff7a5c', '#ffd23f', '#2fd3c6'], ['#f0f7fb', '#e3eef5'], ['#06121c', '#03090f']],
+
+  ['aurore', 'Aurore boréale', 'Northern lights: green and violet curtains in a dark sky.', { stars: 8 }, ['#3fffa8', '#2fd3c6', '#9b5cff', '#ff6ad5'], ['#eff8f4', '#e2efea'], ['#050f14', '#02070a']],
+  ['opale', 'Opale', 'Iridescent pastels that change as they move.', { stars: 15 }, ['#ffb3d9', '#a3f0e0', '#a8c8ff', '#e0c2ff'], ['#f8f5fa', '#eeeaf3'], ['#100e16', '#07060b']],
+  ['velours', 'Velours', 'Deep velvet: crimson and purple, rich and slow.', { stars: 25 }, ['#c2185b', '#7b1fa2', '#ff4f6a', '#4a148c'], ['#f8eff3', '#eee0e8'], ['#12050c', '#080206']],
+  ['or', 'Feuille d’or', 'Gold leaf, champagne and bronze. You earned the shine.', { stars: 40 }, ['#ffcf4d', '#e6a23f', '#fff0b3', '#b8862f'], ['#fbf7ec', '#f2ead6'], ['#141006', '#0a0803']],
+
+  ['cafe', 'Café crème', 'Coffee, caramel and cream: a reward for a week in a row.', { badge: 'streak', tier: 1 }, ['#a0673f', '#e0b07a', '#f2dcc2', '#6b3f26'], ['#f8f3ee', '#efe5db'], ['#140d09', '#0a0604']],
+  ['braise', 'Braise', 'Glowing embers for a 30-day streak. Keep the fire going.', { badge: 'streak', tier: 3 }, ['#ff5a1f', '#ff9f1c', '#e0262f', '#ffd23f'], ['#fbf2ec', '#f3e3d9'], ['#170a05', '#0c0402']],
+  ['glacier', 'Glacier', 'Ice blue, for the day a streak freeze saved you.', { badge: 'freeze', tier: 0 }, ['#8fe0ff', '#c2f0ff', '#4fa8e6', '#e6f6ff'], ['#f0f7fa', '#e1eef4'], ['#06121a', '#02080d']],
+  ['jardin', 'Jardin du Luxembourg', 'Chestnut trees and flower beds, for knowing 300 words.', { badge: 'words', tier: 2 }, ['#4fbf6a', '#ff8fb3', '#ffd23f', '#2f8f5c'], ['#f1f7f1', '#e3eee3'], ['#08130b', '#040a06']],
+  ['neon', 'Néon', 'Pigalle at midnight: hot pink and electric blue, for 10 perfect messages.', { badge: 'perfect', tier: 1 }, ['#ff2fa8', '#2f6bff', '#b4ff3f', '#a33fff'], ['#f6f1f8', '#ebe3f0'], ['#0c0614', '#05020a']],
+  ['orage', 'Orage', 'A summer storm, for coming back after a week away. Welcome back.', { badge: 'comeback', tier: 0 }, ['#4f5cd6', '#8f9aa8', '#2f3f6b', '#ffd23f'], ['#eff1f5', '#e0e4ec'], ['#0a0c14', '#04050a']],
+  ['solstice', 'Solstice', 'The longest day: 100 days with French behind you.', { badge: 'days', tier: 3 }, ['#ffb03f', '#ff6a57', '#ffe07a', '#ff8fc2'], ['#fbf5ec', '#f3e9d9'], ['#160d05', '#0b0602']],
+  ['cerisier', 'Cerisier', 'Cherry blossom, for finishing 5 weekly challenges.', { badge: 'challenges', tier: 1 }, ['#ffb3c7', '#ff7aa3', '#fff0f5', '#c27aff'], ['#fbf2f5', '#f3e4ea'], ['#170b10', '#0b0508']],
+  ['cosmos', 'Cosmos', 'Deep space and nebula dust, for 10,000 XP.', { badge: 'xp', tier: 5 }, ['#6a3df0', '#ff4fa8', '#2fd3ff', '#1f1a6b'], ['#f2f0f8', '#e4e0f0'], ['#06041a', '#02010b']],
+];
+
+export const COLORWAYS = RAW.map(([id, name, vibe, unlock, blobs, light, dark]) => ({ id, name, vibe, unlock, blobs, light, dark }));
+export const DEFAULT = 'parlons';
+const BY_ID = new Map(COLORWAYS.map((c) => [c.id, c]));
+export const colorway = (id) => BY_ID.get(id) || BY_ID.get(DEFAULT);
+
+const owns = (s, id) => !!(s.ledger || {})[`cw.${id}`];
+const earnedXp = (s) => Object.values(s.days || {}).reduce((t, n) => t + Math.max(0, Number(n) || 0), 0);
+
+// How a colorway is unlocked, in a few words: "Free", "300 XP", "✦ 15", "30-day streak".
+export function unlockLabel(c, badgeName = (b, t) => `${b} tier ${t + 1}`) {
+  const u = c.unlock;
+  if (u.free) return 'Free';
+  if (u.xp) return `${u.xp} XP`;
+  if (u.stars) return `✦ ${u.stars}`;
+  return badgeName(u.badge, u.tier);
+}
+
+// Is it yours to use?
+export function unlocked(s, c, now = new Date()) {
+  const u = c.unlock;
+  if (u.free) return true;
+  if (u.xp || u.stars) return owns(s, c.id);
+  return tierOf(s, u.badge, now) >= u.tier;
+}
+
+// Why it can't be bought right now ('' if it can). Earned colorways can't be bought.
+export function whyNotColorway(s, c, now = new Date()) {
+  const u = c.unlock;
+  if (unlocked(s, c, now)) return 'Yours';
+  if (u.badge) return 'Earn it';
+  if (u.opens && earnedXp(s) < u.opens) return `Opens at ${u.opens.toLocaleString('en-US')} XP`;
+  if (u.xp && balance(s) < u.xp) return `${u.xp - balance(s)} XP to go`;
+  if (u.stars && starsLeft(s, now) < u.stars) return `✦ ${u.stars - starsLeft(s, now)} to go`;
+  return '';
+}
+
+// Buy one. Returns true if it worked.
+export function buyColorway(s, id, now = Date.now()) {
+  const c = BY_ID.get(id);
+  if (!c || (!c.unlock.xp && !c.unlock.stars) || whyNotColorway(s, c, new Date(now))) return false;
+  s.ledger = { ...(s.ledger || {}), [`cw.${id}`]: { c: c.unlock.xp || 0, s: c.unlock.stars || 0, t: now } };
+  return true;
+}
+
+// The colorway to show: the chosen one if it's yours, otherwise the default.
+export function activeColorway(s, now = new Date()) {
+  const c = BY_ID.get(s.settings?.colorway);
+  return c && unlocked(s, c, now) ? c : colorway(DEFAULT);
+}
+
+export const unlockedCount = (s, now = new Date()) => COLORWAYS.filter((c) => unlocked(s, c, now)).length;
+
+// "#5263ff" → "82 99 255", for rgb(var(--x) / alpha).
+export const rgb = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
+};
+
+// The CSS custom properties a colorway sets, for light or dark. The default colorway sets none,
+// so the stylesheet's own tokens (and each tab's glow) show through.
+export function colorwayVars(c, dark) {
+  if (c.id === DEFAULT) return {};
+  const [top, bottom] = dark ? c.dark : c.light;
+  const vars = { '--bg': bottom, '--bg-top': top, '--bg-bottom': bottom };
+  c.blobs.forEach((hex, i) => (vars[`--cw${i + 1}`] = rgb(hex)));
+  return vars;
+}
+
+const VAR_NAMES = ['--bg', '--bg-top', '--bg-bottom', '--cw1', '--cw2', '--cw3', '--cw4'];
+const CACHE_KEY = 'parlons:colorway';
+
+// Paint the page with a colorway (browser only). Also remembers it for theme.js, which applies it
+// before the first paint next time, so the background never flashes.
+export function applyColorway(c, dark) {
+  const root = document.documentElement;
+  const vars = colorwayVars(c, dark);
+  for (const k of VAR_NAMES) root.style.removeProperty(k);
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  root.dataset.cw = c.id;
+  try {
+    if (c.id === DEFAULT) localStorage.removeItem(CACHE_KEY);
+    else localStorage.setItem(CACHE_KEY, JSON.stringify({ light: colorwayVars(c, false), dark: colorwayVars(c, true) }));
+  } catch {
+    // Storage blocked: the colorway still applies once the app loads.
+  }
+  return vars['--bg-top'];
+}
+
+// A small static preview of a colorway: its base with the four blobs, for swatches.
+export function previewStyle(c, dark) {
+  const [top, bottom] = dark ? c.dark : c.light;
+  const a = dark ? 0.75 : 0.6;
+  const [b1, b2, b3, b4] = c.blobs.map(rgb);
+  return `background:radial-gradient(60% 60% at 20% 25%, rgb(${b1} / ${a}), transparent 70%),radial-gradient(55% 55% at 85% 30%, rgb(${b2} / ${a}), transparent 70%),radial-gradient(60% 60% at 70% 90%, rgb(${b3} / ${a}), transparent 70%),radial-gradient(50% 50% at 15% 90%, rgb(${b4} / ${a * 0.8}), transparent 70%),linear-gradient(180deg, ${top}, ${bottom})`;
+}

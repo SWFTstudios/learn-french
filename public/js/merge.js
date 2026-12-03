@@ -16,7 +16,7 @@ const num = (v) => (Number.isFinite(v) ? v : 0);
 export const LIMITS = { cards: 20000, notebook: 2000, conversations: 60, placements: 50, vocab: 30000, know: 30000, days: 4000, scenes: 2000, customScenes: 12 };
 
 // Settings that follow the learner across devices. (The coach access code and voice pick are per device.)
-export const SYNCED_SETTINGS = ['level', 'goal', 'rate', 'nativeLanguage', 'anatomy', 'theme', 'chatTheme', 'onboarded', 'showEn', 'seenLegend', 'shareProgress', 'shareWords'];
+export const SYNCED_SETTINGS = ['level', 'goal', 'rate', 'nativeLanguage', 'anatomy', 'theme', 'chatTheme', 'onboarded', 'showEn', 'seenLegend', 'shareProgress', 'shareWords', 'colorway', 'lava'];
 
 function mapMerge(a, b, pick) {
   const out = {};
@@ -99,6 +99,7 @@ export function mergeState(a = {}, b = {}) {
     ledger: mapMerge(a.ledger, b.ledger, (x, y) => (num(y?.t) < num(x?.t) ? y : x)), // only grows: two devices never double-spend
     frozen: mapMerge(a.frozen, b.frozen, (x) => x),
     studyTime: mapMerge(a.studyTime, b.studyTime, maxNum),
+    badgeSeen: mapMerge(a.badgeSeen, b.badgeSeen, maxNum), // badge tiers already celebrated
     removed: mapMerge(a.removed, b.removed, maxNum),
     notebook: unionById(a.notebook, b.notebook, {
       prefer: later('updated'),
@@ -137,8 +138,9 @@ function cleanLedger(v) {
   if (!isObj(v)) return out;
   for (const k of Object.keys(v).slice(0, 200)) {
     const e = v[k];
-    if (BAD_KEYS.has(k) || !/^(fz\.[a-z0-9]{4,24}|th\.[a-z]{2,16})$/.test(k) || !isObj(e)) continue;
+    if (BAD_KEYS.has(k) || !/^(fz\.[a-z0-9]{4,24}|th\.[a-z]{2,16}|cw\.[a-z]{2,16})$/.test(k) || !isObj(e)) continue;
     out[k] = { c: Math.min(1000, Math.max(0, Math.round(num(e.c)))), t: num(e.t) };
+    if (num(e.s) > 0) out[k].s = Math.min(100, Math.round(num(e.s))); // stars (✦) spent on a colorway
   }
   return out;
 }
@@ -146,6 +148,13 @@ function cleanFrozen(v) {
   const out = {};
   if (!isObj(v)) return out;
   for (const k of Object.keys(v).slice(0, 400)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v[k] === 'string' && v[k].length <= 40) out[k] = v[k];
+  return out;
+}
+
+function cleanSeen(v) {
+  const out = {};
+  if (!isObj(v)) return out;
+  for (const k of Object.keys(v).slice(0, 60)) if (/^[a-z]{2,16}$/.test(k) && Number.isInteger(v[k]) && v[k] >= -1 && v[k] < 10) out[k] = v[k];
   return out;
 }
 
@@ -182,6 +191,7 @@ export function sanitizeState(input) {
     ledger: cleanLedger(s.ledger),
     frozen: cleanFrozen(s.frozen),
     studyTime: map(s.studyTime, LIMITS.days),
+    badgeSeen: cleanSeen(s.badgeSeen),
     removed: map(s.removed, LIMITS.notebook),
     notebook: list(s.notebook, LIMITS.notebook),
     chats: map(s.chats, 200),
