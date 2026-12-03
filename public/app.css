@@ -225,55 +225,56 @@ p { margin: 0 0 0.8em; }
    Desktop: a sidebar with the same four places and "Account & settings" at the foot.
    Behind everything, a soft colour glow for the place you're in. */
 
-/* The lava lamp: four soft blobs of colour drifting slowly behind everything, on the base.
-   Only transforms animate, so it stays on the compositor. The default colorway uses each
-   place's own glow; another colorway sets --cw1…--cw4 (see js/colorways.js). Still when
-   the device asks for reduced motion, when "Move the background" is off, or in a hidden tab. */
+/* The background: calm auras, not blobs. One wide aura of light from above, a quieter
+   counter-glow low on the right, a faint third on the left, each colour pulled towards the base
+   so it reads as tone rather than paint. Film grain and a vignette give it depth. The auras
+   drift very slowly (transforms only). The default colorway uses each place's own glow; another
+   colorway sets --cw1…--cw4 (js/colorways.js). The rarest add a moving effect (data-fx).
+   Still for reduced motion, when "Background motion" is off, or in a hidden tab. */
 .lava {
   position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
   background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
-  --lv1: var(--cw1, var(--page-glow)); --lv2: var(--cw2, var(--page-glow-2)); --lv3: var(--cw3, 140 110 255); --lv4: var(--cw4, 255 210 63);
-  --lava-a: calc(var(--page-glow-a) * 2.4);
+  --a1: var(--cw1, var(--page-glow)); --a2: var(--cw2, var(--page-glow-2)); --a3: var(--cw3, 140 110 255); --a4: var(--cw4, 255 210 63);
+  --aura: 30%; --grain: 0.07; --vignette: rgba(60, 50, 40, 0.07);
 }
-:root[data-cw]:not([data-cw="parlons"]) .lava { --lava-a: 0.5; }
-@media (prefers-color-scheme: dark) { :root[data-cw]:not([data-cw="parlons"]):not([data-theme="light"]) .lava { --lava-a: 0.4; } }
-:root[data-cw]:not([data-cw="parlons"])[data-theme="dark"] .lava { --lava-a: 0.4; }
-.lava i {
-  position: absolute; width: 78vmax; height: 62vmax; border-radius: 50%;
-  /* A long, soft falloff: no visible edge, so each blob reads as light far away. */
-  background: radial-gradient(closest-side, rgb(var(--c) / var(--lava-a)), rgb(var(--c) / calc(var(--lava-a) * 0.62)) 30%, rgb(var(--c) / calc(var(--lava-a) * 0.26)) 62%, rgb(var(--c) / 0));
-  will-change: transform; animation: lava-a 46s ease-in-out infinite alternate;
-}
-/* Depth. Behind the blobs, a faint far glow of the colorway; in front of them, an atmosphere:
-   a haze of the base colour where text sits (top and middle), clearing towards the edges and
-   the bottom, plus a soft vignette. The colour stays noticeable but feels distant, and text
-   on the page keeps its contrast. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lava { --aura: 46%; --grain: 0.13; --vignette: rgba(0, 0, 0, 0.55); } }
+:root[data-theme="dark"] .lava { --aura: 46%; --grain: 0.13; --vignette: rgba(0, 0, 0, 0.55); }
+.lava i { position: absolute; border-radius: 50%; will-change: transform; animation: aura-a 64s ease-in-out infinite alternate; }
+.lava i:nth-child(1) { left: -40vw; top: -48vh; width: 180vw; height: 100vh; background: radial-gradient(closest-side, color-mix(in oklab, rgb(var(--a1)) var(--aura), var(--bg-bottom)), transparent); }
+.lava i:nth-child(2) { right: -45vw; bottom: -38vh; width: 130vw; height: 76vh; background: radial-gradient(closest-side, color-mix(in oklab, rgb(var(--a2)) calc(var(--aura) * 0.62), var(--bg-bottom)), transparent); animation-name: aura-b; animation-duration: 72s; animation-delay: -20s; }
+.lava i:nth-child(3) { left: -55vw; top: 42vh; width: 105vw; height: 62vh; background: radial-gradient(closest-side, color-mix(in oklab, rgb(var(--a3)) calc(var(--aura) * 0.3), var(--bg-bottom)), transparent); animation-name: aura-c; animation-duration: 80s; animation-delay: -35s; }
+.lava i:nth-child(4) { display: none; inset: 0; border-radius: 0; }
+@keyframes aura-a { from { transform: translate(0, 0) scale(1); } to { transform: translate(8vw, 5vh) scale(1.08); } }
+@keyframes aura-b { from { transform: translate(0, 0) scale(1); } to { transform: translate(-10vw, -6vh) scale(1.12); } }
+@keyframes aura-c { from { transform: translate(0, 0) scale(1); } to { transform: translate(9vw, -8vh) scale(0.94); } }
+/* Grain (in front of the auras) and the vignette. */
 .lava::before {
-  content: ''; position: absolute; inset: -10%;
-  background:
-    radial-gradient(70% 50% at 20% 15%, rgb(var(--lv1) / calc(var(--lava-a) * 0.35)), transparent 70%),
-    radial-gradient(70% 55% at 85% 80%, rgb(var(--lv3) / calc(var(--lava-a) * 0.3)), transparent 70%);
+  content: ''; position: absolute; inset: 0; z-index: 2; opacity: var(--grain); mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-.lava::after {
-  content: ''; position: absolute; inset: 0; z-index: 1;
-  background:
-    radial-gradient(120% 75% at 50% 28%, color-mix(in srgb, var(--bg-top) var(--haze, 58%), transparent), color-mix(in srgb, var(--bg-top) calc(var(--haze, 58%) * 0.55), transparent) 50%, transparent 85%),
-    linear-gradient(180deg, color-mix(in srgb, var(--bg-top) 45%, transparent), transparent 28%, transparent 72%, color-mix(in srgb, var(--bg-bottom) 45%, transparent)),
-    radial-gradient(140% 105% at 50% 45%, transparent 50%, var(--vignette, rgba(14, 15, 20, 0.08)));
+.lava::after { content: ''; position: absolute; inset: 0; z-index: 1; background: radial-gradient(130% 100% at 50% 40%, transparent 55%, var(--vignette)); }
+
+/* Effects for the rarest colorways. */
+:root[data-fx] .lava i:nth-child(4) { display: block; }
+:root[data-fx="sheen"] .lava i:nth-child(4) {
+  left: -100vw; right: auto; width: 300vw;
+  background: linear-gradient(112deg, transparent 42%, color-mix(in oklab, rgb(var(--a3)) 16%, transparent) 50%, transparent 58%);
+  animation: fx-sheen 16s ease-in-out infinite;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .lava::after { --haze: 64%; --vignette: rgba(0, 0, 0, 0.6); } }
-:root[data-theme="dark"] .lava::after { --haze: 64%; --vignette: rgba(0, 0, 0, 0.6); }
-.lava i:nth-child(1) { --c: var(--lv1); left: -30vmax; top: -28vmax; }
-.lava i:nth-child(2) { --c: var(--lv2); right: -34vmax; top: 6vh; width: 70vmax; height: 70vmax; animation-name: lava-b; animation-duration: 53s; animation-delay: -11s; }
-.lava i:nth-child(3) { --c: var(--lv3); left: -12vmax; bottom: -36vmax; width: 66vmax; height: 58vmax; animation-name: lava-c; animation-duration: 61s; animation-delay: -23s; }
-.lava i:nth-child(4) { --c: var(--lv4); right: -22vmax; bottom: -30vmax; width: 52vmax; height: 46vmax; --lava-a: calc(var(--page-glow-a) * 1.2); animation-name: lava-d; animation-duration: 39s; animation-delay: -7s; }
-:root[data-cw]:not([data-cw="parlons"]) .lava i:nth-child(4) { --lava-a: 0.3; }
-@keyframes lava-a { 0% { transform: translate(0, 0) rotate(0deg) scale(1, 1); } 33% { transform: translate(22vw, 18vh) rotate(40deg) scale(1.18, 0.86); } 66% { transform: translate(6vw, 42vh) rotate(-25deg) scale(0.9, 1.15); } 100% { transform: translate(34vw, 12vh) rotate(70deg) scale(1.1, 0.95); } }
-@keyframes lava-b { 0% { transform: translate(0, 0) rotate(0deg) scale(1); } 30% { transform: translate(-26vw, 24vh) rotate(-50deg) scale(0.85, 1.2); } 70% { transform: translate(-8vw, 52vh) rotate(30deg) scale(1.2, 0.9); } 100% { transform: translate(-36vw, 30vh) rotate(-80deg) scale(1); } }
-@keyframes lava-c { 0% { transform: translate(0, 0) rotate(0deg) scale(1); } 40% { transform: translate(30vw, -34vh) rotate(55deg) scale(1.15, 0.85); } 100% { transform: translate(12vw, -62vh) rotate(-20deg) scale(0.9, 1.2); } }
-@keyframes lava-d { 0% { transform: translate(0, 0) rotate(0deg) scale(1); } 50% { transform: translate(-30vw, -40vh) rotate(-60deg) scale(1.25, 0.8); } 100% { transform: translate(-50vw, -12vh) rotate(30deg) scale(0.85, 1.1); } }
+@keyframes fx-sheen { 0%, 35% { transform: translateX(-60vw); opacity: 0; } 45% { opacity: 1; } 75% { opacity: 1; } 85%, 100% { transform: translateX(60vw); opacity: 0; } }
+:root[data-fx="flash"] .lava i:nth-child(4) {
+  background: radial-gradient(90% 55% at 60% -5%, color-mix(in oklab, rgb(var(--a3)) 34%, transparent), transparent 70%);
+  opacity: 0; animation: fx-flash 13s linear infinite;
+}
+@keyframes fx-flash { 0%, 88% { opacity: 0; } 89% { opacity: 0.9; } 90% { opacity: 0.15; } 91.5% { opacity: 0.6; } 94%, 100% { opacity: 0; } }
+:root[data-fx="shimmer"] .lava i:nth-child(4) {
+  inset: -50vmax; border-radius: 50%; opacity: 0.16; mix-blend-mode: soft-light;
+  background: conic-gradient(from 0deg, rgb(var(--a1)), rgb(var(--a2)), rgb(var(--a3)), rgb(var(--a4)), rgb(var(--a1)));
+  animation: fx-shimmer 90s linear infinite;
+}
+@keyframes fx-shimmer { to { transform: rotate(1turn); } }
 :root[data-still] .lava i, :root[data-hidden] .lava i { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .lava i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lava i { animation: none; } :root[data-fx="flash"] .lava i:nth-child(4) { opacity: 0; } }
 body { --page-glow: 82 99 255; --page-glow-2: 31 140 128; }
 body[data-glow="library"] { --page-glow: 140 110 255; --page-glow-2: 82 99 255; }
 body[data-glow="practice"] { --page-glow: 31 140 128; --page-glow-2: 82 99 255; }
@@ -2485,7 +2486,7 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .cw-tile.on { box-shadow: var(--glass-shadow), 0 0 0 2px var(--klein); }
 .cw-swatch { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 92px; border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
 .cw-swatch span { display: block; }
-.cw-tile.locked .cw-swatch { filter: saturate(0.55); }
+.cw-tile.locked .cw-swatch { filter: saturate(0.85) brightness(0.92); }
 .cw-tile strong { display: block; padding: 0 4px; font-size: 0.95rem; line-height: 1.2; }
 .cw-tile small { display: flex; align-items: center; gap: 4px; padding: 0 4px; color: var(--muted); font: 500 0.74rem/1.2 var(--mono); letter-spacing: 0.02em; }
 .cw-tile small .ic { width: 14px; height: 14px; }
@@ -2582,3 +2583,56 @@ a.stat-streak { color: inherit; text-decoration: none; }
 
 /* About page motion: cards stay hidden only until GSAP is ready to reveal them. */
 .about[data-anim="pending"] :is(.about-card, .about-sign, .about-cta) { visibility: hidden; }
+
+/* Rarity: a small label on every colorway, and the rarest tiles glow. */
+.rarity { display: inline-block; padding: 2px 8px; border-radius: 999px; font: 600 0.66rem/1.5 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--r-ink); background: color-mix(in srgb, var(--r) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r) 35%, transparent); }
+.r-common { --r: #9a9ba6; --r-ink: var(--muted); }
+.r-rare { --r: #4fa8ff; --r-ink: color-mix(in srgb, #4fa8ff 70%, var(--ink)); }
+.r-epic { --r: #a77bff; --r-ink: color-mix(in srgb, #a77bff 70%, var(--ink)); }
+.r-legendary { --r: #f0b429; --r-ink: color-mix(in srgb, #e0a31a 72%, var(--ink)); }
+.r-mythic { --r: #ff7ad9; --r-ink: color-mix(in srgb, #d65cff 70%, var(--ink)); }
+.cw-tile .rarity { justify-self: start; margin: 0 4px -2px; }
+.cw-tile.r-legendary, .cw-tile.r-mythic { box-shadow: var(--glass-shadow), 0 0 0 1px color-mix(in srgb, var(--r) 45%, transparent), 0 14px 34px -16px color-mix(in srgb, var(--r) 60%, transparent); }
+.cw-tile.r-mythic .rarity { background: linear-gradient(90deg, rgba(127, 178, 255, 0.22), rgba(255, 122, 217, 0.22), rgba(255, 210, 63, 0.22)); }
+.cw-tile.r-legendary .cw-swatch::after, .cw-tile.r-mythic .cw-swatch::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) -120% 0 / 250% 100% no-repeat; animation: medal-sheen 6s ease-in-out infinite; }
+.cw-tile.on.r-legendary, .cw-tile.on.r-mythic { box-shadow: var(--glass-shadow), 0 0 0 2px var(--klein); }
+
+/* --- Colorway accents ----------------------------------------------------------------------------
+   Cards and your chat bubbles pick up the colorway: a faint glow tint and a tinted edge on glass
+   cards, and a light gradient tint (not a solid fill) on your own messages. --acc and --acc2 are
+   the colorway's first two colours (rgb triplets), or Parlons blue and violet. */
+:root {
+  --acc: var(--cw1, 82 99 255); --acc2: var(--cw2, 140 110 255);
+  --glass: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.07), rgb(var(--acc) / 0) 62%), linear-gradient(180deg, #ffffff, #fbfaf7);
+  --glass-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgb(var(--acc) / 0.16), 0 18px 36px -22px rgb(var(--acc) / 0.32), 0 2px 6px rgba(14, 15, 20, 0.05);
+  --mine-a: 0.2; --mine-b: 0.09; --mine-edge: 0.3; --mine-glow: 0.4; --mine-base: rgba(255, 255, 255, 0.6); --mine-hi: rgba(255, 255, 255, 0.75);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --glass: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.1), rgb(var(--acc) / 0) 62%), radial-gradient(90% 80% at 100% 100%, rgb(var(--acc2) / 0.06), rgb(var(--acc2) / 0) 60%), linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0f1016;
+    --glass-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.2), inset 1px 1px 0 rgb(var(--acc) / 0.28), 0 22px 44px -26px rgb(var(--acc) / 0.5), 0 20px 40px -16px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --mine-a: 0.32; --mine-b: 0.14; --mine-edge: 0.4; --mine-glow: 0.6; --mine-base: rgba(255, 255, 255, 0.02); --mine-hi: rgba(255, 255, 255, 0.1);
+  }
+}
+:root[data-theme="dark"] {
+  --glass: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.1), rgb(var(--acc) / 0) 62%), radial-gradient(90% 80% at 100% 100%, rgb(var(--acc2) / 0.06), rgb(var(--acc2) / 0) 60%), linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)), #0f1016;
+  --glass-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.2), inset 1px 1px 0 rgb(var(--acc) / 0.28), 0 22px 44px -26px rgb(var(--acc) / 0.5), 0 20px 40px -16px rgba(0, 0, 0, 0.8), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --mine-a: 0.32; --mine-b: 0.14; --mine-edge: 0.4; --mine-glow: 0.6; --mine-base: rgba(255, 255, 255, 0.02); --mine-hi: rgba(255, 255, 255, 0.1);
+}
+.hero { box-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.26), var(--hero-shadow); }
+
+/* Your messages: tinted glass in the colorway (or the chat theme you picked), text in ink. */
+.chat, .pl-chat, .ob-chat, .adaptive-chat { --mine: var(--acc); --mine2: var(--acc2); }
+.adaptive-chat.theme-green { --mine: 15 140 100; --mine2: 31 140 128; }
+.adaptive-chat.theme-violet { --mine: 138 99 255; --mine2: 90 47 224; }
+.adaptive-chat.theme-sunset { --mine: 255 143 102; --mine2: 224 82 43; }
+.chat .msg.b .bubble, .pl-chat .msg.b .bubble, .ob-chat .msg.b .bubble, .adaptive-chat .msg.b .bubble, .adaptive-chat[class*="theme-"] .msg.b .bubble {
+  color: var(--ink);
+  background: linear-gradient(135deg, rgb(var(--mine) / var(--mine-a)), rgb(var(--mine2) / var(--mine-b))), var(--mine-base);
+  box-shadow: inset 0 0 0 1px rgb(var(--mine) / var(--mine-edge)), inset 0 1px 0 var(--mine-hi), 0 14px 30px -18px rgb(var(--mine) / var(--mine-glow));
+  backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+.chat .msg.b .en-line, .pl-chat .msg.b .en-line, .ob-chat .msg.b .en-line, .adaptive-chat .msg.b .bubble .en-line { color: var(--muted); }
+.chat .msg.b .an-frame, .pl-chat .msg.b .an-frame, .ob-chat .msg.b .an-frame, .adaptive-chat .msg.b .an-frame { background: rgb(var(--mine) / 0.16); }
+.chat .msg.b .ws-list li, .adaptive-chat .msg.b .ws-list li { background: rgb(var(--mine) / 0.12); }
+.hero-today { --hero-glow: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.42), rgb(var(--acc) / 0) 65%), radial-gradient(80% 80% at 100% 100%, rgb(var(--acc2) / 0.16), rgb(var(--acc2) / 0) 60%); }
