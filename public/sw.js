@@ -44,6 +44,7 @@ const SHELL = [
   '/js/data/grammar.js',
   '/js/views/onboarding.js',
   '/js/views/account.js',
+  '/js/views/about.js',
   '/js/views/netbar.js',
   '/js/account.js',
   '/js/connectivity.js',

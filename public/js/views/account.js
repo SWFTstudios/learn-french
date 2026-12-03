@@ -11,6 +11,7 @@ import { activeColorway } from '../colorways.js';
 import { vocabSize, vocabCount } from '../vocab.js';
 import { exportVocabulary, importFromFile } from '../data-tools.js';
 import { esc, icon, sheet, toast, plural } from '../ui.js';
+import { aboutLink } from './about.js';
 
 const ago = (ts) => {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -158,7 +159,8 @@ export function renderAccount() {
     <a href="#/settings" class="group-row"><span>All settings</span><span class="muted">Voice, speed, backup</span>${icon('next', 'chev')}</a>
   </div>
   <h2 class="section-title">Account</h2>
-  <div id="acct"></div>`;
+  <div id="acct"></div>
+  ${aboutLink()}`;
 
   const bind = (root) => {
     const host = root.querySelector('#acct');

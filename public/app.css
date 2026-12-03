@@ -2549,3 +2549,16 @@ a.stat-streak { color: inherit; text-decoration: none; }
 /* Split text while it animates (see anim.js textIn): words never break mid-word. */
 .tx-w { display: inline-block; }
 .tx-c { display: inline-block; will-change: transform, opacity; }
+
+/* About SWFT Studios (#/about), and its quiet link at the bottom of You and Settings */
+.about { display: grid; gap: 12px; }
+.about-card h3 { margin: 0 0 6px; }
+.about-card p { margin: 0; color: var(--ink-2, var(--muted)); line-height: 1.55; max-width: 60ch; }
+.about-sign { margin: 18px 0 0; color: var(--muted); line-height: 1.5; }
+.about-sign strong { color: var(--ink, inherit); font-weight: 600; }
+.about-foot { margin: 40px 0 8px; text-align: center; font-size: 0.8125rem; }
+.about-foot a { color: var(--muted); text-decoration: none; }
+.about-foot a:hover, .about-foot a:focus-visible { text-decoration: underline; }
+
+/* About page motion: cards stay hidden only until GSAP is ready to reveal them. */
+.about[data-anim="pending"] :is(.about-card, .about-sign, .about-cta) { visibility: hidden; }

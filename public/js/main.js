@@ -25,6 +25,7 @@ import { account, loadAccount, resetEverything, syncNow } from './account.js';
 import { startConnectivity } from './connectivity.js';
 import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
+import { renderAbout, aboutLink } from './views/about.js';
 import { renderRewards } from './views/rewards.js';
 import { renderColorways } from './views/colorways.js';
 import { renderBadges, watchBadges } from './views/badges.js';
@@ -690,7 +691,8 @@ function renderSettings() {
       <label class="btn">Import a word list<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" id="wordFile" hidden></label>
       <button class="btn danger" data-act="reset">Reset everything</button>
     </div>
-  </section>`;
+  </section>
+  ${aboutLink()}`;
 }
 
 function bindSettings(root) {
@@ -820,6 +822,7 @@ export function route() {
   else if (a === 'colorways') ({ html, bind } = renderColorways()), (active = 'account');
   else if (a === 'badges') ({ html, bind } = renderBadges()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
+  else if (a === 'about') ({ html, bind } = renderAbout()), (active = 'account');
   else html = notFound();
 
   if (!html) html = notFound();
@@ -842,7 +845,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', colorways: 'Colorways', badges: 'Badges' };
+const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', colorways: 'Colorways', badges: 'Badges', about: 'About' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 if (applyFreezes(state)) save(); // a missed day is covered by a streak freeze you hold
