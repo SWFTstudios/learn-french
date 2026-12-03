@@ -111,7 +111,7 @@ export function messagesHtml(s, chat, { ui = { open: new Set() }, typing = false
   const list = roomMessages(s, chat, { coaching: typing });
   return (
     withDayDividers(list, (m) => messageHtml(m, partner, { ui, avatarHtml })) +
-    (typing ? `<div class="msg a typing">${avatarHtml}<div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '')
+    (typing ? `<div class="msg a typing"><div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div></div>` : '')
   );
 }
 

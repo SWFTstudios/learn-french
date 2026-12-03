@@ -30,9 +30,12 @@ test('days are labelled the way people say them', () => {
   assert.equal(timeLabel(at(10, 9)), '09:05');
 });
 
-test('a divider appears only where the day changes', () => {
+test('a time header appears where the day changes or after an hour of quiet', () => {
   const now = new Date(2026, 2, 10, 15).getTime();
-  const m = (d, h, id) => ({ id, at: new Date(2026, 2, d, h).getTime() });
-  const html = withDayDividers([m(9, 8, 'a'), m(9, 9, 'b'), m(10, 8, 'c')], (x) => `[${x.id}]`, now);
-  assert.equal(html, '<p class="day-sep"><span>Yesterday</span></p>[a][b]<p class="day-sep"><span>Today</span></p>[c]');
+  const m = (d, h, min, id) => ({ id, at: new Date(2026, 2, d, h, min).getTime() });
+  const html = withDayDividers([m(9, 8, 0, 'a'), m(9, 8, 40, 'b'), m(9, 10, 0, 'c'), m(10, 8, 5, 'd')], (x) => `[${x.id}]`, now);
+  assert.equal(
+    html,
+    '<p class="day-sep"><span><b>Yesterday</b> 08:00</span></p>[a][b]<p class="day-sep"><span><b>Yesterday</b> 10:00</span></p>[c]<p class="day-sep"><span><b>Today</b> 08:05</span></p>[d]',
+  );
 });
