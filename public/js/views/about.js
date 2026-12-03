@@ -43,6 +43,7 @@ export const aboutLink = () => `<p class="about-foot"><a href="#/about">About SW
 // It sits on <body> (the page itself is transformed during transitions), and leaves with the page.
 function mountAura() {
   document.querySelector('.about-aura')?.remove();
+  if (document.querySelector('.lava')) return; // the app-wide animated background already covers this page
   const aura = document.createElement('div');
   aura.className = 'about-aura';
   aura.setAttribute('aria-hidden', 'true');
@@ -67,7 +68,7 @@ const loadScript = (src) =>
   });
 
 let gsapReady = null;
-const loadGsap = () => (gsapReady ||= loadScript('/vendor/gsap.min.js').then(() => loadScript('/vendor/SplitText.min.js')).then(() => window.gsap.registerPlugin(window.SplitText)));
+const loadGsap = () => (gsapReady ||= window.gsap && window.SplitText ? Promise.resolve(window.gsap.registerPlugin(window.SplitText)) : loadScript('/vendor/gsap.min.js').then(() => loadScript('/vendor/SplitText.min.js')).then(() => window.gsap.registerPlugin(window.SplitText)));
 
 async function bindAbout(root) {
   mountAura();
