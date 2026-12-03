@@ -25,6 +25,7 @@ import { account, loadAccount, resetEverything, syncNow } from './account.js';
 import { startConnectivity } from './connectivity.js';
 import { mountNetIndicator } from './views/netbar.js';
 import { renderAccount } from './views/account.js';
+import { renderAbout, aboutLink } from './views/about.js';
 import { renderRewards } from './views/rewards.js';
 import { applyFreezes, balance } from './rewards.js';
 import { notificationsHtml, mountNotifications } from './views/notifications.js';
@@ -670,7 +671,8 @@ function renderSettings() {
       <label class="btn">Import a word list<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" id="wordFile" hidden></label>
       <button class="btn danger" data-act="reset">Reset everything</button>
     </div>
-  </section>`;
+  </section>
+  ${aboutLink()}`;
 }
 
 function bindSettings(root) {
@@ -798,6 +800,7 @@ export function route() {
   else if (a === 'account') ({ html, bind } = renderAccount()), (active = 'account');
   else if (a === 'rewards') ({ html, bind } = renderRewards()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
+  else if (a === 'about') [active, html] = ['account', renderAbout()];
   else html = notFound();
 
   if (!html) html = notFound();
@@ -819,7 +822,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards' };
+const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', about: 'About' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 // Light / Dark / Auto. Auto leaves data-theme unset so the CSS follows the device.
