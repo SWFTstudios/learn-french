@@ -70,6 +70,7 @@ const SHELL = [
   '/js/chat-ui.js',
   '/js/views/streak.js',
   '/js/ui.js',
+  '/js/scroll-lock.js',
   '/js/store.js',
   '/js/adaptive.js',
   '/js/srs.js',
