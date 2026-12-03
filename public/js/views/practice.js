@@ -18,6 +18,9 @@ import { speak, stop, canListen, listen } from '../speech.js';
 import { checkForm, TENSES, PERSONS } from '../conjugate.js';
 import { enter, pop, shake, swapIn } from '../anim.js';
 import { hydratePhotos } from '../photos.js';
+import { rewriteItems, refreshRewrites } from '../rewrite-store.js';
+import { wordDiff, kindLabel } from '../rewrites.js';
+import { account } from '../account.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, plural, sheet } from '../ui.js';
 
 export function renderPractice() {
@@ -49,6 +52,8 @@ export function renderPractice() {
     <span class="muted">This week</span>
     <span class="dots-row">${week.map((d) => `<i class="${d.xp > 0 ? 'on' : ''}${d.date === today() ? ' now' : ''}" title="${esc(d.label)}: ${d.xp} XP"></i>`).join('')}</span>
   </div>
+  <h2 class="section-title">From your messages</h2>
+  <div class="list" id="rewrites-row">${rewritesRow()}</div>
   ${groups
     .map(
       (g) => `<h2 class="section-title">${esc(g)}</h2>
@@ -68,12 +73,35 @@ export function renderPractice() {
     .join('')}
   <h2 class="section-title">My notebook</h2>
   <div class="list">${nb ? `<a class="list-row track" href="#/practice/go?track=notebook"><span class="fn-dot"></span><div><strong>Phrases I collected</strong><span>${plural(nb, 'phrase')}, ${nbNew} new</span></div><span class="pill">${nbNew ? `Learn ${Math.min(5, nbNew)}` : 'Review'}</span></a>` : '<p class="empty">Save phrases from dialogues and the coach to practise them here.</p>'}</div>`;
-  return { html };
+  return {
+    html,
+    // The rewrite cards come from your chats on the server: fetch the latest and update the row in place.
+    bind: (root) =>
+      refreshRewrites().then((changed) => {
+        const row = root.querySelector('#rewrites-row');
+        if (changed && row) row.innerHTML = rewritesRow();
+      }),
+  };
+}
+
+// Personal cards from the messages you rewrote until they were 100% (rewrites.js).
+function rewritesRow() {
+  const items = rewriteItems();
+  if (!items.length) {
+    return `<p class="empty">${account.user ? 'Rewrite one of your messages in Chat until it’s 100% correct, and it becomes a card here: what you first wrote on the front, the way it’s really said on the back.' : 'Sign in and text friends in French: every message you rewrite to 100% becomes a card made from your own habits.'}</p>`;
+  }
+  const fresh = items.filter((it) => !state.cards[it.id]).length;
+  const due = items.filter((it) => state.cards[it.id] && state.cards[it.id].due <= Date.now()).length;
+  return `<a class="list-row track rewrite-track" href="#/practice/go?track=rewrites" style="${hueStyle(150)}">
+    <span class="fn-dot"></span>
+    <div><strong>Your rewrites</strong><span>${plural(items.length, 'sentence')} you perfected in chat${fresh ? `, ${fresh} new` : ''}${due ? ` · ${due} due` : ''}</span></div>
+    <span class="pill">${fresh ? `Learn ${Math.min(5, fresh)}` : 'Review'}</span>
+  </a>`;
 }
 
 export function renderSession(query) {
   const track = query.get('track');
-  const extra = state.notebook.map(notebookItem);
+  const extra = [...state.notebook.map(notebookItem), ...rewriteItems()];
   const steps = buildSession({ cards: state.cards, track, extra, priorities: priorityIds(state) });
   return {
     html: playerHtml(),
@@ -157,7 +185,7 @@ export function mountPlayer(root, steps, { exit = '#/', empty = '', renderers = 
       if (g > 0) stats.right += 1;
       ctx.xp(g > 0 ? 2 : 1);
       if (g === 0) {
-        const type = step.item.kind === 'conj' ? step.type : step.type?.startsWith('photo') ? 'photo' : step.item.kind === 'upgrade' ? 'upgrade' : step.item.en ? 'meaning' : 'speak';
+        const type = step.item.kind === 'conj' || step.item.kind === 'rewrite' ? step.type : step.type?.startsWith('photo') ? 'photo' : step.item.kind === 'upgrade' ? 'upgrade' : step.item.en ? 'meaning' : 'speak';
         const retry = { ...makeQuestion(step.item, type), retry: true };
         steps.splice(Math.min(steps.length, i + 3), 0, retry);
       }
@@ -507,3 +535,96 @@ export function gradeBar(ctx, onGrade, labels = ['Missed it', 'Hard', 'Good', 'E
   ctx.bar.innerHTML = `<p class="muted grade-q">How did you do?</p><div class="grades">${labels.map((l, g) => `<button class="btn g${g}" data-g="${g}">${l}</button>`).join('')}</div>`;
   ctx.bar.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => onGrade(Number(b.dataset.g))));
 }
+
+// --- Your rewrites: say again, the way it's really said, something you once wrote -----------------
+// Front: the first version of a message you later rewrote to 100%. You say (or type) it as natural
+// spoken French. Back: your perfect version with the words that changed, and the coach's fixes.
+
+const shortDate = (ms) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
+
+// The first version, optionally with the spots that changed marked (the hint, and the back).
+function originalHtml(it, marked) {
+  const text = it.original;
+  if (!marked) return esc(text);
+  const spans = it.fixes.filter((f) => Number.isFinite(f.start) && Number.isFinite(f.end) && f.end <= text.length).sort((a, b) => a.start - b.start);
+  if (!spans.length) return wordDiff(text, it.fr).before.map((p) => (p.gone ? `<span class="tip-err">${esc(p.text)}</span>` : esc(p.text))).join('');
+  let out = '';
+  let pos = 0;
+  for (const s of spans) {
+    if (s.start < pos) continue;
+    out += `${esc(text.slice(pos, s.start))}<span class="tip-err">${esc(text.slice(s.start, s.end))}</span>`;
+    pos = s.end;
+  }
+  return out + esc(text.slice(pos));
+}
+
+function rewriteBack(it, attempt) {
+  const perfect = wordDiff(it.original, it.fr).after.map((p) => (p.added ? `<b class="rw-added">${esc(p.text)}</b>` : esc(p.text))).join('');
+  const fixes = it.fixes.length
+    ? `<section class="rw-sec"><h4 class="tip-k">${it.fixes.length === 1 ? 'The fix' : `${it.fixes.length} fixes`}</h4><ul class="tip-issues">${it.fixes
+        .map((i) => `<li><span class="tip-fix"><s lang="fr">${esc(i.wrong)}</s><span class="tip-arrow" aria-label="becomes">→</span><b lang="fr">${esc(i.fix || '…')}</b></span><span class="tip-kind">${esc(kindLabel(i.kind))}</span>${i.why ? `<small>${esc(i.why)}</small>` : ''}</li>`)
+        .join('')}</ul></section>`
+    : '';
+  return `<section class="rw-sec rw-perfect"><h4 class="tip-k">Your 100% version</h4><div class="rw-line"><span lang="fr">${perfect}</span> ${playBtn(it.fr)}</div></section>
+    ${attempt ? `<section class="rw-sec"><h4 class="tip-k">You just said</h4><p class="rw-attempt" lang="fr">${esc(attempt)}</p></section>` : ''}
+    ${fixes}
+    ${it.firstPct != null ? `<p class="muted rw-then">The first time, it was ${it.firstPct}% correct.</p>` : ''}`;
+}
+
+BUILT_IN.rewrite = (step, ctx) => {
+  const it = step.item;
+  const when = [it.to ? `To ${esc(it.to)}` : '', esc(shortDate(it.at))].filter(Boolean).join(' · ');
+  ctx.stage.innerHTML = `${header(step)}<div class="q-card rewrite-card">
+      <p class="rw-eyebrow">${icon('coach')}<span>You wrote${when ? ` · ${when}` : ''}</span></p>
+      <blockquote class="rw-original" lang="fr" id="rw-orig">${originalHtml(it, false)}</blockquote>
+      <p class="q-ask">How would you say this now, in natural spoken French?</p>
+      ${attemptHtml()}
+      <button type="button" class="link-btn rw-hint" data-k="hint">Show me where to look</button>
+      <div id="reveal" class="reveal rw-back" hidden></div>
+    </div>`;
+  ctx.bar.innerHTML = `<button class="btn" data-k="dunno">Show me</button><button class="btn primary" data-k="check">Check</button>`;
+  const input = ctx.stage.querySelector('#typed');
+  input.focus({ preventScroll: true });
+  const hint = () => {
+    ctx.stage.querySelector('#rw-orig').innerHTML = originalHtml(it, true);
+    ctx.stage.querySelector('.rw-hint')?.remove();
+  };
+  ctx.stage.querySelector('[data-k="hint"]').addEventListener('click', hint);
+  const check = (giveUp) => {
+    if (input.disabled) return;
+    const attempt = input.value.trim();
+    if (!giveUp && !attempt) return input.focus();
+    input.disabled = true;
+    const res = giveUp ? 'wrong' : checkTyped(attempt, [it.fr]);
+    const rv = ctx.stage.querySelector('#reveal');
+    rv.innerHTML = rewriteBack(it, giveUp || res === 'correct' ? '' : attempt);
+    rv.hidden = false;
+    hint();
+    enter(rv);
+    if (res !== 'wrong') {
+      input.classList.add('good');
+      ctx.record(step, res === 'correct' ? 2 : 1);
+      ctx.feedback(res === 'correct' ? true : 'typo', { fr: it.fr, attempt, accepted: [it.fr] });
+      return;
+    }
+    speak(it.fr);
+    if (giveUp) {
+      ctx.record(step, 0);
+      return ctx.continueBtn();
+    }
+    // There's more than one natural way to say a thing, so a different sentence isn't
+    // automatically wrong: you compare it with your 100% version and say how close you were.
+    gradeBar(
+      ctx,
+      (g) => {
+        ctx.record(step, g);
+        ctx.next();
+      },
+      ['Missed it', 'Close', 'Same idea', 'Nailed it'],
+    );
+  };
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && !input.disabled && (e.preventDefault(), check()));
+  input.addEventListener('attempt', () => check());
+  ctx.bar.querySelector('[data-k="check"]').addEventListener('click', () => check());
+  ctx.bar.querySelector('[data-k="dunno"]').addEventListener('click', () => check(true));
+};

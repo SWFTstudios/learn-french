@@ -21,6 +21,7 @@ import { conversationsHtml, bindConversations, renderConversation } from './view
 import { structuresHtml, legendHtml, bindAnatomyPopover } from './views/structures.js';
 import { renderGrammar, renderGrammarPage } from './views/grammar.js';
 import { startOnboarding, shouldOnboard } from './views/onboarding.js';
+import { refreshRewrites } from './rewrite-store.js';
 import { account, loadAccount, resetEverything, syncNow } from './account.js';
 import { startConnectivity } from './connectivity.js';
 import { mountNetIndicator } from './views/netbar.js';
@@ -903,7 +904,10 @@ mountNetIndicator();
 startActivity();
 startSocial();
 // Once we know who's signed in, maybe prepare a "Made for you" scene in the background.
-loadAccount().finally(() => maybeGenerateScene('start'));
+loadAccount().finally(() => {
+  maybeGenerateScene('start');
+  refreshRewrites(); // this device's copy of your rewrite cards (rewrite-store.js)
+});
 
 // An AI request was refused for an account reason: say why, and what to do.
 const GATES = {

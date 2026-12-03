@@ -58,7 +58,7 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
     q.answer = item.fill;
   } else if (type === 'photo') {
     // Which word is this picture? The other choices: your other photo cards, then your other cards, then course words.
-    const others = pool.filter((o) => o.id !== item.id && o.fr && o.fr !== item.fr);
+    const others = pool.filter((o) => o.id !== item.id && o.fr && o.fr !== item.fr && o.kind !== 'rewrite');
     const pick = (list) => sample(list.filter((o) => !wrongSet.has(o.fr)), 3, rand);
     const wrongSet = new Set();
     const wrong = [];
@@ -79,6 +79,8 @@ export function makeQuestion(item, type, { pool = ITEMS, rand = Math.random } = 
     q.answer = item.fr;
   } else if (type === 'conj') {
     q.answer = item.fr;
+  } else if (type === 'rewrite') {
+    q.answer = item.fr;
   }
   return q;
 }
@@ -96,6 +98,7 @@ export function pickType(item, card, rand = Math.random) {
 
 function pickPlain(item, card, rand) {
   if (item.kind === 'upgrade') return 'upgrade';
+  if (item.kind === 'rewrite') return 'rewrite';
   if (item.kind === 'frame') return 'fill';
   if (item.kind === 'conj') return (card?.reps ?? 0) === 0 ? 'conj-pick' : 'conj';
   const reps = card?.reps ?? 0;
@@ -116,7 +119,9 @@ function pickPlain(item, card, rand) {
   return opts[Math.floor(rand() * opts.length)];
 }
 
-// cards: { [id]: card }. extra: notebook items (kind "mine").
+// cards: { [id]: card }. extra: notebook items (kind "mine") and rewrite cards (kind "rewrite").
+// A rewrite card has no intro: you wrote the sentence yourself, so the card is the lesson.
+const NO_INTRO = new Set(['conj', 'rewrite']);
 export function buildSession({ cards, track = null, extra = [], now = Date.now(), rand = Math.random, maxDue = 12, maxNew = 5, priorities = [] }) {
   const lookup = (id) => ITEM_BY_ID.get(id) || extra.find((e) => e.id === id);
   const pool = [...ITEMS, ...extra];
@@ -124,7 +129,7 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
   // A card can exist before it was ever taught (e.g. a pattern met in chat): teach it first.
   const teach = (item, card) => {
     const q = makeQuestion(item, pickType(item, card, rand), { pool, rand });
-    return (!card || card.last == null) && item.kind !== 'conj' ? [{ id: item.id, type: 'intro', item, isNew: true }, q] : [q];
+    return (!card || card.last == null) && !NO_INTRO.has(item.kind) ? [{ id: item.id, type: 'intro', item, isNew: true }, q] : [q];
   };
 
   if (track === 'adaptive') {
@@ -143,7 +148,7 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
   let fresh = [];
   if (track) {
     const t = TRACK_BY_ID.get(track);
-    const ids = track === 'notebook' ? extra.map((e) => e.id) : t?.ids || [];
+    const ids = track === 'notebook' || track === 'rewrites' ? extra.filter((e) => e.kind === (track === 'notebook' ? 'mine' : 'rewrite')).map((e) => e.id) : t?.ids || [];
     fresh = ids.filter((id) => !cards[id]).slice(0, t?.maxNew ?? maxNew).map(lookup).filter(Boolean);
   }
 
@@ -151,7 +156,7 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
   // picking the form among its neighbours is the first lesson.
   const groups = fresh.map((item) => {
     const q = makeQuestion(item, pickType(item, null, rand), { pool, rand });
-    return item.kind === 'conj' ? [q] : [{ id: item.id, type: 'intro', item, isNew: true }, q];
+    return NO_INTRO.has(item.kind) ? [q] : [{ id: item.id, type: 'intro', item, isNew: true }, q];
   });
   const reviews = due.map((c) => teach(lookup(c.id), c));
   // Interleave reviews between new items so each intro isn't followed by the next intro.
@@ -178,4 +183,5 @@ export const TYPE_LABEL = {
   fill: 'Fill the frame',
   'conj-pick': 'Pick the form',
   conj: 'Type the form',
+  rewrite: 'Say it like you would now',
 };
