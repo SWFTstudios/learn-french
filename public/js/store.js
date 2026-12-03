@@ -129,7 +129,10 @@ export function grade(id, g, now = Date.now()) {
   save();
 }
 
-export const dueCount = (now = Date.now()) => Object.values(state.cards).filter((c) => isDue(c, now)).length;
+// Some cards only count while their content is on this device (rewrite cards: see rewrite-store.js).
+let counts = () => true;
+export const setCardFilter = (fn) => (counts = fn);
+export const dueCount = (now = Date.now()) => Object.values(state.cards).filter((c) => isDue(c, now) && counts(c.id)).length;
 export const learnedCount = () => Object.values(state.cards).filter((c) => c.last != null).length;
 export const masteredCount = () => Object.values(state.cards).filter(isMastered).length;
 

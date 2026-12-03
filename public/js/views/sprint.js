@@ -20,6 +20,7 @@ import { esc, fr, icon, playBtn, hueStyle, plural } from '../ui.js';
 import { playerHtml, mountPlayer, attemptHtml, choices, gradeBar } from './practice.js';
 import { pickScene } from '../scene-rules.js';
 import { customScenes, maybeGenerateScene } from '../custom-scenes.js';
+import { rewriteItems } from '../rewrite-store.js';
 
 const KIND = { best: 'Natural', also: 'Also works', shift: 'Changes the meaning' };
 
@@ -54,7 +55,8 @@ function earSteps(n, rand = Math.random) {
 export function buildSprint({ sceneId, rand = Math.random } = {}) {
   const scene = sceneById(sceneId) || nextScene();
   const ctx = { scene, attempt: '' };
-  const warm = buildSession({ cards: state.cards, maxNew: 0, maxDue: 4, rand });
+  // Due rewrite cards (your own sentences, from chat) can come up in the warm-up too.
+  const warm = buildSession({ cards: state.cards, extra: rewriteItems(), maxNew: 0, maxDue: 4, rand });
   const steps = [];
   if (warm.length) steps.push({ type: 'chapter', n: '01', title: 'Warm-up', sub: `${plural(warm.filter((s) => s.type !== 'intro').length, 'quick review')} from earlier` }, ...warm);
   steps.push(

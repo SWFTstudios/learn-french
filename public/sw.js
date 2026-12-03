@@ -1,7 +1,7 @@
 // Offline support. Network-first so a new deploy is picked up immediately;
 // the cache is the fallback when there's no connection. API calls are never cached.
 
-const CACHE = 'parlons-v34-challenge';
+const CACHE = 'parlons-v35-rewrites';
 const SHELL = [
   '/',
   '/app.css',
@@ -33,6 +33,8 @@ const SHELL = [
   '/js/profile.js',
   '/js/profile-rules.js',
   '/js/tips.js',
+  '/js/rewrites.js',
+  '/js/rewrite-store.js',
   '/js/views/chat.js',
   '/js/chat-tabs.js',
   '/js/friend-progress.js',

@@ -12,6 +12,8 @@
 //   POST /api/friends/email           email someone their own invite (also once, 14 days)
 //   POST /api/friends/cancel          cancel an invite nobody has accepted yet
 //   GET  /api/friends/invite?code=…   who sent this invite (works signed out, for the landing page)
+//   GET  /api/friends/rewrites        your own messages you rewrote until the coach found nothing to fix: the first
+//                                     version, the perfect one and what changed. The app turns them into review cards.
 //   POST /api/friends/accept          the invited person accepts: only now do you become friends
 //                                     and get a conversation. The invite is spent.
 //   GET  /api/rooms/<id>?since=ms     messages changed since `since` (the app polls this while a chat is open),
@@ -54,6 +56,7 @@ import { sendInviteEmail } from './mail.js';
 import { normalizeEmail, checkEmail } from './auth.js';
 import { messageXp } from '../public/js/xp.js';
 import { presentFeedback, cleanFeedback, MAX_EDITS } from '../public/js/tips.js';
+import { rewritePair, MAX_REWRITES } from '../public/js/rewrites.js';
 import { tidyUsername, usernameProblem, sniffImage, PHOTO_MAX_BYTES } from '../public/js/profile-rules.js';
 import { presentProgress, clientDay } from '../public/js/friend-progress.js';
 import { feedRoutes, friendWords, deleteFeedStatements } from './feed.js';
@@ -444,6 +447,31 @@ async function overview(env, user, url, now) {
 const friendsRoutes = {
   async 'GET '(env, request, url, user, now) {
     return overview(env, user, url, now);
+  },
+
+  // Personal flashcards: your own messages that you rewrote until the coach marked them 100%.
+  // Each pair is the first version (how you put the thought together) and the perfect one (how
+  // it's said), with the fixes the coach gave the first version. Only the writer gets them.
+  async 'GET rewrites'(env, request, url, user) {
+    if (!(await schemaReady(env))) return { rewrites: [] };
+    const cols = 'm.id, m.text, m.original_text, m.coach, m.created_at, m.edited_at';
+    const [friendRows, groupRows] = await Promise.all([
+      env.DB.prepare(
+        `SELECT ${cols}, p.display_name AS to_name FROM messages m JOIN friendships f ON f.id = m.room_id
+         LEFT JOIN profiles p ON p.user_id = CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END
+         WHERE m.sender = ?1 AND m.kind = 'text' AND m.edited_at IS NOT NULL ORDER BY m.edited_at DESC LIMIT ?2`,
+      ).bind(user.id, MAX_REWRITES * 2).all(),
+      env.DB.prepare(
+        `SELECT ${cols}, g.name AS to_name FROM group_messages m JOIN chat_groups g ON g.id = m.room_id
+         WHERE m.sender = ?1 AND m.kind = 'text' AND m.edited_at IS NOT NULL ORDER BY m.edited_at DESC LIMIT ?2`,
+      ).bind(user.id, MAX_REWRITES * 2).all(),
+    ]);
+    const rewrites = [...(friendRows.results || []), ...(groupRows.results || [])]
+      .sort((a, b) => b.edited_at - a.edited_at)
+      .map((r) => rewritePair({ id: r.id, original: r.original_text, text: r.text, coach: parseCoach(r.coach), at: r.created_at, editedAt: r.edited_at, to: r.to_name }))
+      .filter(Boolean)
+      .slice(0, MAX_REWRITES);
+    return { rewrites };
   },
 
   async 'POST name'(env, request, url, user, now) {
