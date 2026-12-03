@@ -16,7 +16,7 @@ const num = (v) => (Number.isFinite(v) ? v : 0);
 export const LIMITS = { cards: 20000, notebook: 2000, conversations: 60, placements: 50, vocab: 30000, know: 30000, days: 4000, scenes: 2000, customScenes: 12 };
 
 // Settings that follow the learner across devices. (The coach access code and voice pick are per device.)
-export const SYNCED_SETTINGS = ['level', 'goal', 'rate', 'nativeLanguage', 'anatomy', 'theme', 'chatTheme', 'onboarded', 'showEn', 'seenLegend', 'shareProgress', 'shareWords', 'colorway', 'lava'];
+export const SYNCED_SETTINGS = ['level', 'goal', 'rate', 'nativeLanguage', 'anatomy', 'theme', 'chatTheme', 'onboarded', 'showEn', 'seenLegend', 'shareProgress', 'shareWords', 'colorway', 'lava', 'seenNews'];
 
 function mapMerge(a, b, pick) {
   const out = {};

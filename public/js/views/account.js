@@ -12,6 +12,7 @@ import { vocabSize, vocabCount } from '../vocab.js';
 import { exportVocabulary, importFromFile } from '../data-tools.js';
 import { esc, icon, sheet, toast, plural } from '../ui.js';
 import { aboutLink } from './about.js';
+import { startTour } from '../whatsnew.js';
 
 const ago = (ts) => {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -148,6 +149,7 @@ export function renderAccount() {
   const s = state.settings;
   const html = `<header class="page-head"><h1>You</h1><p class="lede">Your account, your goal and how Parlons sounds.</p></header>
   <div class="glass group">
+    <button type="button" class="group-row" data-tour><span>What’s new</span><span class="muted">A one-minute tour</span>${icon('next', 'chev')}</button>
     <a href="#/rewards" class="group-row"><span>Rewards</span><span class="muted">${balance(state)} XP to spend</span>${icon('next', 'chev')}</a>
     <a href="#/badges" class="group-row"><span>Badges</span><span class="muted">${tiersEarned(state)} earned · ✦ ${starsLeft(state)}</span>${icon('next', 'chev')}</a>
     <a href="#/colorways" class="group-row"><span>Colorway</span><span class="muted">${esc(activeColorway(state).name)} · ${esc(rarityName(activeColorway(state)))}</span>${icon('next', 'chev')}</a>
@@ -163,6 +165,7 @@ export function renderAccount() {
   ${aboutLink()}`;
 
   const bind = (root) => {
+    root.querySelector('[data-tour]')?.addEventListener('click', () => startTour());
     const host = root.querySelector('#acct');
     const v = { mode: 'signup', step: 'auth', email: '', error: '', busy: false, wait: 0 };
     let tick = null;

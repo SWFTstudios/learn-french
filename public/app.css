@@ -2680,3 +2680,24 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .convo.chat .day-sep b { font-weight: 600; }
 .convo.chat .msg.a .play-btn, .convo.chat .msg.a > .btn, .convo.chat .msg.a > button { align-self: center; }
 .friend-chat.adaptive-chat .convo.chat { display: flex; gap: 2px; }
+
+/* --- What's new: a card that floats above the tab bar and walks through the new pages ---------- */
+.wn-card { position: fixed; left: 50%; bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 80; width: min(440px, calc(100% - 32px)); box-sizing: border-box; padding: 18px 18px 16px; border-radius: 26px; background: var(--sheet-bg); color: var(--ink); box-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.28), 0 0 0 1px var(--line), 0 30px 60px -20px rgb(var(--acc) / 0.45), var(--bar-shadow); transform: translate(-50%, calc(100% + 140px)); opacity: 0; transition: transform 0.55s var(--spring), opacity 0.3s; }
+.wn-card.show { transform: translate(-50%, 0); opacity: 1; }
+.wn-card h2, .wn-card p, .wn-card .wn-foot { transition: opacity 0.16s, transform 0.16s; }
+.wn-card.swap h2, .wn-card.swap p { opacity: 0; transform: translateY(6px); }
+.wn-top { display: flex; align-items: center; gap: 10px; }
+.wn-top .eyebrow { flex: 1; margin: 0; }
+.wn-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, rgb(var(--acc) / 0.3), rgb(var(--acc2) / 0.14)); box-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.4); }
+.wn-ic .ic { width: 18px; height: 18px; }
+.wn-x { flex: none; width: 36px; height: 36px; min-height: 0; }
+.wn-card h2 { margin: 12px 0 6px; font-size: 1.375rem; letter-spacing: -0.015em; line-height: 1.15; }
+.wn-card p { margin: 0; color: var(--muted); font-size: 0.98rem; line-height: 1.45; }
+.wn-foot { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.wn-dots { display: flex; gap: 5px; flex: 1; }
+.wn-dots i { width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 18%, transparent); transition: width 0.3s var(--spring), background 0.3s; }
+.wn-dots i.on { width: 18px; background: rgb(var(--acc)); }
+.wn-foot .btn { min-height: 44px; padding: 0 18px; border-radius: 22px; }
+.wn-foot .btn.ghost { background: none; border-color: transparent; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .wn-card, .wn-card h2, .wn-card p, .wn-dots i { transition: none; } }
+.wn-card:focus { outline: none; }

@@ -31,6 +31,7 @@ import { renderColorways } from './views/colorways.js';
 import { renderBadges, watchBadges } from './views/badges.js';
 import { metrics } from './badges.js';
 import { applyTheme, bindAppearance } from './appearance.js';
+import { maybeShowNews } from './whatsnew.js';
 import { applyFreezes, balance } from './rewards.js';
 import { notificationsHtml, mountNotifications } from './views/notifications.js';
 import { exportVocabulary, importFromFile } from './data-tools.js';
@@ -851,6 +852,7 @@ const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: 
 if (applyFreezes(state)) save(); // a missed day is covered by a streak freeze you hold
 bindAppearance();
 watchBadges();
+maybeShowNews();
 
 window.addEventListener('hashchange', route);
 bindAnatomyPopover();
