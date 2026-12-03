@@ -4,6 +4,7 @@ import { state, save, onChange } from '../store.js';
 import { REALMS, TIERS, TIER_STARS, CHALLENGE_LEVEL, badgeList, metrics, starsLeft, starsEarned, tiersEarned, newTiers, markSeen, goalText, almostThere } from '../badges.js';
 import { COLORWAYS } from '../colorways.js';
 import { esc, on, icon, sheet } from '../ui.js';
+import { lettersIn } from '../anim.js';
 
 const fmt = (b, n) => (b.show ? b.show(n) : n.toLocaleString('en-US'));
 export const medal = (b, tier, { pct = 100, size = '' } = {}) =>
@@ -117,6 +118,7 @@ function pop({ title, sub, medalHtml }) {
   });
   document.body.append(el);
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+  lettersIn(el.querySelector('strong'));
   setTimeout(done, 4800);
 }
 

@@ -1,7 +1,7 @@
 // Offline support. Network-first so a new deploy is picked up immediately;
 // the cache is the fallback when there's no connection. API calls are never cached.
 
-const CACHE = 'parlons-v25-colorways';
+const CACHE = 'parlons-v26-gsap-text';
 const SHELL = [
   '/',
   '/app.css',
@@ -15,6 +15,8 @@ const SHELL = [
   '/fonts/instrument-sans.woff2',
   '/fonts/instrument-sans-ext.woff2',
   '/vendor/motion.js',
+  '/vendor/gsap.min.js',
+  '/vendor/SplitText.min.js',
   '/js/anim.js',
   '/js/views/sprint.js',
   '/js/views/placement.js',

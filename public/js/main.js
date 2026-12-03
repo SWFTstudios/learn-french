@@ -35,7 +35,7 @@ import { notificationsHtml, mountNotifications } from './views/notifications.js'
 import { exportVocabulary, importFromFile } from './data-tools.js';
 import { scenesShelfHtml, sceneProgress } from './views/scenes.js';
 import { maybeGenerateScene } from './custom-scenes.js';
-import { enter, transition, countUp, swapIn } from './anim.js';
+import { enter, transition, countUp, swapIn, textIn } from './anim.js';
 import { bindDictionary, bindLibrary, onSingleTap } from './dictionary.js';
 import { bindSelectLookup } from './select-lookup.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
@@ -832,6 +832,7 @@ export function route() {
     main.querySelector('.tabs.scroll .tab.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     const page = main.querySelector('.page');
     if (page) enter(page, { y: 18, gap: 0.045 });
+    textIn(main);
     main.querySelectorAll('[data-count]').forEach((el) => countUp(el, Number(el.dataset.count)));
   };
   if (firstRender) {
