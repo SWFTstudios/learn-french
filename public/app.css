@@ -2636,3 +2636,47 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .chat .msg.b .an-frame, .pl-chat .msg.b .an-frame, .ob-chat .msg.b .an-frame, .adaptive-chat .msg.b .an-frame { background: rgb(var(--mine) / 0.16); }
 .chat .msg.b .ws-list li, .adaptive-chat .msg.b .ws-list li { background: rgb(var(--mine) / 0.12); }
 .hero-today { --hero-glow: radial-gradient(120% 90% at 0% 0%, rgb(var(--acc) / 0.42), rgb(var(--acc) / 0) 65%), radial-gradient(80% 80% at 100% 100%, rgb(var(--acc2) / 0.16), rgb(var(--acc2) / 0) 60%); }
+
+/* --- Conversations laid out like Apple Messages -------------------------------------------------
+   Compact bubbles that hug their text, yours on the right and theirs on the left. Messages from the
+   same person sit close together and only the last of a run has a tail corner. A centred
+   "Today 06:16" header marks a new day or an hour of quiet, and each bubble's own time shows only
+   when you open it. No avatars in a one-to-one chat. Colours are unchanged. */
+.convo.chat { display: flex; flex-direction: column; gap: 2px; }
+.convo.chat .msg { max-width: 80%; gap: 6px; margin: 0; flex-wrap: nowrap; align-items: flex-end; }
+.convo.chat .msg.wide { max-width: 100%; }
+.convo.chat .msg.a { align-self: flex-start; }
+.convo.chat .msg.b { align-self: flex-end; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start; }
+.convo.chat .msg.a + .msg.b, .convo.chat .msg.b + .msg.a, .convo.chat .msg + .msg:has(.msg-by) { margin-top: 10px; }
+.convo.chat .bubble { padding: 8px 14px; border-radius: 20px; font-size: 1.0625rem; line-height: 1.32; }
+.convo.chat .bubble .fr-line { font-size: inherit; line-height: inherit; }
+.convo.chat .msg.a .bubble { border-bottom-left-radius: 6px; }
+.convo.chat .msg.b .bubble { border-bottom-right-radius: 6px; }
+.convo.chat .msg.a:has(+ .msg.a) .bubble { border-bottom-left-radius: 20px; }
+.convo.chat .msg.b:has(+ .msg.b) .bubble { border-bottom-right-radius: 20px; }
+.convo.chat .bubble.tip-open, .convo.chat .bubble.editing { border-radius: 20px; }
+.convo.chat .bubble .bt { display: none; }
+.convo.chat .bubble.tip-open .bt { display: block; }
+.convo.chat .bubble .en-line { font-size: 0.875rem; margin-top: 2px; }
+
+/* The coach's "i" sits on the bubble's outer corner, like a tapback, so it never widens the bubble. */
+.convo.chat .bubble.has-tip { padding-right: 14px; }
+.convo.chat .tip-btn { top: -7px; right: -7px; width: 22px; height: 22px; }
+.convo.chat .msg.b .tip-btn { right: auto; left: -7px; }
+.convo.chat .bubble.has-tip { margin-top: 6px; }
+
+/* XP sits beside your message in small type, like the time Messages shows on a swipe. */
+.convo.chat .msg.b { flex-wrap: nowrap; }
+.convo.chat .msg.b .xp-chip { flex: none; align-self: center; display: flex; align-items: baseline; gap: 2px; width: auto; height: auto; margin: 0 2px; padding: 0; border-radius: 0; background: none; color: var(--muted); }
+.convo.chat .msg.b .xp-chip b { font: 700 0.75rem var(--ui); color: inherit; }
+.convo.chat .msg.b .xp-chip i { font: 500 0.75rem var(--ui); text-transform: none; letter-spacing: 0; margin: 0; }
+.convo.chat .msg.b .xp-chip.zero { background: none; }
+.convo.chat .msg.b .xp-chip .xp-why { left: auto; right: 0; }
+.convo.chat .msg-status { align-self: flex-end; margin: 2px 4px 4px 0; font-size: 0.75rem; }
+
+/* Time headers: plain centred text, the day in semibold. */
+.convo.chat .day-sep { margin: 16px 0 8px; }
+.convo.chat .day-sep span { padding: 0; background: none; color: var(--muted); font: 500 0.75rem var(--ui); }
+.convo.chat .day-sep b { font-weight: 600; }
+.convo.chat .msg.a .play-btn, .convo.chat .msg.a > .btn, .convo.chat .msg.a > button { align-self: center; }
+.friend-chat.adaptive-chat .convo.chat { display: flex; gap: 2px; }

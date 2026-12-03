@@ -80,8 +80,10 @@ export function messageHtml(m, friend, { seen, group = false, ui, avatarHtml = n
     return `<div class="topic-msg"><span class="mono">${m.mine ? 'You' : esc(from)} suggested a topic</span><strong lang="fr">${fr(m.text)}</strong></div>`;
   }
   const by = group && !m.mine ? `<span class="msg-by">${esc(from)}</span>` : '';
+  // Like Apple Messages: a one-to-one chat shows no avatars; a group shows who is talking.
+  const av = group ? avatarHtml ?? avatar(sender, 'sm') : '';
   if (m.kind === 'words') {
-    if (!m.mine) return `<div class="msg a ws-msg" data-id="${esc(m.id)}">${avatarHtml ?? avatar(sender, 'sm')}<div class="bubble">${by}${wordShareHtml(m, from)}</div></div>`;
+    if (!m.mine) return `<div class="msg a ws-msg" data-id="${esc(m.id)}">${av}<div class="bubble">${by}${wordShareHtml(m, from)}</div></div>`;
     return `<div class="msg b ws-msg" data-id="${esc(m.id)}"><div class="bubble">${wordShareHtml(m, from)}</div></div>${seen ? `<span class="msg-status">${esc(seen)}</span>` : ''}`;
   }
 
@@ -99,7 +101,7 @@ export function messageHtml(m, friend, { seen, group = false, ui, avatarHtml = n
   const edited = m.edited ? editedChipHtml(m, open) : '';
   const stamp = m.pending || !m.at ? '' : `<time class="bt" datetime="${new Date(m.at).toISOString()}">${timeLabel(m.at)}</time>`;
   const wide = open || editing ? ' wide' : ''; // an open tip uses the whole row
-  if (!m.mine) return `<div class="msg a${wide}" data-id="${esc(m.id)}">${avatarHtml ?? avatar(sender, 'sm')}<div class="${cls}"${style}${m.en ? ' data-act="en"' : ''}>${by}${inner}${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}${stamp}</div>${wide ? '' : playBtn(m.text)}</div>${edited}`;
+  if (!m.mine) return `<div class="msg a${wide}" data-id="${esc(m.id)}">${av}<div class="${cls}"${style}${m.en ? ' data-act="en"' : ''}>${by}${inner}${m.en ? `<div class="en-line">${esc(m.en)}</div>` : ''}${stamp}</div>${wide ? '' : playBtn(m.text)}</div>${edited}`;
   const c = m.coach || {};
   const status = m.pending ? '<span class="msg-status">Sending…</span>' : m.coaching ? '<span class="msg-status">Coach is reading…</span>' : seen ? `<span class="msg-status">${esc(seen)}</span>` : '';
   return `<div class="msg b${m.pending ? ' pending' : ''}${wide}" data-id="${esc(m.id)}"><div class="${cls}"${style}>${inner}${stamp}</div>${xpChip({ xp: c.xp, xpWhy: c.why })}</div>${status}${edited}`;

@@ -45,15 +45,20 @@ export function dayLabel(ts, now = Date.now()) {
 
 export const timeLabel = (ts) => (ts ? new Date(ts).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 
-// The messages as HTML with a "Today" / "Yesterday" divider wherever the day changes.
+// The messages as HTML with a centred header, like Apple Messages: "Today 09:05" wherever the day
+// changes or an hour has passed since the last message. Each message's own time stays hidden
+// until you open it.
+export const GAP = 60 * 60 * 1000;
 export function withDayDividers(messages, render, now = Date.now()) {
-  let last = null;
+  let lastDay = null;
+  let lastAt = 0;
   let out = '';
   for (const m of messages) {
-    const day = m.at ? startOfDay(m.at) : last;
-    if (m.at && day !== last) {
-      out += `<p class="day-sep"><span>${dayLabel(m.at, now)}</span></p>`;
-      last = day;
+    if (m.at) {
+      const day = startOfDay(m.at);
+      if (day !== lastDay || m.at - lastAt > GAP) out += `<p class="day-sep"><span><b>${dayLabel(m.at, now)}</b> ${timeLabel(m.at)}</span></p>`;
+      lastDay = day;
+      lastAt = m.at;
     }
     out += render(m);
   }
