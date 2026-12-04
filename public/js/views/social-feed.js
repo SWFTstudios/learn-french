@@ -14,6 +14,7 @@ import { wordList, LEVEL_NAME, LEVEL_KEY } from '../knowledge.js';
 import { esc, on, icon, hueStyle, toast, sheet, plural } from '../ui.js';
 import { personAvatar, hueOf } from '../profile.js';
 import { markActivitySeen } from '../chat-tabs.js';
+import { SORTS, SHARE_MAX, sortWords, filterWords, toShare } from '../word-tools.js';
 
 // A person's avatar: pass their name, or the friend (name and photo).
 export const avatar = (who, cls = '') => personAvatar(typeof who === 'string' ? { name: who } : who, cls);
@@ -259,16 +260,24 @@ export function renderFriendProfile(roomId, { progressPanelHtml }) {
       <p class="muted">${data.total > data.words.length ? `The ${data.words.length} words ${esc(f.name)} met most recently. ` : ''}Tap <b>+</b> to add one to your notebook and practise it.</p>
       <div class="chips pf-levels" role="group" aria-label="Filter by level">${[2, 1, 0].map((l) => `<button type="button" class="chip know-${LEVEL_KEY[l]}" data-level="${l}" aria-pressed="false">${LEVEL_NAME[l]}</button>`).join('')}</div>
       <div class="search"><span aria-hidden="true">${icon('search')}</span><input type="search" id="pfq" placeholder="Search ${esc(f.name)}’s words" aria-label="Search their words" autocomplete="off" lang="fr"></div>
+      <div class="word-tools">
+        ${sortSelect('pfsort', ['level', 'newest', 'az'], 'newest')}
+        <button type="button" class="btn sm" id="pfall" hidden>${icon('plus')}<span></span></button>
+      </div>
       <ul class="know-list pf-words" id="pfl"></ul>
       <div class="center-row row-actions"><button type="button" class="btn" id="pfmore" hidden>Show more</button></div>`;
     const ul = wordsBox.querySelector('#pfl');
     const q = wordsBox.querySelector('#pfq');
     const more = wordsBox.querySelector('#pfmore');
-    const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const sortBox = wordsBox.querySelector('#pfsort');
+    const addAll = wordsBox.querySelector('#pfall');
+    let hits = [];
     const paint = () => {
-      const term = norm(q.value.trim());
       const nb = inNotebook();
-      const hits = data.words.filter((w) => (level == null || w.level === level) && (!term || norm(`${w.w} ${w.en}`).includes(term)));
+      hits = sortWords(filterWords(data.words, { level, term: q.value }), sortBox.value);
+      const missing = hits.filter((w) => !nb.has(w.w.toLowerCase())).length;
+      addAll.hidden = !missing;
+      addAll.querySelector('span').textContent = level == null && !q.value.trim() ? `Add all ${missing} to my notebook` : `Add these ${missing} to my notebook`;
       ul.innerHTML = hits
         .slice(0, shown)
         .map((w) => {
@@ -283,11 +292,17 @@ export function renderFriendProfile(roomId, { progressPanelHtml }) {
     };
     paint();
     q.addEventListener('input', () => ((shown = PAGE), paint()));
+    sortBox.addEventListener('change', () => ((shown = PAGE), paint()));
     more.addEventListener('click', () => ((shown += PAGE), paint()));
     on(wordsBox, 'click', '[data-level]', (b) => {
       const l = Number(b.dataset.level);
       level = level === l ? null : l;
       wordsBox.querySelectorAll('[data-level]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.level) === level)));
+      paint();
+    });
+    // Everything the current filter shows, in one go (the + on each row still adds one).
+    addAll.addEventListener('click', () => {
+      addSharedWords(hits.map((w) => ({ fr: w.w, en: w.en || '' })), f.name, `From ${f.name}’s words`);
       paint();
     });
     on(wordsBox, 'click', '[data-add-word]', (b) => {
@@ -299,15 +314,20 @@ export function renderFriendProfile(roomId, { progressPanelHtml }) {
   return { html, bind };
 }
 
+// A small "Sort" menu for a word list. `keys`: which of SORTS to offer.
+export const sortSelect = (id, keys, value = keys[0]) =>
+  `<label class="pill-select"><span>Sort</span><select id="${id}" aria-label="Sort">${keys.map((k) => `<option value="${k}"${k === value ? ' selected' : ''}>${SORTS[k]}</option>`).join('')}</select></label>`;
+
 // --- Sharing words ---------------------------------------------------------------------------
 
 // Words someone shared in a conversation: add them all (or one) to your notebook.
-export function addSharedWords(words, from) {
+export function addSharedWords(words, from, source = `Shared by ${from}`) {
   let n = 0;
   const have = new Set(state.notebook.map((x) => x.fr.toLowerCase()));
   for (const w of words) {
     if (have.has(String(w.fr).toLowerCase())) continue;
-    if (addToNotebook({ fr: w.fr, en: w.en || '', source: `Shared by ${from}` })) n += 1;
+    have.add(String(w.fr).toLowerCase());
+    if (addToNotebook({ fr: w.fr, en: w.en || '', source })) n += 1;
   }
   toast(n ? `${plural(n, 'word')} added to your notebook. Practise them in Practice → My notebook.` : 'They’re already in your notebook.');
   return n;
@@ -338,9 +358,11 @@ export function openWordShare(m, fromName, onAdded) {
   });
 }
 
-// Pick words from your notebook or My words and share them with a friend or a group.
-// `to`: { room, name } to send straight there; without it, the sheet asks who to send to.
-export function shareWordsSheet({ to = null, onSent } = {}) {
+// Pick words from your notebook or My words and share them with friends and groups.
+// `to`: { room, name } to send straight there; without it, the sheet asks who to send to
+// (one or several: each gets the same list). `words`: a selection made already (My words in
+// select mode), so the sheet skips straight to who gets it.
+export function shareWordsSheet({ to = null, words: preset = null, onSent } = {}) {
   const notebook = state.notebook.map((n) => ({ fr: n.fr, en: n.en || '' }));
   const words = wordList()
     .sort((a, b) => (b.at || 0) - (a.at || 0))
@@ -348,25 +370,29 @@ export function shareWordsSheet({ to = null, onSent } = {}) {
     .map((w) => ({ fr: w.word, en: w.en || '' }));
   let tab = notebook.length ? 'notebook' : 'words';
   const picked = new Map(); // fr → { fr, en }
-  let target = to;
-  const targets = [...social.friends.map((f) => ({ room: f.room, name: f.name })), ...(social.groups || []).map((g) => ({ room: g.room, name: g.name, group: true }))];
-  if (!notebook.length && !words.length) {
+  for (const w of toShare(preset || [])) picked.set(w.fr, w);
+  const targets = [...social.friends.map((f) => ({ room: f.room, name: f.name, who: f })), ...(social.groups || []).map((g) => ({ room: g.room, name: g.name, group: true }))];
+  const chosen = new Set(to ? [to.room] : []); // rooms
+  if (!preset && !notebook.length && !words.length) {
     sheet(`<h3>Share words</h3><p class="muted">Your notebook and My words are empty so far. Words arrive as you chat, practise and look things up.</p>`);
     return;
   }
-  if (!target && !targets.length) {
+  if (!to && !targets.length) {
     sheet(`<h3>Share words</h3><p class="muted">Add a friend first, then you can share words with them.</p><div class="row-actions"><a class="btn primary" href="#/chat?with=messages" data-close>Invite a friend</a></div>`);
     return;
   }
-  const html = `<h3>Share words${to ? ` with ${esc(to.name)}` : ''}</h3>
-    <p class="muted">Pick up to 50. They can add them to their notebook with one tap.</p>
-    ${to ? '' : `<label class="ws-to">Send to<select id="wsTo"><option value="">Choose a friend or group…</option>${targets.map((t) => `<option value="${esc(t.room)}">${esc(t.name)}${t.group ? ' (group)' : ''}</option>`).join('')}</select></label>`}
-    <div class="tabs" role="tablist">
+  const pickerHtml = preset
+    ? `<div class="ws-chosen" aria-label="Words to share">${[...picked.values()].slice(0, 24).map((w) => `<span class="chip" lang="fr">${esc(w.fr)}</span>`).join('')}${picked.size > 24 ? `<span class="chip muted">+${picked.size - 24} more</span>` : ''}</div>`
+    : `<div class="tabs" role="tablist">
       <button type="button" class="tab" data-tab="notebook" role="tab">Notebook · ${notebook.length}</button>
       <button type="button" class="tab" data-tab="words" role="tab">My words · ${words.length}</button>
     </div>
     <div class="search"><span aria-hidden="true">${icon('search')}</span><input type="search" id="wsq" placeholder="Search" aria-label="Search" autocomplete="off" lang="fr"></div>
-    <ul class="ws-pick" id="wsl"></ul>
+    <ul class="ws-pick" id="wsl"></ul>`;
+  const html = `<h3>${preset ? `Share ${plural(picked.size, 'word')}` : 'Share words'}${to ? ` with ${esc(to.name)}` : ''}</h3>
+    <p class="muted">${preset ? 'They can add them to their notebook with one tap.' : `Pick up to ${SHARE_MAX}. They can add them to their notebook with one tap.`}</p>
+    ${to ? '' : `<p class="ws-label">Send to</p><ul class="ws-pick friend-pick ws-targets">${targets.map((t) => `<li><label><input type="checkbox" data-target="${esc(t.room)}">${t.group ? groupAvatar(t.name, 'sm') : avatar(t.who, 'sm')}<span><strong>${esc(t.name)}</strong>${t.group ? '<small>Group</small>' : ''}</span></label></li>`).join('')}</ul>`}
+    ${pickerHtml}
     <label class="ws-title">Title (optional)<input id="wsTitle" maxlength="60" placeholder="e.g. Au café" autocomplete="off"></label>
     <div class="row-actions"><button class="btn primary" id="wsSend" disabled>Share</button><span class="muted" id="wsCount">Nothing picked yet</span></div>`;
   sheet(html, {
@@ -375,19 +401,19 @@ export function shareWordsSheet({ to = null, onSent } = {}) {
       const q = s.querySelector('#wsq');
       const send = s.querySelector('#wsSend');
       const count = s.querySelector('#wsCount');
-      const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       const ready = () => {
-        count.textContent = picked.size ? `${plural(picked.size, 'word')} picked` : 'Nothing picked yet';
-        send.disabled = !picked.size || !target;
+        const who = chosen.size > 1 ? ` · ${chosen.size} people and groups` : '';
+        count.textContent = picked.size ? `${plural(picked.size, 'word')}${who}` : 'Nothing picked yet';
+        send.disabled = !picked.size || !chosen.size;
       };
       const paint = () => {
+        if (!ul) return ready();
         s.querySelectorAll('[data-tab]').forEach((b) => {
           b.classList.toggle('active', b.dataset.tab === tab);
           b.setAttribute('aria-selected', String(b.dataset.tab === tab));
         });
         const list = tab === 'notebook' ? notebook : words;
-        const term = norm(q.value.trim());
-        const hits = list.filter((w) => !term || norm(`${w.fr} ${w.en}`).includes(term)).slice(0, 150);
+        const hits = filterWords(list, { term: q.value }).slice(0, 150);
         ul.innerHTML = hits.length
           ? hits.map((w) => `<li><label><input type="checkbox" data-pick="${esc(w.fr)}" data-en="${esc(w.en)}"${picked.has(w.fr) ? ' checked' : ''}><span><strong lang="fr">${esc(w.fr)}</strong>${w.en ? `<small>${esc(w.en)}</small>` : ''}</span></label></li>`).join('')
           : `<li class="empty">${list.length ? 'No matches.' : tab === 'notebook' ? 'Your notebook is empty.' : 'No words yet.'}</li>`;
@@ -395,18 +421,20 @@ export function shareWordsSheet({ to = null, onSent } = {}) {
       };
       paint();
       on(s, 'click', '[data-tab]', (b) => ((tab = b.dataset.tab), paint()));
-      q.addEventListener('input', paint);
-      s.querySelector('#wsTo')?.addEventListener('change', (e) => {
-        target = targets.find((t) => t.room === e.target.value) || null;
+      q?.addEventListener('input', paint);
+      s.querySelector('.ws-targets')?.addEventListener('change', (e) => {
+        const box = e.target.closest('[data-target]');
+        if (!box) return;
+        box.checked ? chosen.add(box.dataset.target) : chosen.delete(box.dataset.target);
         ready();
       });
-      ul.addEventListener('change', (e) => {
+      ul?.addEventListener('change', (e) => {
         const box = e.target.closest('[data-pick]');
         if (!box) return;
         if (box.checked) {
-          if (picked.size >= 50) {
+          if (picked.size >= SHARE_MAX) {
             box.checked = false;
-            return toast('That’s 50 words: share these first.');
+            return toast(`That’s ${SHARE_MAX} words: share these first.`);
           }
           picked.set(box.dataset.pick, { fr: box.dataset.pick, en: box.dataset.en });
         } else picked.delete(box.dataset.pick);
@@ -414,15 +442,28 @@ export function shareWordsSheet({ to = null, onSent } = {}) {
       });
       send.addEventListener('click', async () => {
         send.disabled = true;
-        try {
-          const res = await socialApi(`/api/rooms/${encodeURIComponent(target.room)}/messages`, { body: { kind: 'words', title: s.querySelector('#wsTitle').value, words: [...picked.values()] } });
-          close();
-          toast(`Shared ${plural(picked.size, 'word')} with ${target.name}.`);
-          onSent ? onSent(res.message) : (location.hash = `#/friends/${encodeURIComponent(target.room)}`);
-        } catch (err) {
-          toast(socialError(err));
-          send.disabled = false;
+        const rooms = to ? [to] : targets.filter((t) => chosen.has(t.room));
+        const body = { kind: 'words', title: s.querySelector('#wsTitle').value, words: [...picked.values()] };
+        const sent = [];
+        let failed = null;
+        // One message per person or group, one after another (each room has its own checks).
+        for (const t of rooms) {
+          try {
+            sent.push([t, (await socialApi(`/api/rooms/${encodeURIComponent(t.room)}/messages`, { body })).message]);
+          } catch (err) {
+            failed = failed || [t, err];
+          }
         }
+        if (!sent.length) {
+          toast(socialError(failed[1]));
+          send.disabled = false;
+          return;
+        }
+        close();
+        const names = sent.length === 1 ? sent[0][0].name : `${sent.length} friends and groups`;
+        toast(`Shared ${plural(picked.size, 'word')} with ${names}.${failed ? ` Couldn’t send to ${failed[0].name}.` : ''}`);
+        if (onSent) sent.forEach(([, m]) => onSent(m));
+        else if (sent.length === 1 && !preset) location.hash = `#/friends/${encodeURIComponent(sent[0][0].room)}`;
       });
     },
   });

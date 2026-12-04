@@ -69,6 +69,8 @@ test('word shares and group names are cleaned', () => {
     words: [{ fr: 'un crème', en: 'coffee with milk' }, { fr: 'l’addition' }],
   });
   assert.throws(() => cleanWordShare({ words: [] }), /empty/);
+  const many = Array.from({ length: 250 }, (_, i) => ({ fr: `un mot numéro ${i}`, en: `a word, number ${i}, with a meaning` }));
+  assert.equal(cleanWordShare({ words: many }).words.length, 200, 'a shared list holds up to 200 words');
   assert.equal(cleanGroupName('  Les  amis '), 'Les amis');
   for (const bad of ['', 'x'.repeat(41), 'see www.site', '<b>']) assert.throws(() => cleanGroupName(bad), /bad-group-name/);
 });
@@ -144,6 +146,11 @@ test('friends share a list of words in a conversation', async () => {
   const list = (await call(env, '/api/friends', { method: 'GET', cookie: ben })).body.friends;
   assert.equal(list[0].lastText, 'Shared 2 words');
   assert.equal((await call(env, `/api/rooms/${room}/messages`, { body: { kind: 'words', words: [] }, cookie: ada })).body.error, 'empty');
+  // A bulk share from My words: 200 words with their meanings fit in one message.
+  const bulk = Array.from({ length: 200 }, (_, i) => ({ fr: `l’expression numéro ${i}`, en: `the expression number ${i}, meaning something` }));
+  const big = await call(env, `/api/rooms/${room}/messages`, { body: { kind: 'words', title: 'Tout', words: bulk }, cookie: ada });
+  assert.equal(big.status, 200);
+  assert.equal(big.body.message.words.length, 200);
 });
 
 test('group chats: only your friends, members only, rename, add, leave', async () => {
