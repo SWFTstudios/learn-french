@@ -68,7 +68,7 @@ export const LIMITS = {
   page: 200, // messages per poll
   emailsPerDay: 10,
   openInvites: 50, // invites waiting for an answer at once
-  shareWords: 50, // words in one shared list
+  shareWords: 200, // words in one shared list (SHARE_MAX in public/js/word-tools.js)
   shareTitle: 60,
   groups: 50, // groups one learner can be in
   groupMembers: 20,
@@ -702,7 +702,7 @@ const roomRoutes = {
   },
 
   async 'POST messages'(env, request, url, user, now, room) {
-    const body = await readJson(request, 16 * 1024);
+    const body = await readJson(request, 48 * 1024); // room for a shared list of 200 words with meanings
     const kind = ['topic', 'words'].includes(body.kind) ? body.kind : 'text';
     let text;
     if (kind === 'words') text = JSON.stringify(cleanWordShare(body));

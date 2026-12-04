@@ -2160,7 +2160,7 @@ a.stat-streak { color: inherit; text-decoration: none; }
 .sheet .tabs .tab { border: 0; background: transparent; cursor: pointer; font: inherit; font-weight: 600; }
 .sheet .tabs .tab.active { background: var(--surface); color: var(--ink); box-shadow: var(--soft-shadow); }
 .ws-pick { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
-.ws-pick label { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-radius: 16px; background: var(--soft-flat); cursor: pointer; }
+.ws-pick label { display: flex; flex-direction: row; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-radius: 16px; background: var(--soft-flat); cursor: pointer; }
 .ws-pick label:has(input:checked) { background: var(--klein-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--klein) 40%, transparent); }
 .ws-pick input { width: 20px; height: 20px; accent-color: var(--klein); flex: none; }
 .ws-pick label > span:last-child { display: flex; flex-direction: column; min-width: 0; }
@@ -2786,3 +2786,38 @@ main { touch-action: pan-y pinch-zoom; }
 .rw-attempt { margin: 0; font: 500 1rem/1.45 var(--voice); color: var(--ink-2, var(--ink)); }
 .rw-then { margin: 0; font-size: 0.875rem; }
 .rewrite-track { --h: 150; }
+
+/* Word lists: sort, filter by source, and pick several to share (My words, a friend's words). */
+.word-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 14px; }
+.mw-tabrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 24px; }
+.mw-tabrow .tabs { min-width: 0; margin: 0; }
+.wt-select { flex: none; }
+.wt-select[aria-pressed="true"] { background: var(--klein-soft); color: var(--ink); }
+.pill-select { position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 14px; border-radius: 999px; background: var(--soft-flat); font: 600 0.8125rem var(--ui); color: var(--muted); }
+.pill-select select { appearance: none; -webkit-appearance: none; width: auto; min-height: 0; border: 0; border-radius: 0; box-shadow: none; background-color: transparent; color: var(--ink); font: 650 0.875rem var(--ui); padding: 8px 18px 8px 0; cursor: pointer; max-width: 32vw; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 6px center, right 2px center; background-size: 4px 4px; background-repeat: no-repeat; }
+.pill-select select:focus { box-shadow: none; }
+.pill-select select:focus-visible { outline: 2px solid var(--klein); outline-offset: 2px; border-radius: 8px; }
+.know-list { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .know-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.know-list > li { min-width: 0; }
+.know-list.picking .know-row:hover { transform: none; }
+.know-row .pick-dot { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-2); color: #fff; transition: background 0.2s, box-shadow 0.2s; }
+.know-row .pick-dot .ic { width: 16px; height: 16px; stroke-width: 2.6; }
+.know-row.picked { box-shadow: var(--glass-shadow), inset 0 0 0 2px color-mix(in srgb, var(--klein) 55%, transparent); }
+.know-row.picked .pick-dot { background: var(--klein); box-shadow: none; }
+.select-bar { position: fixed; z-index: 21; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto;
+  display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 8px 8px 20px; border-radius: 32px;
+  background: var(--bar-bg); box-shadow: var(--bar-shadow); backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4); }
+.select-bar[hidden] { display: none; }
+.select-bar .sb-count { flex: 1; min-width: 0; font-weight: 650; }
+.select-bar .link { border: 0; background: none; cursor: pointer; font: 600 0.9rem var(--ui); padding: 8px 4px; }
+.select-bar .btn { min-height: 48px; padding: 0 22px; }
+.has-select-bar .tabbar { display: none; }
+@media (min-width: 900px) { .select-bar { left: 280px; right: 0; bottom: 24px; } }
+.ws-label { margin: 4px 0 6px; font-weight: 600; }
+.ws-targets { max-height: 26vh; }
+.ws-targets small { color: var(--muted); font-size: 0.8125rem; }
+.ws-chosen { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; max-height: 22vh; overflow-y: auto; }
+.ws-chosen .chip { font: 600 0.875rem var(--voice); background: var(--soft-flat); border-color: transparent; }
