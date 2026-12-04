@@ -3,13 +3,15 @@
 // conversation moves you use are highlighted (tap one for what it is), the coach's tip opens in the
 // bubble, and a strip under the header collects what you have practised.
 
-import { state, save, addToNotebook } from '../store.js';
+import { state, save, addToNotebook, touchSettings } from '../store.js';
 import { tokenize } from '../vocab.js';
 import { newCard } from '../srs.js';
 import { findSpans, highlightHtml } from '../highlight.js';
 import { FN_BY_ID } from '../data/functions.js';
 import { personAvatar } from '../profile.js';
 import { timeLabel } from '../chat-ui.js';
+import { isPerfect, KIND_LABEL } from '../tips.js';
+import { applyWordColors } from '../appearance.js';
 import { hasTip, bubbleTint, bubbleTone, tipButtonHtml, tipPanelHtml, editedChipHtml, editFormHtml } from './tip-panel.js';
 import { esc, fr, on, icon, hueStyle, toast, sheet, plural, playBtn } from '../ui.js';
 import { wordShareHtml } from './social-feed.js';
@@ -43,10 +45,81 @@ export function learningSummary(messages, vocab = state.vocab || {}) {
   const firstMine = stamped.length ? Math.min(...stamped.map((m) => m.at)) : Infinity;
   const words = [...new Set(mine.flatMap((m) => tokenize(m.text)))];
   const newWords = words.filter((w) => Object.prototype.hasOwnProperty.call(vocab, w) && Number(vocab[w]?.[2]) >= firstMine - 2000);
-  return { xp, moves, phrases: [...phrases.values()], words: words.length, newWords };
+  return { xp, moves, phrases: [...phrases.values()], words: words.length, newWords, edits: editsSummary(mine) };
 }
 
+// How many fixes the coach has suggested on your messages in this chat, by kind, and how many of
+// your messages you then rewrote to 100%. A rewritten message counts the fixes its first version had.
+export function editsSummary(mine) {
+  const byKind = {};
+  let total = 0;
+  let rewritten = 0;
+  for (const m of mine) {
+    const issues = m.coach?.was?.issues?.length ? m.coach.was.issues : m.coach?.feedback?.issues || [];
+    for (const i of issues) {
+      byKind[i.kind || 'grammar'] = (byKind[i.kind || 'grammar'] || 0) + 1;
+      total += 1;
+    }
+    if (m.edited && isPerfect(m.coach?.feedback?.pct)) rewritten += 1;
+  }
+  const kinds = Object.entries(byKind)
+    .sort((a, b) => b[1] - a[1])
+    .map(([kind, n]) => ({ kind, n, label: KIND_LABEL[kind] || 'Grammar' }));
+  return { total, kinds, rewritten };
+}
+
+// The colour key: one line under the header, and the number of edits in this chat (tap for the full key).
+const KEY = [
+  ['phrase', 'Learning', 'A phrase from your course or notebook'],
+  ['casual', 'Casual', 'Slang or texting French. Fine in a chat'],
+  ['verb', 'Verb ending', 'Who and when live in the ending'],
+  ['agree', 'Agreement', 'Matches a feminine or plural word'],
+  ['fix', 'To fix', 'Tap the message’s i to see the fix'],
+];
+export function colorKeyHtml(edits) {
+  const n = edits?.total || 0;
+  return `<div class="wc-key">
+    <button type="button" class="wc-legend" data-act="color-key" aria-label="Color key">${KEY.map(([k, name]) => `<span class="wc-item"><i class="wc-dot wc-${k}" aria-hidden="true"></i>${name}</span>`).join('')}</button>
+    <button type="button" class="wc-edits${n ? '' : ' none'}" data-act="color-key" aria-label="${n} ${n === 1 ? 'edit' : 'edits'} in this chat. Open the color key">${icon('pen')}<span>${plural(n, 'edit')}</span></button>
+  </div>`;
+}
+
+const toggle = (name, label, on) => `<label class="wc-toggle"><span>${label}</span><input type="checkbox" data-wc="${name}"${on ? ' checked' : ''}></label>`;
+
+export function colorKeySheetHtml(edits) {
+  const s = state.settings;
+  const total = edits?.total || 0;
+  const bar = edits?.kinds?.length ? `<div class="wc-bar" aria-hidden="true">${edits.kinds.map((k, i) => `<span style="flex:${k.n};opacity:${Math.max(0.35, 1 - i * 0.28)}"></span>`).join('')}</div>` : '';
+  return `<section class="wc-sheet">
+    <h2>Color key</h2>
+    <ul class="wc-rows">
+      <li><span class="wc-sample" lang="fr"><mark class="mv hl-course wc-demo">un peu</mark></span><span><strong>${KEY[0][1]}</strong><small>${KEY[0][2]}</small></span></li>
+      <li><span class="wc-sample" lang="fr"><span class="an an-slang">t’as</span></span><span><strong>${KEY[1][1]}</strong><small>${KEY[1][2]}</small></span></li>
+      <li><span class="wc-sample" lang="fr">fer<span class="an an-end-verb">ais</span></span><span><strong>${KEY[2][1]}</strong><small>${KEY[2][2]}</small></span></li>
+      <li><span class="wc-sample" lang="fr">nouv<span class="an an-end-agree">elle</span></span><span><strong>${KEY[3][1]}</strong><small>${KEY[3][2]}</small></span></li>
+      <li><span class="wc-sample" lang="fr"><span class="tip-err">chaque 2</span></span><span><strong>${KEY[4][1]}</strong><small>${KEY[4][2]}</small></span></li>
+      <li><span class="wc-sample" lang="fr"><span class="tip-err-end">parl<span class="tip-end">e</span><span class="tip-add">s</span></span></span><span><strong>Ending to fix</strong><small>Only these letters change</small></span></li>
+    </ul>
+    <div class="wc-card">
+      <p class="wc-total"><b>${total}</b><span>${total === 1 ? 'edit' : 'edits'} in this chat</span></p>
+      ${bar}
+      ${edits?.kinds?.length ? `<p class="wc-kinds">${edits.kinds.map((k, i) => `<span><i style="opacity:${Math.max(0.35, 1 - i * 0.28)}"></i>${esc(k.label)} ${k.n}</span>`).join('')}</p>` : '<p class="muted">No fixes yet in this chat.</p>'}
+      ${edits?.rewritten ? `<p class="wc-rewritten">${plural(edits.rewritten, 'message')} rewritten to 100%</p>` : ''}
+    </div>
+    <div class="wc-toggles">
+      ${toggle('colorVerbs', 'Show verb endings', s.colorVerbs !== false)}
+      ${toggle('colorAgree', 'Show agreement', s.colorAgree !== false)}
+      ${toggle('colorCasual', 'Show casual French', s.colorCasual !== false)}
+    </div>
+  </section>`;
+}
+
+
 export function learningHtml(sum, open) {
+  return colorKeyHtml(sum.edits) + learnStripHtml(sum, open);
+}
+
+function learnStripHtml(sum, open) {
   const bits = [`<b>+${sum.xp}</b> xp`, plural(sum.moves.length, 'move'), plural(sum.phrases.length, 'phrase'), plural(sum.newWords.length, 'new word')];
   return `<details class="learn-strip"${open ? ' open' : ''}>
     <summary>${icon('sparkle')}<span>${bits.join(' · ')}</span></summary>
@@ -121,6 +194,18 @@ export function bindMessageTools(root, msgs, { ui, find, paint, source }) {
     paint();
   }
   on(root, 'click', '.xp-chip', (el) => el.classList.toggle('open'));
+  on(root, 'click', '[data-act="color-key"]', () => {
+    const mine = [...msgs.querySelectorAll('.msg.b[data-id]')].map((el) => find(el.dataset.id)).filter((m) => m?.kind === 'text');
+    sheet(colorKeySheetHtml(editsSummary(mine)), {
+      onMount: (wrap) =>
+        on(wrap, 'change', '[data-wc]', (el) => {
+          state.settings[el.dataset.wc] = el.checked;
+          touchSettings();
+          save();
+          applyWordColors();
+        }),
+    });
+  });
   on(root, 'click', '[data-add]', (el) => addToReviews(el.dataset.add));
 
   on(msgs, 'click', 'mark[data-hl]', (el) => {

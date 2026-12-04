@@ -7,8 +7,8 @@
 //   · which of those really are in the message (so nothing is ever highlighted that isn't there),
 //   · "% correct": the share of the message's words that aren't part of a mistake, held down when
 //     the coach says the message was merely unnatural or needed fixing,
-//   · a colour for a glow in the bubble's corner, the same scale for everyone: green (perfect), blue,
-//     yellow, orange, red as less of the message was right.
+//   · a colour for a glow in the bubble's corner, the same scale for everyone: gold (100%), green,
+//     blue easing to green, then amber, orange and red as less of the message was right.
 
 export const MAX_ISSUES = 4;
 export const MAX_EDITS = 5; // times one message can be rewritten (each is coached again)
@@ -110,26 +110,29 @@ export const tipLabel = (pct) => (pct >= 98 ? 'Spot on' : pct >= 90 ? 'Nearly th
 // --- The bubble -------------------------------------------------------------------------------------
 
 // One colour scale for every bubble, whoever wrote it. It is the colour of a soft glow in the bubble's
-// corner, like the glows on the app's cards (the words stay in the normal ink colour):
-//   green   perfect: nothing to fix (this also gets a glowing border and bonus XP)
-//   blue    nearly there
-//   yellow  a few fixes
-//   orange  worth a rewrite
-//   red     needs another go
-// Each band holds its colour over a range of percentages and blends into the next over a few points.
-// [percentage, name, red, green, blue] (the same colours as the card glows)
+// corner, of the percentage and of its bar, like the glows on the app's cards:
+//   gold    100%: a perfect message (it also shimmers, gets a gold edge and bonus XP)
+//   green   97 to 99%
+//   teal, blue   77 to 96%: blue at 77, easing towards green as it nears 97
+//   amber, orange, red   under 77%: the less of the message was right, the hotter
+// The steps at 77, 97 and 100 are hard, so each threshold is visible; inside a band the colour blends.
+// [percentage, name, red, green, blue]
 export const TIP_STOPS = [
-  [100, 'green', 38, 170, 120],
-  [97, 'green', 38, 170, 120],
-  [93, 'blue', 82, 99, 255],
-  [88, 'blue', 82, 99, 255],
-  [84, 'yellow', 255, 210, 63],
-  [70, 'yellow', 255, 210, 63],
-  [64, 'orange', 255, 150, 60],
-  [55, 'orange', 255, 150, 60],
-  [47, 'red', 255, 96, 80],
-  [0, 'red', 255, 96, 80],
+  [100, 'gold', 233, 187, 85],
+  [99.9, 'green', 60, 207, 134],
+  [97, 'green', 60, 207, 134],
+  [96.9, 'teal', 63, 198, 168],
+  [88, 'blue', 79, 179, 224],
+  [77, 'blue', 107, 140, 255],
+  [76.9, 'amber', 242, 194, 90],
+  [64, 'amber', 246, 169, 72],
+  [52, 'orange', 255, 138, 76],
+  [40, 'red', 255, 95, 87],
+  [0, 'red', 255, 95, 87],
 ];
+
+// 100%: the glittering gold.
+export const isGold = (pct) => Number.isFinite(pct) && pct >= 100;
 
 // A perfect message: the coach found nothing to fix (it also earns bonus XP, see xp.js).
 export const PERFECT_PCT = 98;

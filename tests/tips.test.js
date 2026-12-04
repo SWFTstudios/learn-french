@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanIssues, cleanFeedback, locateIssues, gradeText, presentFeedback, tipColor, tipStyle, tipLabel, TIP_STOPS, isPerfect, markText, MAX_ISSUES } from '../public/js/tips.js';
+import { cleanIssues, cleanFeedback, locateIssues, gradeText, presentFeedback, tipColor, tipStyle, tipLabel, TIP_STOPS, isPerfect, isGold, markText, MAX_ISSUES } from '../public/js/tips.js';
 
 const issue = (wrong, fix = 'x', extra = {}) => ({ wrong, fix, why: 'because', kind: 'grammar', ...extra });
 
@@ -88,25 +88,35 @@ test('what a viewer is shown: older messages (no issues) still get a percentage'
   assert.equal(full.pct, 33);
 });
 
-test('the bubble glow: one scale for everyone, green (perfect) → blue → yellow → orange → red as less was right', () => {
+test('the bubble glow: gold at 100, green from 97, blue easing to green from 77, then amber, orange, red', () => {
   const name = (pct) => tipColor(pct).name;
-  assert.deepEqual([100, 98, 97].map(name), ['green', 'green', 'green']);
-  assert.deepEqual([93, 90, 88].map(name), ['blue', 'blue', 'blue']);
-  assert.deepEqual([84, 77, 70].map(name), ['yellow', 'yellow', 'yellow']);
-  assert.deepEqual([64, 60, 55].map(name), ['orange', 'orange', 'orange']);
-  assert.deepEqual([47, 20, 0].map(name), ['red', 'red', 'red']);
-  assert.deepEqual(TIP_STOPS.map((x) => x[1]).filter((n, i, a) => a.indexOf(n) === i), ['green', 'blue', 'yellow', 'orange', 'red'], 'the five colours, in order');
+  assert.equal(name(100), 'gold');
+  assert.deepEqual([99, 98, 97].map(name), ['green', 'green', 'green']);
+  assert.deepEqual([96, 93].map(name), ['teal', 'teal']);
+  assert.deepEqual([91, 85, 77].map(name), ['blue', 'blue', 'blue']);
+  assert.deepEqual([76, 70, 60].map(name), ['amber', 'amber', 'amber']);
+  assert.deepEqual([55, 48].map(name), ['orange', 'orange']);
+  assert.deepEqual([40, 20, 0].map(name), ['red', 'red', 'red']);
+  assert.deepEqual(TIP_STOPS.map((x) => x[1]).filter((n, i, a) => a.indexOf(n) === i), ['gold', 'green', 'teal', 'blue', 'amber', 'orange', 'red'], 'the colours, in order');
+  assert.equal(isGold(100), true);
+  assert.equal(isGold(99), false);
+  assert.equal(isGold(null), false);
 
-  // A band holds its colour; between bands it blends (a 95% glows between green and blue).
-  assert.deepEqual(tipColor(100).rgb, [38, 170, 120]);
-  assert.deepEqual(tipColor(90).rgb, tipColor(93).rgb);
-  const [r, g, b] = tipColor(95).rgb;
-  assert.ok(r > 38 && r < 82 && g > 99 && g < 170 && b > 120 && b < 255, 'between the two');
+  // Hard steps at the thresholds: 76 is warm, 77 is blue; 96 is still teal, 97 is green.
+  assert.deepEqual(tipColor(77).rgb, [107, 140, 255]);
+  assert.ok(tipColor(76).rgb[0] > 200 && tipColor(76).rgb[2] < 120, '76 is amber');
+  assert.deepEqual(tipColor(97).rgb, [60, 207, 134]);
+  assert.deepEqual(tipColor(99).rgb, [60, 207, 134]);
+  assert.deepEqual(tipColor(100).rgb, [233, 187, 85]);
+  // Inside 77–96 it moves from blue towards green: less blue, more green as the score rises.
+  const [, g85, b85] = tipColor(85).rgb;
+  const [, g95, b95] = tipColor(95).rgb;
+  assert.ok(g95 > g85 && b95 < b85);
   for (let pct = 0; pct <= 100; pct++) for (const v of tipColor(pct).rgb) assert.ok(Number.isInteger(v) && v >= 0 && v <= 255);
 
-  // What the coach's verdicts land on: perfect is green, "understandable" (70–95) is blue to yellow, fixes run on to red.
-  assert.equal(name(gradeText('Salut, ça va ?', { verdict: 'great' }).pct), 'green');
-  assert.equal(name(gradeText('Je vais au marché avec mon frère', { verdict: 'ok', issues: [issue('mon frère', 'x')] }).pct), 'yellow');
+  // What the coach's verdicts land on: perfect is gold, "understandable" (70–95) is amber to teal, fixes run on to red.
+  assert.equal(name(gradeText('Salut, ça va ?', { verdict: 'great' }).pct), 'gold');
+  assert.equal(name(gradeText('Je vais au marché avec mon frère', { verdict: 'ok', issues: [issue('mon frère', 'x')] }).pct), 'amber');
   assert.equal(name(gradeText('Je vais bien', { verdict: 'ok' }).pct), 'blue');
   assert.equal(name(gradeText('I am going to the shop', { verdict: 'fix', issues: [issue('I am going to the shop', 'x')] }).pct), 'red');
 
@@ -117,10 +127,10 @@ test('the bubble glow: one scale for everyone, green (perfect) → blue → yell
 
   assert.equal(tipColor(null), null);
   assert.equal(tipColor(NaN), null);
-  assert.equal(tipColor(150).name, 'green', 'clamped');
+  assert.equal(tipColor(150).name, 'gold', 'clamped');
   assert.equal(tipColor(-5).name, 'red');
   assert.equal(tipStyle(null), '');
-  assert.equal(tipStyle(100), '--g:38 170 120', 'the same "r g b" the card glows use');
+  assert.equal(tipStyle(100), '--g:233 187 85', 'the same "r g b" the card glows use');
   assert.notEqual(tipStyle(100), tipStyle(50));
   assert.equal(tipLabel(100), 'Spot on');
   assert.equal(tipLabel(92), 'Nearly there');

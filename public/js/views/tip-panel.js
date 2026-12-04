@@ -1,7 +1,7 @@
 // The language tip on a message in a friend chat, as both people see it:
 //
-//   · the bubble gets a soft glow in its corner, in a colour from one scale for everyone (blue, green,
-//     yellow, orange, red: the less of the message was right, the hotter), like the cards elsewhere;
+//   · the bubble gets a soft glow in its corner, in a colour from one scale for everyone (gold at 100%,
+//     green, blue easing to green, amber, orange, red: the less was right, the hotter), like the cards;
 //   · a small "i" in the bubble's top-right corner opens the tip in place: the percentage that
 //     was right, each mistake with its fix, the more natural way to say it, an upgrade, and, if
 //     the message was rewritten, the original;
@@ -10,7 +10,7 @@
 //
 // Pure markup: friends.js decides when each piece is shown and wires the buttons.
 
-import { tipLabel, tipStyle, tipColor, isPerfect, markText, KIND_LABEL, MAX_EDITS } from '../tips.js';
+import { tipLabel, tipStyle, tipColor, isPerfect, isGold, markText, KIND_LABEL, MAX_EDITS } from '../tips.js';
 import { esc, frPlain, icon, playBtn } from '../ui.js';
 import { ago } from './social-feed.js';
 
@@ -21,7 +21,8 @@ export const hasTip = (m) => !!(m.kind === 'text' && (m.coach?.feedback || m.edi
 export const bubbleTint = (m) => (m.coach?.feedback ? tipStyle(m.coach.feedback.pct) : '');
 export const bubbleTone = (m) => {
   const c = m.coach?.feedback && tipColor(m.coach.feedback.pct);
-  return c ? ` graded tint-${c.name}${isPerfect(m.coach.feedback.pct) ? ' perfect' : ''}` : '';
+  const pct = m.coach?.feedback?.pct;
+  return c ? ` graded tint-${c.name}${isPerfect(pct) ? ' perfect' : ''}${isGold(pct) ? ' gold' : ''}` : '';
 };
 
 const label = (m, open) => {
