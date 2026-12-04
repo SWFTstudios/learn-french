@@ -52,7 +52,7 @@ export function findSpans(text, moves = [], errors = []) {
   const spans = [];
   const free = (s, e) => !spans.some((x) => s < x.end && e > x.start);
   for (const e of errors || []) {
-    if (Number.isInteger(e?.start) && Number.isInteger(e?.end) && e.end > e.start && e.end <= src.length && free(e.start, e.end)) spans.push({ start: e.start, end: e.end, kind: 'error' });
+    if (Number.isInteger(e?.start) && Number.isInteger(e?.end) && e.end > e.start && e.end <= src.length && free(e.start, e.end)) spans.push({ start: e.start, end: e.end, kind: 'error', fix: e.fix });
   }
   for (const m of moves || []) {
     const at = m?.text ? src.indexOf(m.text) : -1;
@@ -71,6 +71,27 @@ export function findSpans(text, moves = [], errors = []) {
   return spans.sort((a, b) => a.start - b.start);
 }
 
+// When a mistake is only in a word's ending (parle → parles, allé → allée), just those letters are
+// marked, with the missing ones shown faintly after them: { keep, wrong, add } or null.
+export function endingFix(wrong, fix) {
+  const w = String(wrong ?? '');
+  const f = String(fix ?? '');
+  if (!w || !f || /\s/.test(w) || /\s/.test(f) || w === f) return null;
+  let p = 0;
+  while (p < w.length && p < f.length && fold(w[p]) === fold(f[p]) && w[p].toLowerCase() === f[p].toLowerCase()) p++;
+  if (p < 3 || w.length - p > 3 || f.length - p > 3) return null;
+  // A letter only added (parle → parles): the last letter before it is the one to look at.
+  const cut = p === w.length ? p - 1 : p;
+  return { keep: w.slice(0, cut), wrong: w.slice(cut), add: f.slice(p) };
+}
+
+function errorHtml(text, fix) {
+  const e = endingFix(text, fix);
+  if (!e) return `<span class="tip-err">${frPlain(text)}</span>`;
+  const add = e.add ? `<span class="tip-add" aria-label="add ${esc(e.add)}">${esc(e.add)}</span>` : '';
+  return `<span class="tip-err-end">${frPlain(e.keep)}<span class="tip-end">${frPlain(e.wrong)}</span>${add}</span>`;
+}
+
 // The message as HTML with its highlights. Everything else still goes through fr() for the
 // sentence anatomy.
 export function highlightHtml(text, moves = [], errors = []) {
@@ -82,7 +103,7 @@ export function highlightHtml(text, moves = [], errors = []) {
   spans.forEach((s, k) => {
     if (s.start > pos) html += fr(src.slice(pos, s.start));
     if (s.kind === 'error') {
-      html += `<span class="tip-err">${frPlain(src.slice(s.start, s.end))}</span>`;
+      html += errorHtml(src.slice(s.start, s.end), s.fix);
       pos = s.end;
       return;
     }

@@ -16,6 +16,15 @@ export function mixHex(a, b, t) {
   return `#${x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, '0')).join('')}`;
 }
 
+// Which colour layers are on, as attributes on <html> the stylesheet reads.
+export function applyWordColors() {
+  const root = document.documentElement;
+  for (const [key, attr] of [['colorVerbs', 'noVerbs'], ['colorAgree', 'noAgree'], ['colorCasual', 'noCasual']]) {
+    if (state.settings[key] === false) root.dataset[attr] = '';
+    else delete root.dataset[attr];
+  }
+}
+
 let painted = null; // the colorway last painted, so saving progress doesn't repaint it
 
 export function applyTheme() {
@@ -25,6 +34,7 @@ export function applyTheme() {
   else delete root.dataset.theme;
   if (state.settings.lava === false) root.dataset.still = '';
   else delete root.dataset.still;
+  applyWordColors();
   const dark = isDark();
   const c = activeColorway(state);
   if (painted?.key !== `${c.id}:${dark}`) painted = { key: `${c.id}:${dark}`, top: applyColorway(c, dark) };

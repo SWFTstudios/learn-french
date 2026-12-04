@@ -5,6 +5,9 @@
 //   slang  (yellow dotted)    casual word, with its neutral equivalent
 //   verb   (pink dotted)      a verb form that changes the meaning
 //   spoken (grey dotted)      a spoken shortcut: t'as, y a, a dropped "ne"
+// and a third layer, endings, that colours only the letters that carry grammar:
+//   end-verb   (pink letters)  the ending that says who and when: ferais, tu rentres, nous allons
+//   end-agree  (teal letters)  feminine / plural agreement: nouvelle, je suis allée, seules
 // Pure functions: analyse() returns marks, annotate() returns HTML.
 
 import { PATTERNS, FN_BY_ID } from './data/functions.js';
@@ -79,6 +82,35 @@ export const VERB_INFO = {
   fp: { label: 'Futur proche', en: 'Aller + infinitive: going to do.' },
   pr: { label: 'Venir de', en: 'Venir de + infinitive: have just done.' },
 };
+
+
+// --- Endings: only the letters that carry the grammar ------------------------------------------
+
+const SUBJ_ENDING = { tu: /(?:es|s|x)$/, nous: /ons$/, vous: /ez$/, ils: /ent$/, elles: /ent$/, je: /(?:s|x)$/, "j'": /(?:s|x)$/ };
+const SUBJ_RE = new RegExp(`(?<![${L}'])(tu|nous|vous|ils|elles|je|j')(?:\\s+|(?<=')(?=[${L}]))(?:(?:ne|n'|me|m'|te|t'|se|s'|le|la|les|l'|lui|leur|y|en|nous|vous)\\s*)*([${L}]{3,})(?![${L}'])`, 'giu');
+const NOT_VERB_AFTER_SUBJ = new Set(['pas', 'plus', 'jamais', 'aussi', 'tous', 'toutes', 'deux', 'trois', 'mais', 'avec', 'chez', 'dans', 'sans', 'sous', 'vers', 'après', 'depuis', 'moins', 'très', 'trop', 'alors', 'donc', 'toujours', 'encore', 'souvent', 'déjà', 'ensemble']);
+const ETRE = "je suis|j'suis|t'es|tu es|il est|elle est|on est|c'est|nous sommes|vous êtes|ils sont|elles sont|je me sens|tu te sens|il se sent|elle se sent|je reste|tu restes|elle reste";
+const ETRE_ADJ = new RegExp(`(?<![${L}'])(?:${ETRE})(?:\\s+(?:${ADV}|si|très|assez|un peu|plus|moins))?\\s+([${L}]{3,})(?![${L}])`, 'giu');
+// Feminine / plural endings after "être": [pattern on the word, which group is coloured].
+const AGREE_TAIL = /(?:é|i|u|nt|rt|ût|ûr|ur|ul|is|it|ain|in|and|ard|ond|ot|et|êt|ert|ort|ais|ois|eux|if|er)(es|e|s)$/u;
+// Adjectives that come before the noun, in their feminine or plural forms: word → letters to colour.
+const PRENOMINAL = {
+  nouvelle: 'elle', nouvelles: 'elles', belle: 'elle', belles: 'elles', vieille: 'ille', vieilles: 'illes',
+  bonne: 'ne', bonnes: 'nes', petite: 'e', petites: 'es', grande: 'e', grandes: 'es', grosse: 'se', grosses: 'ses',
+  longue: 'ue', longues: 'ues', première: 'ère', premières: 'ères', dernière: 'ère', dernières: 'ères',
+  mauvaise: 'se', mauvaises: 'ses', jolie: 'e', jolies: 'es', seule: 'e', seules: 'es', chère: 'ère', chères: 'ères',
+  prochaine: 'e', prochaines: 'es', vraie: 'e', vraies: 'es', meilleure: 'e', meilleures: 'es', toutes: 'tes', heureuse: 'se', heureuses: 'ses',
+  contente: 'e', contentes: 'es', fatiguée: 'e', fatiguées: 'es', désolée: 'e', désolées: 'es', prête: 'e', prêtes: 'es', sûre: 'e', sûres: 'es', ravie: 'e', ravies: 'es',
+};
+// The agreement letters of a past participle (allée → "e", parties → "es"), or ''.
+function participleAgree(w) {
+  const m = /(?:é|i|u|is|it|ert|ort|int)(es|e|s)$/u.exec(norm(w));
+  if (!m) return '';
+  const stem = w.slice(0, w.length - m[1].length);
+  // "pris", "mis", "compris": the s belongs to the participle itself.
+  if (m[1] === 's' && /i$/.test(norm(stem))) return '';
+  return m[1];
+}
 
 // --- Analysis --------------------------------------------------------------------------------
 
@@ -176,7 +208,57 @@ export function analyse(text) {
     }
   });
 
-  return { structure: structure.sort((a, b) => a.start - b.start), signal: signal.sort((a, b) => a.start - b.start) };
+  // Endings: a layer of its own, inside the marks above.
+  const endings = [];
+  const endUsed = new Uint8Array(raw.length);
+  const end = (start, stop, kind, info = {}) => {
+    if (stop <= start) return;
+    for (let i = start; i < stop; i++) if (endUsed[i]) return;
+    endings.push({ start, end: stop, kind, ...info });
+    for (let i = start; i < stop; i++) endUsed[i] = 1;
+  };
+  // A word's last `n` letters, given where the word ends.
+  const tail = (stop, n, kind, info) => end(stop - n, stop, kind, info);
+  for (const g of signal) {
+    if (g.kind !== 'verb') continue;
+    const w = raw.slice(g.start, g.end);
+    if (g.verb === 'cond' || g.verb === 'imp') {
+      const m = /(ais|ait|ions|iez|aient)$/i.exec(w);
+      if (m) tail(g.end, m[1].length, 'end-verb', { verb: g.verb, ending: m[1] });
+    } else if (g.verb === 'pc') {
+      const part = /[\p{L}]+$/u.exec(w)?.[0] || '';
+      const agree = participleAgree(part);
+      if (agree) tail(g.end, agree.length, 'end-agree', { ending: agree, word: part });
+      const base = part.slice(0, part.length - agree.length);
+      const v = /(é|i|u)$/u.exec(norm(base));
+      if (v) end(g.end - agree.length - 1, g.end - agree.length, 'end-verb', { verb: 'pc', ending: base.slice(-1) });
+    } else if (g.verb === 'fp') {
+      const m = /(er|ir|re|oir)$/i.exec(w);
+      if (m) tail(g.end, m[1].length, 'end-verb', { verb: 'fp', ending: m[1] });
+    }
+  }
+  scan(SUBJ_RE, (m) => {
+    const subj = norm(m[1]);
+    const w = m[2];
+    if (NOT_VERB_AFTER_SUBJ.has(norm(w))) return;
+    const e = SUBJ_ENDING[subj]?.exec(norm(w));
+    if (!e || e[0].length >= w.length) return;
+    const stop = m.index + m[0].length;
+    tail(stop, e[0].length, 'end-verb', { verb: 'present', ending: w.slice(-e[0].length), subj: m[1] });
+  });
+  scan(ETRE_ADJ, (m) => {
+    const w = m[1];
+    const a = AGREE_TAIL.exec(norm(w));
+    if (!a) return;
+    tail(m.index + m[0].length, a[1].length, 'end-agree', { ending: w.slice(-a[1].length), word: w });
+  });
+  for (const m of words) {
+    const w = m[0].replace(/^(?:[a-z]|qu)['’]/i, '');
+    const t2 = PRENOMINAL[norm(w)];
+    if (t2) tail(m.index + m[0].length, t2.length, 'end-agree', { ending: t2, word: w });
+  }
+
+  return { structure: structure.sort((a, b) => a.start - b.start), signal: signal.sort((a, b) => a.start - b.start), endings: endings.sort((a, b) => a.start - b.start) };
 }
 
 // --- HTML ------------------------------------------------------------------------------------
@@ -191,11 +273,11 @@ const enc = (m) => esc(JSON.stringify(m));
 export function annotate(text) {
   const raw = typography(text);
   if (!raw) return '';
-  const { structure, signal } = analyse(raw);
-  if (!structure.length && !signal.length) return esc(raw);
+  const { structure, signal, endings } = analyse(raw);
+  if (!structure.length && !signal.length && !endings.length) return esc(raw);
   // Cut the text wherever any mark starts or ends.
   const cuts = new Set([0, raw.length]);
-  for (const m of [...structure, ...signal]) cuts.add(m.start).add(m.end);
+  for (const m of [...structure, ...signal, ...endings]) cuts.add(m.start).add(m.end);
   const points = [...cuts].sort((a, b) => a - b);
   const at = (list, i) => list.find((m) => m.start <= i && i < m.end);
   let html = '';
@@ -205,7 +287,8 @@ export function annotate(text) {
     const piece = esc(raw.slice(a, b));
     const s = at(structure, a);
     const g = at(signal, a);
-    if (!s && !g) {
+    const e = at(endings, a);
+    if (!s && !g && !e) {
       html += piece;
       continue;
     }
@@ -219,6 +302,10 @@ export function annotate(text) {
     if (g) {
       cls.push(`an-${g.kind}`);
       data.push(g);
+    }
+    if (e) {
+      cls.push(`an-${e.kind}`);
+      if (!g) data.push(e);
     }
     html += `<span class="${cls.join(' ')}" data-an="${enc(data)}">${piece}</span>`;
   }
@@ -249,6 +336,8 @@ export function explain(marks) {
     if (m.kind === 'slang') return { kind: 'slang', title: m.word, en: m.en, note: `Neutral: ${m.neutral}${m.note ? '. ' + m.note : ''}` };
     if (m.kind === 'spoken') return { kind: 'spoken', title: m.word, en: m.en, note: `Full form: ${m.full}` };
     if (m.kind === 'verb') return { kind: 'verb', title: `${VERB_INFO[m.verb].label}: ${m.word}`, en: VERB_INFO[m.verb].en };
+    if (m.kind === 'end-verb') return { kind: 'verb', title: `Ending: -${m.ending}`, en: m.subj ? `The ending that goes with “${m.subj}”.` : 'The ending tells you who and when.' };
+    if (m.kind === 'end-agree') return { kind: 'agree', title: `Agreement: -${m.ending}`, en: `“${m.word}” takes -${m.ending} to match a feminine or plural word.` };
     return null;
   }).filter(Boolean);
 }

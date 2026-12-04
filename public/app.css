@@ -2787,6 +2787,87 @@ main { touch-action: pan-y pinch-zoom; }
 .rw-then { margin: 0; font-size: 0.875rem; }
 .rewrite-track { --h: 150; }
 
+/* --- Word colors in chats: one meaning, one look ----------------------------------------------------
+   Learning (course or notebook phrase): an indigo glass chip. Casual French (slang, spoken shortcuts):
+   an amber dotted underline. Verb endings: only the ending letters, in pink. Agreement (feminine,
+   plural): only the agreeing letters, in teal. To fix: a rose wash; when only the ending is wrong, just
+   those letters go rose, with the missing ones in a dashed box. Each layer can be switched off in the
+   color key (html[data-no-verbs], [data-no-agree], [data-no-casual]). */
+:root { --wc-phrase: #3b4bd8; --wc-casual: #a86a00; --wc-verb: #b8326f; --wc-agree: #0b7a6e; --wc-fix: #c8303f; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --wc-phrase: #9aa6ff; --wc-casual: #f2c46b; --wc-verb: #f29bd0; --wc-agree: #6fd6c8; --wc-fix: #ff7a85; }
+}
+:root[data-theme="dark"] { --wc-phrase: #9aa6ff; --wc-casual: #f2c46b; --wc-verb: #f29bd0; --wc-agree: #6fd6c8; --wc-fix: #ff7a85; }
+
+.an-end-verb { color: var(--wc-verb); font-weight: 700; }
+.an-end-agree { color: var(--wc-agree); font-weight: 700; }
+:root[data-no-verbs] .an-end-verb, :root[data-no-agree] .an-end-agree { color: inherit; font-weight: inherit; }
+
+.friend-chat mark.mv, .friend-chat .an-frame, .wc-sheet mark.mv { color: inherit; padding: 0 3px; border-radius: 6px; background: color-mix(in srgb, var(--wc-phrase) 16%, transparent); box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--wc-phrase) 55%, transparent); }
+.friend-chat mark.mv.learning { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--wc-phrase) 85%, transparent); }
+.friend-chat .an-verb { text-decoration: none; }
+.friend-chat .an-slang, .friend-chat .an-spoken, .wc-sheet .an-slang { background-image: none; text-decoration: underline dotted var(--wc-casual) 2px; text-underline-offset: 0.28em; }
+:root[data-no-casual] .friend-chat .an-slang, :root[data-no-casual] .friend-chat .an-spoken { text-decoration: none; }
+
+.friend-chat .tip-err, .wc-sheet .tip-err { background: color-mix(in srgb, var(--wc-fix) 20%, transparent); box-shadow: inset 0 -2px 0 var(--wc-fix); }
+.tip-end { color: var(--wc-fix); font-weight: 700; text-decoration: underline wavy var(--wc-fix) 1.5px; text-underline-offset: 0.25em; }
+.tip-add { display: inline-block; margin-left: 2px; padding: 0 4px; border-radius: 5px; border: 1px dashed color-mix(in srgb, var(--wc-fix) 70%, transparent); color: var(--wc-fix); font-size: 0.8em; font-weight: 700; line-height: 1.35; vertical-align: 0.08em; }
+
+/* The key under the header, and the number of edits in this chat. */
+.wc-key { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
+.wc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; flex: 1 1 auto; min-width: 0; padding: 6px 2px; border: 0; background: none; color: var(--muted); font: 500 0.8125rem var(--ui); text-align: left; cursor: pointer; }
+.wc-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.wc-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.wc-phrase { background: var(--wc-phrase); } .wc-casual { background: var(--wc-casual); } .wc-verb { background: var(--wc-verb); } .wc-agree { background: var(--wc-agree); } .wc-fix { background: var(--wc-fix); }
+.wc-edits { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; font: 600 0.8125rem var(--ui); color: var(--wc-fix); background: color-mix(in srgb, var(--wc-fix) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wc-fix) 30%, transparent); cursor: pointer; }
+.wc-edits.none { color: var(--muted); background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.wc-edits .ic { width: 15px; height: 15px; }
+.wc-legend:focus-visible, .wc-edits:focus-visible { outline: 3px solid color-mix(in srgb, var(--klein) 60%, transparent); outline-offset: 2px; border-radius: 12px; }
+
+.wc-sheet h2 { margin: 0 0 6px; }
+.wc-rows { list-style: none; margin: 0 0 16px; padding: 0; }
+.wc-rows li { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.wc-rows li:last-child { border-bottom: 0; }
+.wc-rows strong { display: block; font-size: 0.9375rem; }
+.wc-rows small { display: block; color: var(--muted); font-size: 0.8125rem; }
+.wc-sample { font: 500 1.0625rem var(--voice); }
+.wc-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: 20px; background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--wc-fix) 12%, transparent), transparent 60%), color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.wc-total { display: flex; align-items: baseline; gap: 10px; margin: 0; }
+.wc-total b { font: 700 2.5rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.wc-total span { color: var(--muted); }
+.wc-bar { display: flex; gap: 3px; height: 8px; border-radius: 4px; overflow: hidden; }
+.wc-bar span { background: var(--wc-fix); }
+.wc-kinds { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 0.8125rem; color: var(--muted); }
+.wc-kinds span { display: inline-flex; align-items: center; gap: 6px; }
+.wc-kinds i { width: 8px; height: 8px; border-radius: 50%; background: var(--wc-fix); }
+.wc-rewritten { margin: 0; font-size: 0.8125rem; color: var(--wc-agree); }
+.wc-toggles { margin-top: 10px; }
+.wc-sheet .wc-toggle { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; margin: 0; font: 500 0.9375rem var(--ui); text-align: left; color: var(--ink); cursor: pointer; }
+.wc-sheet .wc-toggle input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--klein); }
+
+/* The score takes the bubble's colour: the number too, not only the bar. Light theme deepens it. */
+.graded .tip-score b { color: rgb(var(--g)); }
+:root[data-theme="light"] .graded .tip-score b { color: color-mix(in srgb, rgb(var(--g)) 62%, #000); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .graded .tip-score b { color: color-mix(in srgb, rgb(var(--g)) 62%, #000); } }
+
+/* 100%: glittering gold. The bubble keeps its normal fill so its words stay easy to read; only the
+   edge, the number and the bar are gold, with a slow shimmer and a small twinkling star. */
+@keyframes wc-shine { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+@keyframes wc-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+:root { --gold-sheen: linear-gradient(100deg, #8a6424 10%, #ffe7a3 35%, #c99a3e 55%, #fff1c4 70%, #8a6424 90%); --gold-text: linear-gradient(100deg, #c8953a 15%, #fff3cc 35%, #e9bb55 50%, #fff3cc 65%, #c8953a 85%); }
+:root[data-theme="light"] { --gold-text: linear-gradient(100deg, #7a5410 15%, #c0892a 40%, #8a6118 60%, #b37d22 80%); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --gold-text: linear-gradient(100deg, #7a5410 15%, #c0892a 40%, #8a6118 60%, #b37d22 80%); } }
+.friend-chat.adaptive-chat .chat .msg .bubble.gold { position: relative; box-shadow: 0 0 22px -6px rgb(240 196 96 / 0.45); }
+.bubble.gold::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; background: var(--gold-sheen); background-size: 220% 100%; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; animation: wc-shine 4.8s linear infinite; }
+.bubble.gold::after { content: ''; position: absolute; top: -5px; right: 28px; width: 10px; height: 10px; background: #ffe9a8; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); pointer-events: none; animation: wc-twinkle 2.6s ease-in-out infinite; }
+.bubble.gold .tip-score b { background: var(--gold-text); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: wc-shine 3.6s linear infinite; }
+.bubble.gold .tip-meter i { background: var(--gold-sheen); background-size: 220% 100%; animation: wc-shine 3.6s linear infinite; }
+.bubble.gold .tip-bonus .ic { color: #e9bb55; }
+@media (prefers-reduced-motion: reduce) {
+  .bubble.gold::before, .bubble.gold .tip-score b, .bubble.gold .tip-meter i { animation: none; background-position: 50% 0; }
+  .bubble.gold::after { animation: none; opacity: 0.85; }
+}
+:root[data-still] .bubble.gold::before, :root[data-still] .bubble.gold::after, :root[data-still] .bubble.gold .tip-score b, :root[data-still] .bubble.gold .tip-meter i { animation-play-state: paused; }
 /* Word lists: sort, filter by source, and pick several to share (My words, a friend's words). */
 .word-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 14px; }
 .mw-tabrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 24px; }
