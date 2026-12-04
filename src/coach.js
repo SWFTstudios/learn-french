@@ -6,7 +6,7 @@ import { FUNCTIONS, FN_IDS, PATTERNS } from '../public/js/data/functions.js';
 import { SCENARIO_BY_ID } from '../public/js/data/scenarios.js';
 import { HttpError } from './http.js';
 import { claudeJson, CHAT_MODEL, COACH_MODEL } from './claude.js';
-import { cleanFeedback, locateIssues, ISSUE_KINDS } from '../public/js/tips.js';
+import { settleFeedback, ISSUE_KINDS, LANGS } from '../public/js/tips.js';
 
 export const LEVELS = {
   A1: 'A1 (beginner): knows everyday words and simple present-tense sentences; needs very short sentences, very common words, simple questions, and no idioms',
@@ -29,6 +29,17 @@ Always write natural, contemporary French as spoken in France, with correct acce
 
 Teach communicative intention, not literal translation or register alone. When a grammar choice changes meaning (tense/aspect, modality, pronouns, conditional, subjunctive), identify the intended situation, give the best everyday expression first, then contrast a tempting near-alternative and explain when it actually fits. Do not mark a valid alternative wrong just because it is less usual; explain nuance and context. For example, for an unrealized prior intention "I meant to call you", "En fait, je voulais t'appeler" is natural; "J'ai voulu t'appeler" presents a bounded desire or decision and can suggest an attempt in context; "Je devais t'appeler" implies an obligation or expected arrangement; "Je voudrais t'appeler" is a current wish. Do not present those as interchangeable register variants. If intent is ambiguous, state the ambiguity and give conditional alternatives rather than assuming facts. Apply this to other scenarios such as near misses, regret, assumptions, polite requests and hypothetical situations. Offer short reusable templates with a different verb or subject where useful.`;
 
+// How every coach judges a learner's message, in an AI chat or between friends.
+export const GRADING = `How to judge the learner's message
+- Judge it as a turn in this conversation, not as an isolated sentence. Read the whole thread first. Short answers, fragments and ellipsis ("Oui, demain.", "Toi ?", "Pas trop"), pronouns and words that point back to something already said, and questions without inversion ("Tu viens ?") are correct when they fit what came before. A word that only makes sense with the earlier messages is right if it fits them.
+- Texting and spoken French is real French. Abbreviations and contractions such as mnt/mtn (maintenant), bcp, stp, svp, tkt, jsp, chais pas, chui, j'suis, t'es, t'as, y a, pcq, pk, dsl, slt, cc, mdr, auj, qqch, qqn, tjrs, p'tit, a dropped "ne", "on" for "nous", no capitals, missing accents and missing end punctuation are correct whenever they suit the register of the conversation. Never list them as issues and never lower the verdict for them; a message whose only "problem" is texting style is "great". Only when the register is formal (vous with a stranger, an official, a boss) and slang would really sound wrong, flag it once as kind "tone".
+- Only flag what a native speaker reading this conversation would find wrong, confusing or clearly unnatural.
+- language: "french" if the message is in French (slang included; English loanwords French people really use, like "cool", "ok", "le weekend", still count as French); "mixed" if it is mainly French with some English or other-language words for things they didn't know how to say; "english" if it is mainly English; "other" if it is mainly another language.
+- When language is "english" or "other": the message is not graded. verdict "fix", issues empty, natural = their whole message said in natural French (in the conversation's register), and note = one short, friendly English line inviting them to try it in French. Never praise it as French.
+- When language is "mixed": list each non-French part as an issue of kind "english" with the French for it as the fix; the verdict is "ok" at best.`;
+
+export const languageField = { type: 'string', enum: LANGS, description: 'What language the learner wrote their message in.' };
+
 export const str = (description) => ({ type: 'string', description });
 export const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 export const arr = (items, description) => ({ type: 'array', items, description });
@@ -47,6 +58,7 @@ const CHAT_SCHEMA = obj({
   reply: str('Your next message in French, in character. 1–3 sentences, like real conversation.'),
   translation: str('English translation of reply.'),
   feedback: obj({
+    language: languageField,
     verdict: { type: 'string', enum: ['great', 'ok', 'fix'] },
     natural: str("How a native speaker would naturally say what the learner meant. Empty string if verdict is great."),
     note: str('One or two short sentences in English: the key correction, or what was natural.'),
@@ -81,10 +93,11 @@ How to speak
 - Stay in character and keep the conversation going: react naturally, ask follow-up questions, share your own opinions and little stories.
 - Model natural conversation moves in your own replies (reactions like "Ah bon ?", fillers, hedges, connectors), so the learner hears them in context.
 - Pitch your French at the learner's level: at A1 use very short present-tense sentences and the most common words; at A2 add simple past and near future; at B1 keep sentences simple; at C1 be fully natural, including idioms.
-- Never switch to English in "reply", even if the learner does.
+- Never switch to English in "reply", even if the learner does. If they write in English or another language, answer in simple French that shows them how to say it ("Tu veux dire : « … » ?") and keep the conversation going.
 - Keep it friendly and appropriate for all ages.
 
 Feedback on the learner's last message
+${GRADING}
 - verdict "great" if a native would say it that way (natural = ""); "ok" if understandable but unnatural or plain; "fix" if it has a real error.
 - natural: the most natural way to say what they meant, in the register of the scenario. Keep their meaning.
 - Ignore missing accents and typos that don't change meaning.
@@ -92,7 +105,6 @@ Feedback on the learner's last message
 - In the feedback note, explain the most important meaning-changing grammar contrast, if any. In suggestions, include a natural chance to reuse the corrected construction in a different situation when it fits the conversation.
 - moves_used: list the conversation moves the learner actually used (exact text). Praise good use in the note when relevant.
 - upgrade: if they used a plain word ("très bien", "faire", "beaucoup") suggest one richer alternative; otherwise leave all three fields empty.
-- If they wrote in English, verdict "fix" and natural = how to say it in French.
 
 Suggestions: two or three things the learner could say next, each using a conversation move (prefer the mission's target moves), at their level.
 
@@ -149,9 +161,9 @@ The learner's level: ${LEVELS[level]}.`;
   const last = history[history.length-1].content;
   const evidence = (reply.evidence||[]).filter(e=>SKILLS.has(e.id) && e.quote && (e.kind==='seen'?reply.reply:last).includes(e.quote)).slice(0,4);
   const challenge = SKILLS.has(reply.challenge?.id) && reply.challenge.title && reply.challenge.task ? reply.challenge : null;
-  // Keep only mistakes that really appear in their message, so they can be highlighted.
-  const feedback = cleanFeedback(reply.feedback);
-  feedback.issues = locateIssues(last, feedback.issues).map(({ start, end, ...issue }) => issue);
+  // Texting French isn't a mistake, English isn't graded, and only mistakes that really appear in
+  // their message are kept, so they can be highlighted.
+  const feedback = settleFeedback(last, reply.feedback);
   return { ...reply, feedback, evidence, challenge, suggestions: reply.suggestions.slice(0, 3), moves_used: reply.moves_used.slice(0, 8) };
 }
 

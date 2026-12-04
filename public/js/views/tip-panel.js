@@ -10,7 +10,7 @@
 //
 // Pure markup: friends.js decides when each piece is shown and wires the buttons.
 
-import { tipLabel, tipStyle, tipColor, isPerfect, isGold, markText, KIND_LABEL, MAX_EDITS } from '../tips.js';
+import { tipLabel, tipStyle, tipColor, isPerfect, isGold, markText, KIND_LABEL, LANG_LABEL, MAX_EDITS } from '../tips.js';
 import { esc, frPlain, icon, playBtn } from '../ui.js';
 import { ago } from './social-feed.js';
 
@@ -27,7 +27,7 @@ export const bubbleTone = (m) => {
 
 const label = (m, open) => {
   const fb = m.coach?.feedback;
-  const what = fb ? `Language tip: ${fb.pct}% correct (${tipColor(fb.pct).name})` : 'This message was edited';
+  const what = !fb ? 'This message was edited' : fb.pct == null ? `Language tip: ${LANG_LABEL[fb.language] || 'not in French'}, not graded` : `Language tip: ${fb.pct}% correct (${tipColor(fb.pct).name})`;
   return `${what}. ${open ? 'Hide' : 'Show'} details`;
 };
 
@@ -49,7 +49,7 @@ function originalHtml(m) {
   return `<div class="tip-orig">
     <span class="tip-k">Edited ${esc(ago(e.at))}${times}. The original:</span>
     <p class="tip-orig-text" lang="fr">${text}</p>
-    ${was ? `<small>${was.pct}% correct at first${was.issues.length ? `: ${was.issues.map((i) => `${esc(i.wrong)} → ${esc(i.fix || '…')}`).join(', ')}` : ''}</small>` : ''}
+    ${was ? `<small>${was.pct == null ? 'Not in French at first' : `${was.pct}% correct at first`}${was.issues.length ? `: ${was.issues.map((i) => `${esc(i.wrong)} → ${esc(i.fix || '…')}`).join(', ')}` : ''}</small>` : ''}
   </div>`;
 }
 
@@ -62,14 +62,21 @@ export function tipPanelHtml(m, { editing = false } = {}) {
   if (fb) {
     // Four clear blocks, each with its own heading: the score, the fixes, the coach's note, and a
     // more natural (or upgraded) way to say it.
-    html += `<div class="tip-head"><div class="tip-score"><b>${fb.pct}%</b><span>correct · ${esc(tipLabel(fb.pct))}</span></div>
-      <div class="tip-meter" role="img" aria-label="${fb.pct}% correct"><i style="width:${fb.pct}%"></i></div></div>`;
-    if (isPerfect(fb.pct) && m.mine && (m.coach.why || []).some((w) => /perfect/.test(w))) html += `<p class="tip-bonus">${icon('sparkle')}<span>Perfect message: bonus XP earned</span></p>`;
-    if (fb.issues.length) html += `<section class="tip-sec"><h4 class="tip-k">${fb.issues.length === 1 ? 'One fix' : `${fb.issues.length} fixes`}</h4><ul class="tip-issues">${fb.issues.map(issueHtml).join('')}</ul></section>`;
-    if (fb.note) html += `<section class="tip-sec"><h4 class="tip-k">Coach’s note</h4><p class="tip-note">${esc(fb.note)}</p></section>`;
-    if (fb.natural && fb.verdict !== 'great') html += `<section class="tip-sec tip-natural"><h4 class="tip-k">More natural</h4><span class="tip-nat-acts">${playBtn(fb.natural)}${saveBtn(m, 'natural')}</span><span class="tip-nat-text" lang="fr">${frPlain(fb.natural)}</span></section>`;
-    const up = m.coach.upgrade;
-    if (up?.better) html += `<section class="tip-sec tip-natural"><h4 class="tip-k">Upgrade</h4><span class="tip-nat-acts">${saveBtn(m, 'upgrade')}</span><span class="tip-nat-text" lang="fr">${up.plain ? `<s>${frPlain(up.plain)}</s> → ` : ''}<b>${frPlain(up.better)}</b>${up.why ? `<small>${esc(up.why)}</small>` : ''}</span></section>`;
+    if (fb.pct == null) {
+      // Not in French: no score. Show how to say it in French instead.
+      html += `<div class="tip-head tip-unscored"><div class="tip-score"><b>${esc(tipLabel(null))}</b><span>${esc(LANG_LABEL[fb.language] || 'This isn’t in French')}</span></div></div>`;
+      if (fb.natural) html += `<section class="tip-sec tip-natural"><h4 class="tip-k">In French</h4><span class="tip-nat-acts">${playBtn(fb.natural)}${saveBtn(m, 'natural')}</span><span class="tip-nat-text" lang="fr">${frPlain(fb.natural)}</span></section>`;
+      if (fb.note) html += `<section class="tip-sec"><h4 class="tip-k">Coach’s note</h4><p class="tip-note">${esc(fb.note)}</p></section>`;
+    } else {
+      html += `<div class="tip-head"><div class="tip-score"><b>${fb.pct}%</b><span>correct · ${esc(tipLabel(fb.pct))}${fb.language === 'mixed' ? ' · part English' : ''}</span></div>
+        <div class="tip-meter" role="img" aria-label="${fb.pct}% correct"><i style="width:${fb.pct}%"></i></div></div>`;
+      if (isPerfect(fb.pct) && m.mine && (m.coach.why || []).some((w) => /perfect/.test(w))) html += `<p class="tip-bonus">${icon('sparkle')}<span>Perfect message: bonus XP earned</span></p>`;
+      if (fb.issues.length) html += `<section class="tip-sec"><h4 class="tip-k">${fb.issues.length === 1 ? 'One fix' : `${fb.issues.length} fixes`}</h4><ul class="tip-issues">${fb.issues.map(issueHtml).join('')}</ul></section>`;
+      if (fb.note) html += `<section class="tip-sec"><h4 class="tip-k">Coach’s note</h4><p class="tip-note">${esc(fb.note)}</p></section>`;
+      if (fb.natural && fb.verdict !== 'great') html += `<section class="tip-sec tip-natural"><h4 class="tip-k">More natural</h4><span class="tip-nat-acts">${playBtn(fb.natural)}${saveBtn(m, 'natural')}</span><span class="tip-nat-text" lang="fr">${frPlain(fb.natural)}</span></section>`;
+      const up = m.coach.upgrade;
+      if (up?.better) html += `<section class="tip-sec tip-natural"><h4 class="tip-k">Upgrade</h4><span class="tip-nat-acts">${saveBtn(m, 'upgrade')}</span><span class="tip-nat-text" lang="fr">${up.plain ? `<s>${frPlain(up.plain)}</s> → ` : ''}<b>${frPlain(up.better)}</b>${up.why ? `<small>${esc(up.why)}</small>` : ''}</span></section>`;
+    }
   }
   if (m.edited) html += originalHtml(m);
   const canRewrite = m.mine && !m.pending && !m.noRewrite && (m.edited?.count || 0) < MAX_EDITS;

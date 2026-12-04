@@ -14,6 +14,12 @@ export const MAX_ISSUES = 4;
 export const MAX_EDITS = 5; // times one message can be rewritten (each is coached again)
 export const ISSUE_KINDS = ['grammar', 'vocabulary', 'spelling', 'tone', 'english'];
 export const KIND_LABEL = { grammar: 'Grammar', vocabulary: 'Word choice', spelling: 'Spelling', tone: 'Tone', english: 'In English' };
+// What language the message was written in. "english" and "other" aren't graded at all: the tip
+// shows how to say it in French instead of a percentage. "mixed" is graded, with the non-French
+// words counted as the parts to fix.
+export const LANGS = ['french', 'mixed', 'english', 'other'];
+const UNGRADED = new Set(['english', 'other']);
+export const isUngraded = (fb) => UNGRADED.has(fb?.language);
 
 const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
 const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -41,9 +47,79 @@ export function cleanIssues(list) {
 }
 
 // The coach's feedback as it is stored with a message.
+// `language` is only kept when it isn't French, so older notes keep their shape.
 export function cleanFeedback(fb) {
-  const verdict = ['great', 'ok', 'fix'].includes(fb?.verdict) ? fb.verdict : 'ok';
-  return { verdict, natural: clip(fb?.natural, 300), note: clip(fb?.note, 300), issues: verdict === 'great' ? [] : cleanIssues(fb?.issues) };
+  const language = LANGS.includes(fb?.language) ? fb.language : 'french';
+  let verdict = ['great', 'ok', 'fix'].includes(fb?.verdict) ? fb.verdict : 'ok';
+  if (UNGRADED.has(language)) verdict = 'fix'; // never "perfect", never quality XP
+  else if (language === 'mixed' && verdict === 'great') verdict = 'ok';
+  const out = { verdict, natural: clip(fb?.natural, 300), note: clip(fb?.note, 300), issues: verdict === 'great' || UNGRADED.has(language) ? [] : cleanIssues(fb?.issues) };
+  if (language !== 'french') out.language = language;
+  return out;
+}
+
+// --- Texting French ---------------------------------------------------------------------------------
+
+// Texting abbreviations and spoken contractions, and what they stand for. A "mistake" whose fix only
+// spells one of these out (mnt → maintenant, chais pas → je ne sais pas, t'es → tu es, y a → il y a)
+// is not a mistake between people texting, so it is dropped. The coach is told the same; this catches
+// it when it forgets. Keys are words with accents off and apostrophes split (p'tit → p + tit).
+export const TEXTING = {
+  mnt: 'maintenant', mtn: 'maintenant', maint: 'maintenant', bcp: 'beaucoup', stp: "s'il te plait", svp: "s'il vous plait",
+  tkt: "t'inquiete pas", tqt: "t'inquiete pas", jsp: 'je sais pas', chais: 'je sais', chui: 'je suis', chuis: 'je suis', jsuis: 'je suis',
+  jsais: 'je sais', jvais: 'je vais', jte: 'je te', jme: 'je me', jtm: "je t'aime", ya: 'il y a', yen: 'il y en', pk: 'pourquoi', pq: 'pourquoi', pkoi: 'pourquoi',
+  pcq: 'parce que', pck: 'parce que', psk: 'parce que', prcq: 'parce que', dsl: 'desole desolee', slt: 'salut', cc: 'coucou', bjr: 'bonjour',
+  bsr: 'bonsoir', auj: "aujourd'hui", ajd: "aujourd'hui", qqch: 'quelque chose', qqn: "quelqu'un", qq: 'quelque quelques', tt: 'tout tous toute toutes',
+  tjrs: 'toujours', tjr: 'toujours', tlm: 'tout le monde', ds: 'dans', ms: 'mais', vs: 'vous', ns: 'nous', pr: 'pour', qd: 'quand', dc: 'donc',
+  rdv: 'rendez-vous', cv: 'ca va', dac: "d'accord", dacc: "d'accord", ouais: 'oui', ouai: 'oui', nan: 'non', ptit: 'petit', ptite: 'petite',
+  tit: 'petit', tite: 'petite', bb: 'bebe', ct: "c'etait", koi: 'quoi', ki: 'qui', kan: 'quand', c: 'ce cest c est', j: 'je', t: 'tu', m: 'me moi', s: 'se', p: '',
+  ok: "d'accord", oki: "d'accord", mdr: '', ptdr: '', lol: '', xd: '',
+};
+const words = (s) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const FILLERS = new Set(['ne', 'n']); // a dropped "ne" is spoken French
+
+// Does this "fix" only spell out texting French (or put back a dropped "ne", or "il" in "y a")?
+export function isTextingOnly(issue) {
+  if (!issue || issue.kind === 'tone' || issue.kind === 'english') return false; // the wrong register is a real note
+  const wrong = words(issue.wrong);
+  const fix = words(issue.fix);
+  if (!wrong.length) return false;
+  const expand = (w) => (TEXTING[w] != null ? words(TEXTING[w]) : []);
+  const allowed = new Set([...wrong, ...wrong.flatMap(expand), ...FILLERS]);
+  if (wrong.some((w) => ['y', 'ya', 'faut', 'yen'].includes(w))) allowed.add('il');
+  if (!fix.every((w) => allowed.has(w))) return false; // the fix adds something new: a real correction
+  // …and every word they wrote is still there, as itself or spelled out.
+  const has = new Set(fix);
+  return wrong.every((w) => has.has(w) || expand(w).some((x) => has.has(x)) || TEXTING[w] === '') && fold(issue.wrong).replace(/\s+/g, ' ') !== fold(issue.fix).replace(/\s+/g, ' ');
+}
+
+// --- Not French at all -------------------------------------------------------------------------------
+
+// Common English words that aren't also French words (so not "a", "on", "me", "son", "but"…).
+const EN = new Set('the and you your yours i im i\'m is are was were what why how when where who would wouldn could couldn should shouldn they them their it its to of in with have has had been be being so already do does did don doesn didn can can\'t will won that this these those my we our not if for there about just like know think want going go really very because but yes no okay thanks thank please sorry ve ll re d isn aren wasn weren haven hasn hadn me him her his she he from at by an or as all any some more most much many other than then also only even still too here now out up down over again'.split(' ').filter((w) => !['me', 'an', 'as', 'but', 'more', 'or', 'on', 'he', 'd', 've', 'll', 're', 'i'].includes(w)));
+const FR = new Set("je j tu il elle on nous vous ils elles le la les l un une des du de d et est c ce ca cest que qui qu pas ne n sa son mon ma mes ton ta tes en dans pour avec sur mais ou oui non tres bien moi toi suis es ai as sont etre avoir fait faire aller vais vas va au aux se s me m te t y quoi comment pourquoi quand aussi alors donc bon ben bah merci salut coucou mdr".split(' '));
+
+// 'english' when a message is plainly written in English, else null. Only a clear case: three or
+// more English words and next to no French.
+export function looksEnglish(text) {
+  const w = words(text);
+  if (w.length < 3) return null;
+  const en = w.filter((x) => EN.has(x)).length;
+  const fr = w.filter((x) => FR.has(x)).length;
+  return en >= 3 && en >= 3 * fr && en / w.length >= 0.3 ? 'english' : null;
+}
+
+// The coach's feedback on a message, settled before it is stored: texting French isn't a mistake
+// (and a message whose only "mistakes" were texting French is perfect), a message in English isn't
+// graded, and only mistakes that really are in the message are kept (without their places).
+export function settleFeedback(text, raw) {
+  const all = cleanIssues(raw?.issues);
+  const kept = all.filter((i) => !isTextingOnly(i));
+  let fb = cleanFeedback({ ...raw, issues: kept });
+  if (!isUngraded(fb) && looksEnglish(text)) fb = cleanFeedback({ ...fb, language: 'english' });
+  if (all.length && !kept.length && !fb.language && fb.verdict !== 'great') fb = cleanFeedback({ ...fb, verdict: 'great', natural: '' });
+  fb.issues = locateIssues(text, fb.issues).map(({ start, end, ...issue }) => issue);
+  return fb;
 }
 
 // --- Where the mistakes are -------------------------------------------------------------------------
@@ -84,28 +160,38 @@ const VERDICT_FLOOR = { great: 100, ok: 70, fix: 0 }; // "understandable" never 
 const NO_DETAIL = { great: 100, ok: 90, fix: 60 }; // a verdict with no located mistakes (older messages too)
 
 // { pct, issues } for a message and the coach's feedback on it. pct is 0–100.
+const MIXED_CAP = 90; // some of it wasn't French: never "nearly perfect"
+
+// { pct, issues } for a message and the coach's feedback on it. pct is 0–100, or null when the
+// message isn't in French (nothing to grade).
 export function gradeText(text, feedback) {
   const fb = cleanFeedback(feedback);
+  if (isUngraded(fb)) return { pct: null, issues: [] };
   if (fb.verdict === 'great') return { pct: 100, issues: [] };
+  const cap = Math.min(VERDICT_CAP[fb.verdict], fb.language === 'mixed' ? MIXED_CAP : 100);
   const issues = locateIssues(text, fb.issues);
-  if (!issues.length) return { pct: NO_DETAIL[fb.verdict], issues };
+  if (!issues.length) return { pct: Math.min(cap, NO_DETAIL[fb.verdict]), issues };
   const words = [...String(text).matchAll(WORD)];
-  if (!words.length) return { pct: NO_DETAIL[fb.verdict], issues };
+  if (!words.length) return { pct: Math.min(cap, NO_DETAIL[fb.verdict]), issues };
   const wrong = words.filter((w) => issues.some((i) => w.index < i.end && w.index + w[0].length > i.start)).length;
   const pct = Math.round(100 * (1 - wrong / words.length));
-  return { pct: Math.max(VERDICT_FLOOR[fb.verdict], Math.min(VERDICT_CAP[fb.verdict], pct)), issues };
+  return { pct: Math.max(Math.min(cap, VERDICT_FLOOR[fb.verdict]), Math.min(cap, pct)), issues };
 }
 
-// What a viewer is shown about a message: the notes, the places, and the percentage.
+// What a viewer is shown about a message: the notes, the places, and the percentage. Notes stored
+// before the coach told languages apart are checked here too, so an English message never shows
+// as "100% Spot on".
 export function presentFeedback(text, feedback) {
   if (!feedback) return null;
-  const fb = cleanFeedback(feedback);
+  let fb = cleanFeedback(feedback);
+  if (!isUngraded(fb) && looksEnglish(text)) fb = cleanFeedback({ ...fb, language: 'english' });
   const { pct, issues } = gradeText(text, fb);
-  return { verdict: fb.verdict, natural: fb.natural, note: fb.note, pct, issues };
+  return { verdict: fb.verdict, natural: fb.natural, note: fb.note, pct, issues, ...(fb.language ? { language: fb.language } : {}) };
 }
 
-// Short words for a percentage.
-export const tipLabel = (pct) => (pct >= 98 ? 'Spot on' : pct >= 90 ? 'Nearly there' : pct >= 70 ? 'A few fixes' : pct >= 40 ? 'Worth a rewrite' : 'Needs another go');
+// Short words for a percentage (null: not in French, so not graded).
+export const tipLabel = (pct) => (pct == null ? 'Not graded' : pct >= 98 ? 'Spot on' : pct >= 90 ? 'Nearly there' : pct >= 70 ? 'A few fixes' : pct >= 40 ? 'Worth a rewrite' : 'Needs another go');
+export const LANG_LABEL = { english: 'You wrote this in English', other: 'This isn’t in French', mixed: 'Part of it isn’t French' };
 
 // --- The bubble -------------------------------------------------------------------------------------
 
