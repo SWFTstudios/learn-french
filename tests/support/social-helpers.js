@@ -63,8 +63,8 @@ export async function fakeClaude(reply, { delay = 0 } = {}) {
 }
 
 // A coach answer, with the parts a test doesn't care about filled in.
-export const coachAnswer = ({ verdict = 'great', natural = '', note = '', issues = [], moves = [], upgrade } = {}) => ({
-  feedback: { verdict, natural, note, issues },
+export const coachAnswer = ({ verdict = 'great', natural = '', note = '', issues = [], moves = [], upgrade, language } = {}) => ({
+  feedback: { verdict, natural, note, issues, ...(language ? { language } : {}) },
   moves_used: moves,
   upgrade: upgrade || { plain: '', better: '', why: '' },
   evidence: [],
