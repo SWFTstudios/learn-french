@@ -32,7 +32,7 @@ import { renderColorways } from './views/colorways.js';
 import { renderBadges, watchBadges } from './views/badges.js';
 import { metrics } from './badges.js';
 import { applyTheme, bindAppearance } from './appearance.js';
-import { maybeShowNews } from './whatsnew.js';
+import { maybeShowNews, newsBannerHtml, bindNews, renderNews, hasUnreadNews, refreshNewsMarks } from './whatsnew.js';
 import { bindSwipeNav } from './swipe-nav.js';
 import { reduced as reducedMotion } from './anim.js';
 import { applyFreezes, balance } from './rewards.js';
@@ -89,13 +89,13 @@ function shell(active, content, { wide = false, bare = false } = {}) {
   <aside class="sidebar">
     ${BRAND}
     <nav class="side-nav" aria-label="Main">${nav}</nav>
-    <a href="#/account" class="side-account${active === 'account' || active === 'settings' ? ' active' : ''}">${icon('user')}<span>Account &amp; settings</span></a>
+    <a href="#/account" class="side-account${active === 'account' || active === 'settings' ? ' active' : ''}${hasUnreadNews(state) ? ' has-news' : ''}">${icon('user')}<span>Account &amp; settings</span></a>
   </aside>
   <header class="topbar">
     ${BRAND}
     <div class="topbar-right">
       <button type="button" class="streak" data-act="streak" aria-label="${s}-day streak: open the calendar">${icon('flame')}<span>${s}</span></button>
-      <a href="#/account" class="me-btn" aria-label="Account and settings">${me ? `<b>${esc(me)}</b>` : icon('user')}</a>
+      <a href="#/account" class="me-btn${hasUnreadNews(state) ? ' has-news' : ''}" aria-label="Account and settings${hasUnreadNews(state) ? ', new updates' : ''}">${me ? `<b>${esc(me)}</b>` : icon('user')}</a>
     </div>
   </header>
   <main class="main${wide ? ' wide' : ''}"><div class="page">${content}</div></main>
@@ -203,6 +203,7 @@ function renderToday() {
     </div>
     <button type="button" class="streak big" data-act="streak" aria-label="${streak()}-day streak: open the calendar">${icon('flame')}<span><span data-count="${streak()}">${streak()}</span> day streak</span></button>
   </section>
+  ${newsBannerHtml()}
 
   <div class="today-top">
     <a href="#/sprint" class="hero hero-today sprint-hero">
@@ -827,6 +828,7 @@ export function route() {
   else if (a === 'badges') ({ html, bind } = renderBadges()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else if (a === 'about') ({ html, bind } = renderAbout()), (active = 'account');
+  else if (a === 'news') ({ html, bind } = renderNews()), (active = 'account');
   else html = notFound();
 
   if (!html) html = notFound();
@@ -849,13 +851,14 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', colorways: 'Colorways', badges: 'Badges', about: 'About' };
+const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', news: 'What’s new', colorways: 'Colorways', badges: 'Badges', about: 'About' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 if (applyFreezes(state)) save(); // a missed day is covered by a streak freeze you hold
 bindAppearance();
 watchBadges();
 maybeShowNews();
+bindNews();
 bindSwipeNav(app, { reduced: reducedMotion });
 
 window.addEventListener('hashchange', route);
@@ -883,6 +886,7 @@ document.addEventListener('focusin', (e) => isField(e.target) && document.docume
 document.addEventListener('focusout', (e) => isField(e.target) && setTimeout(() => !isField(document.activeElement) && document.documentElement.classList.remove('kb-open'), 50));
 onChange(() => {
   applyTheme(); // covers Import backup and Reset too
+  refreshNewsMarks(); // a synced device may have read the latest news already
   const s = document.querySelector('.topbar .streak');
   if (s) s.innerHTML = `${icon('flame')}<span>${streak()}</span>`;
 });
