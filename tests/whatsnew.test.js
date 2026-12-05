@@ -31,7 +31,7 @@ test('what has been seen and read syncs across devices', () => {
 });
 
 test('every release is complete, and its walkthrough opens real pages and ends on where updates live', () => {
-  const routes = ['#/', '#/colorways', '#/badges', '#/rewards', '#/chat', '#/settings', '#/library/mine', '#/account'];
+  const routes = /^#\/(colorways|badges|rewards|chat|settings|library\/mine|account|coach\/chat\/[a-z-]+)?$/;
   const ids = new Set();
   for (const r of RELEASES) {
     assert.ok(r.id && r.date && r.title && r.items.length && r.steps.length, r.id);
@@ -40,11 +40,12 @@ test('every release is complete, and its walkthrough opens real pages and ends o
     const steps = tourSteps(r);
     assert.ok(steps[0].intro && steps[0].items.length);
     for (const s of steps.slice(1)) {
-      assert.ok(routes.includes(s.route), s.route);
+      const r = typeof s.route === 'function' ? s.route() : s.route;
+      assert.match(r, routes);
       assert.ok(s.title && s.body);
     }
     assert.equal(steps.filter((s) => s.last).length, 1);
-    assert.ok(steps.at(-1).last && steps.at(-1).spot);
+    assert.ok(steps.at(-1).last && steps.at(-1).spot?.length);
   }
   assert.equal(LATEST, RELEASES[0]);
   assert.match(tourSteps(LATEST, { fresh: true })[0].title, /new things since your last visit/);

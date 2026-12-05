@@ -2925,8 +2925,6 @@ main { touch-action: pan-y pinch-zoom; }
 .me-btn.has-news::after, .side-account.has-news::after { content: ''; position: absolute; top: 0; right: 0; width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--acc)); box-shadow: 0 0 0 2.5px var(--bg, #0b0b10); }
 .side-account.has-news::after { top: 12px; right: 14px; }
 .wn-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: rgb(var(--acc)); vertical-align: middle; }
-.wn-spot { z-index: 81; box-shadow: 0 0 0 3px var(--bg, #0b0b10), 0 0 0 5px rgb(var(--acc)), 0 0 28px 6px rgb(var(--acc) / 0.5) !important; animation: wn-pulse 1.8s ease-in-out infinite; }
-@keyframes wn-pulse { 50% { box-shadow: 0 0 0 3px var(--bg, #0b0b10), 0 0 0 7px rgb(var(--acc) / 0.7), 0 0 36px 10px rgb(var(--acc) / 0.35); } }
 
 .wn-releases { display: flex; flex-direction: column; gap: 16px; }
 .wn-release { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 24px; }
@@ -2935,7 +2933,7 @@ main { touch-action: pan-y pinch-zoom; }
 .wn-new { padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.03em; color: #0b0b10; background: color-mix(in srgb, rgb(var(--acc)) 45%, #fff); }
 .wn-release h2 { margin: 0; font-size: 1.3rem; letter-spacing: -0.015em; }
 .wn-release .btn { align-self: flex-start; min-height: 44px; }
-@media (prefers-reduced-motion: reduce) { .wn-spot { animation: none; } .wn-card .wn-items { transition: none; } }
+
 /* --- Report an issue (public/js/report.js) and the team's review page (views/admin.js) --- */
 .sel-report { gap: 5px; padding: 8px 14px 8px 11px; background: var(--surface); color: var(--ink); box-shadow: 0 10px 24px -10px rgba(14, 15, 20, 0.35), inset 0 0 0 1px var(--line-2); }
 .report-form { display: flex; flex-direction: column; gap: 14px; }
@@ -2963,3 +2961,34 @@ main { touch-action: pan-y pinch-zoom; }
 .report-facts dt { color: var(--muted); }
 .report-facts dd { margin: 0; overflow-wrap: anywhere; }
 .report-status span { font-family: var(--ui); font-size: 0.8rem; padding: 10px 2px; }
+
+/* The walkthrough's spotlight: a ring around the real control, the rest of the page dimmed. Taps go through. */
+.wn-hole { position: fixed; z-index: 79; pointer-events: none; opacity: 0; box-shadow: 0 0 0 200vmax rgb(4 4 8 / 0.5), inset 0 0 0 2px rgb(var(--acc)), 0 0 30px 4px rgb(var(--acc) / 0.45); transition: opacity 0.3s, left 0.45s var(--spring), top 0.45s var(--spring), width 0.45s var(--spring), height 0.45s var(--spring); }
+.wn-hole.on { opacity: 1; animation: wn-ring 2s ease-in-out infinite; }
+@keyframes wn-ring { 50% { box-shadow: 0 0 0 200vmax rgb(4 4 8 / 0.5), inset 0 0 0 2px rgb(var(--acc)), 0 0 44px 10px rgb(var(--acc) / 0.3); } }
+.wn-card.top { bottom: auto; top: calc(16px + env(safe-area-inset-top)); transform: translate(-50%, calc(-100% - 60px)); }
+.wn-card.top.show { transform: translate(-50%, 0); }
+
+/* Little scenes inside the card */
+.wn-demo { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding: 14px; border-radius: 18px; background: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.wn-bub { align-self: flex-end; max-width: 86%; padding: 8px 13px; border-radius: 18px 18px 6px 18px; font-size: 0.95rem; background: linear-gradient(135deg, rgb(var(--acc) / 0.34), rgb(var(--acc2) / 0.2)); }
+.wn-bub.en { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.wn-casual { text-decoration: underline dotted var(--wc-casual) 2px; text-underline-offset: 0.28em; }
+.wn-score { align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 4px; font-size: 0.8rem; font-weight: 700; color: var(--muted); opacity: 0; animation: wn-in 0.4s var(--spring) forwards; animation-delay: 1.5s; }
+.wn-score.ok { color: var(--wc-agree); animation-delay: 0.6s; }
+.wn-score .ic { width: 14px; height: 14px; }
+.wn-colors b { font-weight: inherit; }
+.wn-colors b i { font-style: normal; font-weight: 700; transition: color 0.4s; }
+.wn-colors .v i { color: var(--wc-verb); animation: wn-glow 0.5s 0.5s both; }
+.wn-colors .a i { color: var(--wc-agree); animation: wn-glow 0.5s 1.1s both; }
+.wn-colors .wn-casual { animation: wn-under 0.5s 1.7s both; }
+.wn-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 0.8rem; color: var(--muted); }
+.wn-legend span { display: inline-flex; align-items: center; gap: 5px; }
+@keyframes wn-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes wn-glow { from { color: inherit; } }
+@keyframes wn-under { from { text-decoration-color: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .wn-hole, .wn-hole.on, .wn-score, .wn-colors i, .wn-colors .wn-casual { animation: none; transition: none; }
+  .wn-score { opacity: 1; }
+  .wn-card .wn-items { transition: none; }
+}
