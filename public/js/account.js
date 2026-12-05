@@ -17,6 +17,7 @@ export const account = {
   entitlement: null,
   usage: null,
   profile: null,
+  billing: null, // { on, prices: { month, year, currency } } for Parlons Pro
   syncing: false,
   lastSync: null,
   error: null,
@@ -66,6 +67,10 @@ const ERRORS = {
   network: 'You’re offline. Connect to the internet to do this.',
   off: 'Accounts aren’t switched on yet.',
   conflict: 'Something changed while syncing. Try again.',
+  billing: 'Payments aren’t reachable just now. Please try again in a minute.',
+  'billing-off': 'Parlons Pro isn’t available yet.',
+  'already-pro': 'You already have Parlons Pro. Manage it from your account.',
+  'no-billing': 'There’s no subscription on this account yet.',
 };
 export const accountError = (err) => (err instanceof ApiError ? ERRORS[err.code] || 'Something went wrong. Please try again.' : 'Something went wrong. Please try again.');
 
@@ -73,7 +78,7 @@ export const accountError = (err) => (err instanceof ApiError ? ERRORS[err.code]
 
 function cache() {
   try {
-    if (account.user) localStorage.setItem(CACHE_KEY, JSON.stringify({ user: account.user, entitlement: account.entitlement, usage: account.usage, lastSync: account.lastSync }));
+    if (account.user) localStorage.setItem(CACHE_KEY, JSON.stringify({ user: account.user, entitlement: account.entitlement, usage: account.usage, billing: account.billing, lastSync: account.lastSync }));
     else localStorage.removeItem(CACHE_KEY);
   } catch {
     /* private mode: fine */
@@ -85,6 +90,7 @@ function applyMe(data) {
   account.entitlement = data.entitlement || null;
   account.usage = data.usage || null;
   account.profile = data.profile || null;
+  if (data.billing) account.billing = data.billing;
   if (data.profile?.last_sync_at) account.lastSync = Math.max(account.lastSync || 0, data.profile.last_sync_at);
 }
 
@@ -284,5 +290,15 @@ function stopSync() {
 }
 
 // Email notification settings (src/notify.js).
+// Parlons Pro: Stripe hosts the payment page and the page to manage or cancel; we only send the learner there.
+export async function startCheckout(interval) {
+  const { url } = await api('/api/billing/checkout', { body: { interval } });
+  location.assign(url);
+}
+export async function openBillingPortal() {
+  const { url } = await api('/api/billing/portal', { body: {} });
+  location.assign(url);
+}
+
 export const loadNotify = () => api('/api/notify', { method: 'GET' });
 export const saveNotify = (body) => api('/api/notify', { method: 'PATCH', body });

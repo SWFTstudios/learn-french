@@ -23,13 +23,16 @@ export const sessionCookie = (token, url) =>
 export const clearCookie = (url) => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${url.protocol === 'https:' ? '; Secure' : ''}`;
 
 const USER_COLUMNS = 'u.id, u.email, u.email_verified, u.created_at, u.verified_at, u.trial_ends_at, u.plan, u.paid_until, u.credit_micros';
+// Billing columns arrive with migration 0011; until it is applied, sign-in still works without them.
+const BILLING_COLUMNS = ', u.stripe_customer_id, u.subscription_status, u.cancel_at_period_end, u.free_until';
 
 export async function getSessionUser(env, request, now = Date.now()) {
   if (!env.DB) return null;
   const token = getCookie(request, COOKIE);
   if (!token) return null;
   const id = await sha256Hex(token);
-  const row = await env.DB.prepare(`SELECT s.expires_at, s.last_seen, ${USER_COLUMNS} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`).bind(id).first();
+  const query = (cols) => env.DB.prepare(`SELECT s.expires_at, s.last_seen, ${cols} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`).bind(id).first();
+  const row = await query(USER_COLUMNS + BILLING_COLUMNS).catch(() => query(USER_COLUMNS));
   if (!row || row.expires_at < now) return null;
   if (now - row.last_seen > TOUCH_AFTER) {
     await env.DB.prepare('UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id = ?').bind(now, now + TTL, id).run();

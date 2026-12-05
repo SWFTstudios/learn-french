@@ -257,6 +257,10 @@ The Worker needs a D1 database (`DB`), an R2 bucket (`PROGRESS`) and the Email S
 
 Until the key is set, the coach shows a notice and everything else works.
 
+### Turn on Parlons Pro (Stripe)
+
+After the free trial, the AI features need Parlons Pro ($14.99 a month or $99 a year, set in `wrangler.jsonc`). Apply `migrations/0011_billing.sql`, then `npx wrangler secret put STRIPE_SECRET_KEY` and `npx wrangler secret put STRIPE_WEBHOOK_SECRET`. The webhook endpoint, events and customer-portal setup are in [`docs/pricing.md`](docs/pricing.md). Without the keys the app shows Pro as coming soon.
+
 > The AI is good at natural French but can still make mistakes. Check anything surprising against Reverso Context or a native speaker.
 
 ## Ideas for next

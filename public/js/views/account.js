@@ -2,7 +2,7 @@
 // then see your plan, your sync status and your vocabulary. Accounts are optional: without
 // one, everything except the AI coach still works and your progress stays on this device.
 
-import { account, onAccount, signup, verify, login, resendCode, forgotPassword, resetPassword, logout, deleteAccount, syncNow, accountError, ApiError } from '../account.js';
+import { account, onAccount, signup, verify, login, resendCode, forgotPassword, resetPassword, logout, deleteAccount, syncNow, accountError, ApiError, startCheckout, openBillingPortal, refreshAccount } from '../account.js';
 import { net, onNet } from '../connectivity.js';
 import { state, learnedCount } from '../store.js';
 import { balance } from '../rewards.js';
@@ -79,6 +79,24 @@ function forgotHtml(v) {
 
 // --- Signed-in screen --------------------------------------------------------------------------
 
+const money = (cents) => `$${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
+const day = (ts) => new Date(ts).toLocaleDateString('en', { day: 'numeric', month: 'long' });
+export const PRO_PERKS = ['Unlimited AI conversation partners', 'Corrections and “say it naturally” rewrites', 'Coaching in your friends’ chats', 'Pattern spotter, scenes and the speaking test'];
+
+// The two Parlons Pro options (yearly first), or "coming soon" while billing is switched off.
+export function proOffer() {
+  const b = account.billing;
+  if (!b?.on) return '<p class="hint">Parlons Pro is coming soon.</p>';
+  const { month, year } = b.prices;
+  const save = Math.round((1 - year / (month * 12)) * 100);
+  return `<ul class="pro-perks">${PRO_PERKS.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+    <div class="pro-options">
+      <button class="btn primary" data-act="pro-year">${money(year)} a year <small>${money(Math.round(year / 12))}/month · save ${save}%</small></button>
+      <button class="btn" data-act="pro-month">${money(month)} a month</button>
+    </div>
+    <p class="hint">Secure payment by Stripe. Cancel anytime from this page.</p>`;
+}
+
 function planHtml() {
   const e = account.entitlement;
   if (!e) return '';
@@ -88,17 +106,35 @@ function planHtml() {
     const cap = u?.dailyTrialLimit;
     return `<section class="card plan trial">
       <div class="card-head"><h3>${icon('sparkle')} Free AI trial</h3><span class="chip">${plural(e.trialDaysLeft, 'day')} left</span></div>
-      <p class="muted">The AI coach, rewrites, pattern spotter and speaking test are free during your trial. After it, the AI features pause. Lessons, reviews, dialogues and all your progress stay free.</p>
+      <p class="muted">The AI coach, rewrites, pattern spotter and speaking test are free during your trial. Lessons, reviews, dialogues and all your progress stay free.</p>
       ${cap ? `<div class="meter"><div style="width:${Math.min(100, (used / cap) * 100)}%"></div></div><p class="hint">${used} of ${cap} AI messages used today</p>` : ''}
+      ${account.billing?.on ? `<h4>Keep the AI after your trial</h4><p class="hint">Subscribe now and your first payment waits until the trial ends.</p>${proOffer()}` : ''}
     </section>`;
   }
-  if (e.state === 'ended') {
+  if (e.state === 'ended' || e.state === 'unverified') {
     return `<section class="card plan ended">
-      <div class="card-head"><h3>${icon('sparkle')} Your free AI trial has ended</h3></div>
-      <p class="muted">The AI features are paused. Everything else keeps working, and all your progress and vocabulary stay saved and synced. Paid plans for the AI coach are coming soon.</p>
+      <div class="card-head"><h3>${icon('sparkle')} Parlons Pro</h3></div>
+      <p class="muted">${e.state === 'ended' ? 'Your free AI trial has ended. ' : ''}Everything else keeps working, and your progress stays saved. Pro turns the AI coach on.</p>
+      ${proOffer()}
     </section>`;
   }
-  return `<section class="card plan"><div class="card-head"><h3>${icon('sparkle')} AI coach</h3><span class="chip">${e.state === 'admin' ? 'Admin' : e.state === 'pro' ? 'Pro' : 'Credit'}</span></div><p class="muted">Everything is switched on.</p></section>`;
+  if (e.state === 'pro') {
+    const late = e.subscriptionStatus === 'past_due' ? '<div class="banner">Your last payment didn’t go through. Update your card to keep Pro.</div>' : '';
+    const renew = e.cancelAtPeriodEnd && e.paidUntil ? `Ends around ${day(e.paidUntil)}. You won’t be charged again.` : e.subscriptionStatus === 'trialing' ? 'Your first payment is when your free trial ends.' : 'Renews automatically.';
+    return `<section class="card plan pro">
+      <div class="card-head"><h3>${icon('sparkle')} Parlons Pro</h3><span class="chip">Pro</span></div>
+      ${late}<p class="muted">The AI coach is on. Merci ! ${esc(renew)}</p>
+      ${e.hasBilling ? '<button class="btn sm" data-act="pro-manage">Manage subscription</button>' : ''}
+    </section>`;
+  }
+  if (e.state === 'gift') {
+    return `<section class="card plan gift">
+      <div class="card-head"><h3>${icon('sparkle')} Golden ticket</h3><span class="chip">Free until ${esc(day(e.freeUntil))}</span></div>
+      <p class="muted">You earned free AI time. Keep your streak going!</p>
+      ${account.billing?.on ? proOffer() : ''}
+    </section>`;
+  }
+  return `<section class="card plan"><div class="card-head"><h3>${icon('sparkle')} AI coach</h3><span class="chip">${e.state === 'admin' ? 'Admin' : 'Credit'}</span></div><p class="muted">Everything is switched on.</p></section>`;
 }
 
 function syncText() {
@@ -176,6 +212,13 @@ export function renderAccount() {
     help.addEventListener('click', (e) => e.target.closest('[data-report]') && openReport());
     const offHelp = onAccount(() => (help.isConnected ? (help.innerHTML = helpRows()) : offHelp()));
     const host = root.querySelector('#acct');
+    // Back from Stripe Checkout: Stripe tells our server by webhook a moment later, so look again a few times.
+    const back = new URLSearchParams(location.hash.split('?')[1] || '').get('pro');
+    if (back === 'welcome') {
+      toast('Bienvenue dans Parlons Pro !');
+      [1500, 4000, 9000].forEach((ms) => setTimeout(() => host.isConnected && refreshAccount(), ms));
+    }
+    if (back) history.replaceState(null, '', '#/account');
     const v = { mode: 'signup', step: 'auth', email: '', error: '', busy: false, wait: 0 };
     let tick = null;
 
@@ -311,6 +354,15 @@ export function renderAccount() {
       } else if (act === 'logout') {
         await logout();
         toast('Logged out. Your progress is still on this device.');
+      } else if (act === 'pro-month' || act === 'pro-year' || act === 'pro-manage') {
+        const btn = e.target.closest('button');
+        btn.disabled = true;
+        try {
+          await (act === 'pro-manage' ? openBillingPortal() : startCheckout(act === 'pro-year' ? 'year' : 'month'));
+        } catch (err) {
+          btn.disabled = false;
+          toast(accountError(err));
+        }
       } else if (act === 'export-vocab') exportVocabulary();
       else if (act === 'delete') confirmDelete();
     });

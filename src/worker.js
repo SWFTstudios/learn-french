@@ -16,6 +16,7 @@ import { handleSocial, invitePreview } from './social.js';
 import { handleNotify, sendFriendMessageEmails, sendPracticeReminderEmails } from './notify.js';
 import { coachMessage, replyIdeas } from './peer.js';
 import { handleReports } from './reports.js';
+import { handleBilling, handleWebhook, billingOn, prices } from './billing.js';
 
 const AI_ROUTES = {
   '/api/chat': chatTurn,
@@ -107,7 +108,7 @@ export default {
     const path = url.pathname;
     try {
       if (path === '/api/status') {
-        return json({ ai: !!env.ANTHROPIC_API_KEY, code: !!env.ACCESS_CODE, accounts: !!(env.DB && env.PROGRESS), mail: !!env.EMAIL, trialDays: trialDays(env) });
+        return json({ ai: !!env.ANTHROPIC_API_KEY, code: !!env.ACCESS_CODE, accounts: !!(env.DB && env.PROGRESS), mail: !!env.EMAIL, trialDays: trialDays(env), billing: billingOn(env), prices: prices(env) });
       }
 
       if (path.startsWith('/api/auth/') || path === '/api/me' || path === '/api/sync') {
@@ -122,6 +123,19 @@ export default {
         }
         checkOrigin(request, url);
         return await handleAuth(env, request, url, path.slice('/api/auth/'.length));
+      }
+
+      // Parlons Pro. Stripe's webhook has no cookie or Origin: its signature is what's checked.
+      if (path === '/api/stripe/webhook') {
+        if (!env.DB) throw new HttpError(503, 'off');
+        return await handleWebhook(env, request);
+      }
+      if (path.startsWith('/api/billing/')) {
+        if (!env.DB) throw new HttpError(503, 'off');
+        checkOrigin(request, url);
+        const user = await getSessionUser(env, request);
+        await rateLimit(env.AUTH_LIMITER, user?.id || clientIp(request));
+        return await handleBilling(env, request, url, path, user);
       }
 
       if (path === '/api/notify') {

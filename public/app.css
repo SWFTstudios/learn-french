@@ -1166,6 +1166,14 @@ label.btn { flex-direction: row; align-items: center; justify-content: center; }
 .plan .card-head h3 { display: flex; align-items: center; gap: 8px; }
 .plan .card-head .ic { color: var(--klein); }
 .plan.ended { border-color: color-mix(in srgb, var(--sub) 60%, var(--line)); background: color-mix(in srgb, var(--sub) 14%, var(--surface)); }
+.plan h4 { margin: 14px 0 2px; }
+.pro-perks { list-style: none; padding: 0; margin: 10px 0 14px; display: grid; gap: 6px; }
+.pro-perks li { padding-left: 22px; position: relative; }
+.pro-perks li::before { content: '✓'; position: absolute; left: 2px; color: var(--klein); font-weight: 700; }
+.pro-options { display: grid; gap: 8px; }
+.pro-options .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-block: 12px; }
+.pro-options .btn small { font-size: 0.78em; opacity: 0.85; font-weight: 500; }
+.plan.pro, .plan.gift { border-color: color-mix(in srgb, var(--klein) 45%, var(--line)); }
 .stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 4px; }
 .stat-row > div { display: flex; flex-direction: column; padding: 12px; border-radius: 16px; background: var(--surface-2); min-width: 0; }
 .stat-row strong { font: 650 1.45rem/1.1 var(--display); font-stretch: var(--display-stretch); }

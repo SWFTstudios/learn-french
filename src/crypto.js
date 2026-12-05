@@ -54,3 +54,9 @@ export function randomCode() {
 }
 
 export const newId = () => crypto.randomUUID();
+
+// HMAC-SHA256 as hex (Stripe webhook signatures).
+export async function hmacHex(secret, text) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return toHex(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+}
