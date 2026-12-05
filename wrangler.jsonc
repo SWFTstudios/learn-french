@@ -27,6 +27,8 @@
     // The site's public address, used for links in notification emails. Without it, those emails are not sent.
     "APP_URL": "https://parlons.swftstudios.com",
     "ADMIN_EMAILS": "elombekisala@gmail.com",
+    // Where "Report an issue" emails go (each report is also saved, see #/admin/reports). Empty: the first ADMIN_EMAILS address.
+    "REPORTS_EMAIL": "",
     // Free AI trial, in days from the moment the email is verified. Everything else in the app stays free.
     "TRIAL_DAYS": "3",
     // During the trial, how many AI messages a learner can send per day.
@@ -53,7 +55,9 @@
     { "name": "SOCIAL_LIMITER", "namespace_id": "5104", "simple": { "limit": 120, "period": 60 } },
     // Dictionary lookups per learner (or per IP). Most are answered from the shared library
     // without the AI; one that needs the AI also counts against AI_LIMITER.
-    { "name": "DICT_LIMITER", "namespace_id": "5105", "simple": { "limit": 90, "period": 60 } }
+    { "name": "DICT_LIMITER", "namespace_id": "5105", "simple": { "limit": 90, "period": 60 } },
+    // Issue reports sent per learner (or per IP when signed out).
+    { "name": "REPORT_LIMITER", "namespace_id": "5106", "simple": { "limit": 6, "period": 60 } }
   ],
   // The AI coach needs a Claude API key: `npx wrangler secret put ANTHROPIC_API_KEY`.
   // Protect it with an access code so only you can use it: `npx wrangler secret put ACCESS_CODE`.

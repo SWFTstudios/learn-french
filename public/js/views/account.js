@@ -13,6 +13,8 @@ import { exportVocabulary, importFromFile } from '../data-tools.js';
 import { esc, icon, sheet, toast, plural } from '../ui.js';
 import { aboutLink } from './about.js';
 import { startTour } from '../whatsnew.js';
+import { openReport } from '../report.js';
+import { isAdminAccount } from './admin.js';
 
 const ago = (ts) => {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -143,6 +145,10 @@ const vocabToolsHtml = () => `<div class="row-actions">
   </div>
   <p class="hint">Bring words from a spreadsheet, an Anki export or a text file (one word or phrase per line). We’ll add them to your vocabulary and suggest a starting level.</p>`;
 
+// Tell us about a problem; the team also gets its review page here.
+const helpRows = () => `<button type="button" class="group-row" data-report><span>Report an issue</span><span class="muted">Bugs and ideas</span>${icon('next', 'chev')}</button>
+    ${isAdminAccount() ? `<a href="#/admin/reports" class="group-row"><span>Issue reports</span><span class="muted">For the team</span>${icon('next', 'chev')}</a>` : ''}`;
+
 // --- Page ----------------------------------------------------------------------------------------
 
 export function renderAccount() {
@@ -160,12 +166,16 @@ export function renderAccount() {
     <button type="button" class="group-row" data-act="tour"><span>How Parlons works</span>${icon('next', 'chev')}</button>
     <a href="#/settings" class="group-row"><span>All settings</span><span class="muted">Voice, speed, backup</span>${icon('next', 'chev')}</a>
   </div>
+  <div class="glass group" id="helpGroup">${helpRows()}</div>
   <h2 class="section-title">Account</h2>
   <div id="acct"></div>
   ${aboutLink()}`;
 
   const bind = (root) => {
     root.querySelector('[data-tour]')?.addEventListener('click', () => startTour());
+    const help = root.querySelector('#helpGroup');
+    help.addEventListener('click', (e) => e.target.closest('[data-report]') && openReport());
+    const offHelp = onAccount(() => (help.isConnected ? (help.innerHTML = helpRows()) : offHelp()));
     const host = root.querySelector('#acct');
     const v = { mode: 'signup', step: 'auth', email: '', error: '', busy: false, wait: 0 };
     let tick = null;
