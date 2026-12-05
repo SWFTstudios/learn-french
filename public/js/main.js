@@ -919,8 +919,9 @@ loadAccount().finally(() => {
 
 // An AI request was refused for an account reason: say why, and what to do.
 const GATES = {
-  login: ['Create a free account to use the AI coach', 'The AI coach is free to try for a few days once you have an account. It takes a minute, and your progress is saved.', '<a class="btn primary" href="#/account" data-close>Create account</a>'],
-  'trial-ended': ['Your free AI trial has ended', 'The AI coach is paused. Lessons, reviews, dialogues and all your progress keep working and stay free. Paid plans are coming soon.', '<button class="btn" data-close>Got it</button>'],
+  login: ['Create a free account to use the AI coach', 'The AI coach is free for 7 days once you have an account. It takes a minute, and your progress is saved.', '<a class="btn primary" href="#/account" data-close>Create account</a>'],
+  'trial-ended': ['Your free AI trial has ended', 'Parlons Pro keeps your AI conversation partners, corrections and rewrites going. Lessons, reviews, dialogues and all your progress stay free either way.', '<a class="btn primary" href="#/account" data-close>See Parlons Pro</a><button class="btn" data-close>Not now</button>'],
+  'monthly-limit': ['You’ve reached this month’s fair-use limit', 'You’ve used a lot of AI this month, which is great. It switches back on on the 1st. Everything else keeps working.', '<button class="btn" data-close>Got it</button>'],
   'daily-limit': ['That’s today’s limit for the free trial', 'Your AI messages reset tomorrow. Everything else in the app is still available.', '<button class="btn" data-close>Got it</button>'],
   budget: ['The AI coach is resting for today', 'It has reached its daily limit. Please try again tomorrow. Everything else in the app still works.', '<button class="btn" data-close>Got it</button>'],
 };

@@ -56,7 +56,7 @@ test('sign-up emails a code; the right code verifies the account, starts the tri
   const body = await ok.json();
   assert.equal(body.user.email, 'ada@example.com');
   assert.equal(body.entitlement.state, 'trial');
-  assert.equal(body.entitlement.trialDaysLeft, 3);
+  assert.equal(body.entitlement.trialDaysLeft, 7, 'a 7-day trial by default');
   const cookie = cookieFrom(ok);
   assert.match(ok.headers.get('Set-Cookie'), /HttpOnly; SameSite=Lax/);
   assert.match(ok.headers.get('Set-Cookie'), /Secure/);
@@ -190,7 +190,7 @@ test('the trial starts at verification, not sign-up, and only once', async () =>
   await call(env, 'resend', { email: 'a@b.co' }, { now: late });
   await call(env, 'verify', { email: 'a@b.co', code: env.EMAIL.lastCode() }, { now: late + 1000 });
   const first = env.DB.raw.prepare('SELECT trial_ends_at FROM users').get().trial_ends_at;
-  assert.equal(first, late + 1000 + 3 * DAY_MS);
+  assert.equal(first, late + 1000 + 7 * DAY_MS);
   await call(env, 'forgot', { email: 'a@b.co' }, { now: late + 62_000 });
   await call(env, 'reset', { email: 'a@b.co', code: env.EMAIL.lastCode(), password: 'another good password' }, { now: late + 63_000 });
   assert.equal(env.DB.raw.prepare('SELECT trial_ends_at FROM users').get().trial_ends_at, first, 'a reset does not restart the trial');
