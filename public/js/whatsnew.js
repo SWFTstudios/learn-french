@@ -13,6 +13,7 @@ import { state, save, touchSettings } from './store.js';
 import { COLORWAYS } from './colorways.js';
 import { BADGES, TIERS } from './badges.js';
 import { esc, icon, on } from './ui.js';
+import { SCENARIO_BY_ID } from './data/scenarios.js';
 
 export const RELEASES = [
   {
@@ -31,28 +32,45 @@ export const RELEASES = [
         icon: 'coach',
         eyebrow: 'Chat',
         title: 'Text like you talk',
-        body: '“jsp” and “t’as” are real French, so they score full marks when they fit the chat. The coach reads each message in context. Messages in English aren’t graded, and mixed ones top out at 90%.',
+        body: 'Real texting French scores full marks when it fits the chat. English isn’t graded, and mixed messages top out at 90%.',
+        demo: 'grading',
+      },
+      {
+        route: '#/library/mine',
+        icon: 'library',
+        eyebrow: 'My words',
+        title: 'Sort and filter',
+        body: 'Sort by level, newest, A to Z or how often you use a word, and filter by where it came from. Watch: we just sorted yours by newest.',
+        spot: ['.word-tools', '.know-stats'],
+        enter: demoSort,
+        fallback: 'Once you have a few words, the sort and filter menus appear here.',
       },
       {
         route: '#/library/mine',
         icon: 'upload',
         eyebrow: 'My words',
-        title: 'Sort, filter and share',
-        body: 'Sort your words by level, date or how often you use them, filter by where they came from, then tap Share to send a whole set to a friend.',
+        title: 'Share a whole set',
+        body: 'Tap Share, tick the words you want, and send them to a friend in one go. We’ve switched it on so you can see.',
+        spot: ['#mwpick', '.mw-tabrow'],
+        enter: demoShare,
+        fallback: 'The Share button appears here once you’ve collected a few words.',
       },
       {
-        route: '#/chat',
+        route: () => lastChatRoute(),
         icon: 'palette',
         eyebrow: 'Chat',
         title: 'Colors with meaning',
-        body: 'In a chat, verb endings, agreement and casual French each get their own color, and fixes are marked in rose. Tap the edit count at the top for the key and to switch layers off.',
+        body: 'Every chat has this key. The pen shows how many edits the chat needed; tap it for the full key and to switch layers off.',
+        spot: ['.wc-key'],
+        demo: 'colors',
       },
       {
         route: '#/account',
         icon: 'camera',
         eyebrow: 'You',
         title: 'Tell us what’s off',
-        body: 'Spot a bug or have an idea? Tap Report an issue here, long-press a chat message, or highlight words and tap Report. We attach a screenshot of the screen for you, and you can swap it for your own.',
+        body: 'Tap Report an issue to send a bug or an idea. We attach a screenshot of the screen for you. In a chat, long-press a message to report it.',
+        spot: ['[data-report]'],
       },
     ],
   },
@@ -153,8 +171,8 @@ const FINAL = {
   icon: 'sparkle',
   eyebrow: 'All set',
   title: 'Updates live under You',
-  body: 'Tap your initial at the top, then What’s new. Every update is there, and you can replay any walkthrough. A small dot appears on it when something new lands.',
-  spot: true,
+  body: 'Tap your initial, then What’s new. Every update is there, and you can replay any walkthrough. A small dot appears on it when something new lands.',
+  spot: ['.topbar .me-btn', '.side-account'],
   last: true,
 };
 
@@ -172,8 +190,87 @@ export function tourSteps(release = LATEST, { fresh = false } = {}) {
   return [intro, ...release.steps, FINAL];
 }
 
+// --- Demonstrations -------------------------------------------------------------------------------
+// A step can act on the real page (enter returns an undo) or play a small scene in the card.
+
+// The chat to open for the color key: the one you used last, else the café.
+function lastChatRoute() {
+  let best = 'cafe';
+  let at = 0;
+  for (const [id, c] of Object.entries(state.chats || {})) {
+    const t = c?.messages?.some((m) => m.role === 'user') ? c.startedAt || 1 : 0;
+    if (t > at && SCENARIO_BY_ID.has(id)) (best = id), (at = t);
+  }
+  return `#/coach/chat/${best}`;
+}
+
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Sort the real list by newest for a moment, then put it back.
+function demoSort() {
+  const sel = document.getElementById('mwsort');
+  if (!sel || ![...sel.options].some((o) => o.value === 'newest')) return null;
+  const was = sel.value;
+  const set = (v) => {
+    if (!sel.isConnected || sel.value === v) return;
+    sel.value = v;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const t = setTimeout(() => set('newest'), reduced() ? 0 : 700);
+  return () => {
+    clearTimeout(t);
+    set(was);
+  };
+}
+
+// Switch the real Share mode on so the checkboxes show, then off again.
+function demoShare() {
+  const btn = document.getElementById('mwpick');
+  if (!btn) return null;
+  const t = setTimeout(() => btn.isConnected && btn.getAttribute('aria-pressed') !== 'true' && btn.click(), reduced() ? 0 : 600);
+  return () => {
+    clearTimeout(t);
+    const b = document.getElementById('mwpick');
+    if (b?.getAttribute('aria-pressed') === 'true') b.click();
+  };
+}
+
+const DEMOS = {
+  grading: () => `<div class="wn-demo wn-grade" aria-hidden="true">
+      <div class="wn-bub" lang="fr"><span class="wn-casual">jsp</span>, <span class="wn-casual">t’as</span> une idée ?</div>
+      <span class="wn-score ok">${icon('check')}100% · texting French counts</span>
+      <div class="wn-bub en">Sorry, I don’t know yet</div>
+      <span class="wn-score">English · not graded</span>
+    </div>`,
+  colors: () => `<div class="wn-demo wn-colors" aria-hidden="true">
+      <div class="wn-bub" lang="fr">Je <b class="v">fer<i>ais</i></b> une <b class="a">nouv<i>elle</i></b> tarte, <span class="wn-casual">t’as</span> faim ?</div>
+      <span class="wn-legend"><span><i class="wc-dot wc-verb"></i>Verb ending</span><span><i class="wc-dot wc-agree"></i>Agreement</span><span><i class="wc-dot wc-casual"></i>Casual</span></span>
+    </div>`,
+};
+
+// --- The spotlight --------------------------------------------------------------------------------
+
+const visible = (el) => {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+};
+const findSpot = (sels) => (sels || []).map((q) => document.querySelector(q)).find(visible) || null;
+
+// Wait for the page a step opens to draw its control, for up to a second and a half.
+function waitFor(sels, ms = 1500) {
+  return new Promise((done) => {
+    const t0 = Date.now();
+    const look = () => {
+      const el = findSpot(sels);
+      if (el || Date.now() - t0 > ms) done(el);
+      else setTimeout(look, 80);
+    };
+    look();
+  });
+}
+
 let open = null;
-const spotTarget = () => [...document.querySelectorAll('.me-btn, .side-account')].find((el) => el.offsetParent !== null);
 
 export function startTour(id = NEWS_ID, { fresh = false } = {}) {
   open?.close?.(false);
@@ -184,20 +281,58 @@ export function startTour(id = NEWS_ID, { fresh = false } = {}) {
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-labelledby', 'wnTitle');
   card.tabIndex = -1;
-  document.body.append(card);
+  const hole = document.createElement('div');
+  hole.className = 'wn-hole';
+  hole.setAttribute('aria-hidden', 'true');
+  document.body.append(hole, card);
   let i = 0;
+  let target = null;
+  let undo = null;
+  let ticket = 0;
 
-  const spot = (on) => {
-    document.querySelectorAll('.wn-spot').forEach((el) => el.classList.remove('wn-spot'));
-    if (on) spotTarget()?.classList.add('wn-spot');
+  const place = () => {
+    // The page may have redrawn under us (a route change, a sync): find the control again.
+    if (target && !target.isConnected) target = findSpot(steps[i].spot);
+    if (!target) {
+      hole.classList.remove('on');
+      card.classList.remove('top');
+      return;
+    }
+    const r = target.getBoundingClientRect();
+    const pad = 8;
+    const radius = Math.min(28, parseFloat(getComputedStyle(target).borderRadius) + pad || 16);
+    Object.assign(hole.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px`, borderRadius: `${radius}px` });
+    hole.classList.add('on');
+    // Keep the card clear of what it points at: below it if there's room, else above it.
+    const need = card.offsetHeight + 24;
+    const below = innerHeight - 104 - (r.bottom + pad);
+    card.classList.toggle('top', below < need && r.top - pad - 16 >= need);
+  };
+  const onMove = () => requestAnimationFrame(place);
+
+  const leave = () => {
+    ticket++;
+    try {
+      undo?.();
+    } catch {}
+    undo = null;
+    target = null;
+    place();
+  };
+
+  const finish = () => {
+    leave();
+    card.classList.remove('show');
+    hole.classList.remove('on');
+    setTimeout(() => (card.remove(), hole.remove()), 300);
+    if (open?.card === card) open = null;
+    document.removeEventListener('keydown', onKey);
+    removeEventListener('scroll', onMove, true);
+    removeEventListener('resize', onMove);
   };
   const close = (finished) => {
     mark(true, finished || release.id === NEWS_ID);
-    spot(false);
-    card.classList.remove('show');
-    setTimeout(() => card.remove(), 300);
-    if (open?.card === card) open = null;
-    document.removeEventListener('keydown', onKey);
+    finish();
   };
   const onKey = (e) => {
     if (e.key === 'Escape') close(false);
@@ -205,11 +340,11 @@ export function startTour(id = NEWS_ID, { fresh = false } = {}) {
     else if (e.key === 'ArrowLeft') go(i - 1);
   };
 
-  const paint = () => {
+  const paint = (missing) => {
     const s = steps[i];
-    const list = s.items
+    const body = s.items
       ? `<ul class="wn-items">${s.items.map((it) => `<li><span class="wn-ic sm" aria-hidden="true">${icon(it.icon)}</span><span><b>${esc(it.title)}</b><small>${esc(it.body)}</small></span></li>`).join('')}</ul>`
-      : `<p>${esc(s.body)}</p>`;
+      : `<p>${esc(missing && s.fallback ? s.fallback : s.body)}</p>${s.demo && DEMOS[s.demo] ? DEMOS[s.demo]() : ''}`;
     card.innerHTML = `
       <div class="wn-top">
         <span class="wn-ic" aria-hidden="true">${icon(s.icon)}</span>
@@ -217,27 +352,39 @@ export function startTour(id = NEWS_ID, { fresh = false } = {}) {
         <button type="button" class="icon-btn wn-x" data-wn="close" aria-label="Close what’s new">${icon('x')}</button>
       </div>
       <h2 id="wnTitle">${esc(s.title)}</h2>
-      ${list}
+      ${body}
       <div class="wn-foot">
         <span class="wn-dots" aria-hidden="true">${steps.map((_, k) => `<i${k === i ? ' class="on"' : ''}></i>`).join('')}</span>
         ${i > 0 ? `<button type="button" class="btn ghost" data-wn="back">Back</button>` : `<button type="button" class="btn ghost" data-wn="later">Later</button>`}
         <button type="button" class="btn primary" data-wn="next">${s.last ? 'Got it' : i === 0 ? 'Show me' : 'Next'}</button>
       </div>`;
-    spot(!!s.spot);
   };
 
   const atHome = () => location.hash === '' || location.hash === '#' || location.hash === '#/';
-  const go = (n) => {
+  const go = async (n) => {
     if (n < 0) return;
     if (n >= steps.length) return close(true);
+    leave();
+    const mine = ticket;
     i = n;
-    const r = steps[i].route;
+    const s = steps[i];
+    const r = typeof s.route === 'function' ? s.route() : s.route;
     if (r && location.hash !== r && !(r === '#/' && atHome())) location.hash = r;
     card.classList.add('swap');
-    setTimeout(() => {
-      paint();
-      card.classList.remove('swap');
-    }, 160);
+    const el = s.spot ? await waitFor(s.spot) : null;
+    if (mine !== ticket) return; // they moved on while the page drew
+    paint(s.spot && !el);
+    card.classList.remove('swap');
+    if (!el) return;
+    target = el;
+    // Bring it into view with room left for the card, above or below it.
+    const r0 = el.getBoundingClientRect();
+    const need = card.offsetHeight + 40;
+    const fits = r0.top >= 60 && r0.bottom <= innerHeight - 104 && (innerHeight - 104 - r0.bottom >= need || r0.top >= need + 16);
+    if (!fits) scrollTo({ top: scrollY + r0.top - (innerHeight - 104 - need - r0.height > 80 ? 80 : Math.max(16, innerHeight - 104 - need - r0.height)), behavior: reduced() ? 'auto' : 'smooth' });
+    undo = s.enter?.() || null;
+    place();
+    setTimeout(place, 450); // after a smooth scroll settles
   };
 
   card.addEventListener('click', (e) => {
@@ -248,16 +395,14 @@ export function startTour(id = NEWS_ID, { fresh = false } = {}) {
     else if (act === 'later') {
       // Later: the banner on Today and the dot on You keep it waiting for them.
       mark(true, release.id !== NEWS_ID);
-      spot(false);
-      card.classList.remove('show');
-      setTimeout(() => card.remove(), 300);
-      open = null;
-      document.removeEventListener('keydown', onKey);
+      finish();
       if (atHome()) window.dispatchEvent(new HashChangeEvent('hashchange')); // redraw Today with the banner
     } else if (act === 'back') go(i - 1);
     else go(i + 1);
   });
   document.addEventListener('keydown', onKey);
+  addEventListener('scroll', onMove, true);
+  addEventListener('resize', onMove);
   open = { card, close };
   paint();
   requestAnimationFrame(() => {
