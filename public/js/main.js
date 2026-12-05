@@ -43,6 +43,8 @@ import { maybeGenerateScene } from './custom-scenes.js';
 import { enter, transition, countUp, swapIn, textIn } from './anim.js';
 import { bindDictionary, bindLibrary, onSingleTap } from './dictionary.js';
 import { bindSelectLookup } from './select-lookup.js';
+import { bindReportGestures } from './report.js';
+import { renderAdmin } from './views/admin.js';
 import { renderMyWords, myWordsSub } from './views/mywords.js';
 import { deletePhoto } from './photos.js';
 import { thumbHtml, hydratePhotos, bindPhotoField, pickerHtml, photoSheet, storePhoto, bindOffline } from './views/card-media.js';
@@ -827,6 +829,7 @@ export function route() {
   else if (a === 'badges') ({ html, bind } = renderBadges()), (active = 'account');
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else if (a === 'about') ({ html, bind } = renderAbout()), (active = 'account');
+  else if (a === 'admin') ({ html, bind } = renderAdmin(b, query)), (active = 'account');
   else html = notFound();
 
   if (!html) html = notFound();
@@ -849,7 +852,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', colorways: 'Colorways', badges: 'Badges', about: 'About' };
+const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', colorways: 'Colorways', badges: 'Badges', about: 'About', admin: 'Reports' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 if (applyFreezes(state)) save(); // a missed day is covered by a streak freeze you hold
@@ -862,6 +865,7 @@ window.addEventListener('hashchange', route);
 bindAnatomyPopover();
 bindDictionary();
 bindSelectLookup();
+bindReportGestures();
 bindLibrary();
 // Learners who took a placement before My words existed: start their library from it.
 {
