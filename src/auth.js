@@ -13,6 +13,7 @@ import { createSession, sessionCookie, clearCookie, getSessionUser, destroySessi
 import { sendCodeEmail } from './mail.js';
 import { entitlement, trialDays, DAY_MS, num, DEFAULTS } from './entitlement.js';
 import { dayTotals, monthTotals, utcDay } from './usage.js';
+import { cancelSubscriptionFor, billingOn, prices } from './billing.js';
 import { deleteSocialStatements } from './social.js';
 
 const CODE_TTL = 10 * 60 * 1000;
@@ -197,6 +198,7 @@ export const authRoutes = {
     const { password } = await body(request);
     const full = await env.DB.prepare('SELECT pw_hash FROM users WHERE id = ?').bind(user.id).first();
     if (!(await verifyPassword(String(password ?? ''), full.pw_hash))) throw new HttpError(401, 'invalid');
+    await cancelSubscriptionFor(env, user.id); // stop Parlons Pro billing first; if Stripe fails, nothing is deleted
     await deleteUserData(env, user.id);
     return json({ ok: true }, 200, { 'Set-Cookie': clearCookie(url) });
   },
@@ -237,6 +239,7 @@ export async function me(env, request, now = Date.now()) {
     user: publicUser(user, now),
     entitlement: ent,
     usage: { callsToday: today.calls, callsThisMonth: month.calls, dailyTrialLimit: ent.state === 'trial' ? num(env.TRIAL_DAILY_AI_CALLS, DEFAULTS.TRIAL_DAILY_AI_CALLS) : null },
+    billing: { on: billingOn(env), prices: prices(env) },
     profile: profile || null,
   });
 }

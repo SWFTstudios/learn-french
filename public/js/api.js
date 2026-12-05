@@ -7,7 +7,8 @@ const MESSAGES = {
   off: "The AI coach isn't switched on yet. Add an Anthropic API key to the Worker (see the README).",
   code: 'This coach needs an access code. Add it in Settings.',
   login: 'Create a free account to use the AI coach.',
-  'trial-ended': 'Your free AI trial has ended. Everything else in the app still works.',
+  'trial-ended': 'Your free AI trial has ended. Parlons Pro turns the AI coach back on.',
+  'monthly-limit': 'You’ve reached this month’s fair-use limit for the AI. It resets on the 1st.',
   'daily-limit': 'You’ve reached today’s limit for the free trial. It resets tomorrow.',
   budget: 'The AI coach is resting for today. Please try again tomorrow.',
   busy: 'The coach is busy right now. Try again in a minute.',
@@ -47,7 +48,7 @@ export async function post(path, body, { quiet = false } = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     // Account reasons (not signed in, trial over, daily limit) open a friendly sheet from main.js.
-    if (!quiet && ['login', 'trial-ended', 'daily-limit', 'budget'].includes(data.error)) window.dispatchEvent(new CustomEvent('parlons:gate', { detail: data.error }));
+    if (!quiet && ['login', 'trial-ended', 'daily-limit', 'monthly-limit', 'budget'].includes(data.error)) window.dispatchEvent(new CustomEvent('parlons:gate', { detail: data.error }));
     throw Object.assign(new Error(errorText(data.error)), { code: data.error });
   }
   return data;

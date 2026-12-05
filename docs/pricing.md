@@ -1,5 +1,31 @@
 # Pricing and AI cost decisions
 
+## Parlons Pro: $14.99 a month or $99 a year (December 2026)
+
+**Measured cost per AI call** (production `usage_events`, 1–5 Dec 2026): a Haiku chat turn costs about $0.0011, friend-chat coaching $0.0012, an AI dictionary entry $0.0003. Opus features cost far more: a scene about $0.08, the placement report $0.05, and "say it naturally" and the pattern spotter roughly $0.03–$0.06.
+
+| Learner | A month of use | AI cost |
+| --- | --- | --- |
+| Light | ~150 chat turns, 5 Opus calls | ~$0.45 |
+| Typical | ~550 chat turns, 100 friend coachings, 20 Opus calls | ~$1.75 |
+| Heavy | ~2,400 chat turns, 100 Opus calls | ~$8 |
+
+Fixed costs: Workers Paid $5/month, plus the dictionary background job at about $0.12 a day. Stripe takes 2.9% + 30¢ per payment plus 0.7% for Billing ($0.84 on $14.99, $3.86 on $99).
+
+Market, late 2026: Duolingo Super $9.99/mo or $79.99/yr; Babbel and Busuu ~$14/mo; Praktika $15–20/mo; Speak $18/mo or $84/yr, Speak Premium Plus $40/mo or $165/yr.
+
+**Decision:** $14.99/mo, $99/yr (save 45%). A typical subscriber leaves about $12 a month (≈80% margin); a heavy one still about $6. The floor is about $6.99; below that heavy users lose money. A bolder value price, $19.99/mo or $129/yr, sits next to Speak once there are testimonials.
+
+**Fair use:** Pro and gifted time pause the AI for the rest of a calendar month after `PRO_MONTHLY_AI_USD` ($10) of our AI cost, which protects yearly plans from the few heaviest users. Chat alone rarely gets near it.
+
+**How billing works:** Stripe Checkout (subscription mode) from the account page; the webhook at `/api/stripe/webhook` is the only thing that sets `plan = 'pro'` and `paid_until` (end of the paid period plus 3 days' grace). Subscribing during the 7-day trial keeps the trial: the first charge is when it ends. "Manage subscription" opens Stripe's customer portal. Deleting an account cancels its subscription first. Golden-ticket free time is `users.free_until`, given by an admin with `POST /api/billing/gift { email, days }`.
+
+**Turning it on:** apply `migrations/0011_billing.sql`, then set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (`npx wrangler secret put …`). In Stripe, add a webhook endpoint for `https://parlons.swftstudios.com/api/stripe/webhook` with the events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted` and `invoice.paid`, and save the customer portal settings once (Settings → Billing → Customer portal). The Pro prices are created in Stripe automatically on the first checkout (lookup keys `parlons_pro_month_1499` and `parlons_pro_year_9900`).
+
+---
+
+The rest of this page is the original estimate from before chat moved to Haiku, kept for reference.
+
 What the AI features cost to run, the limits that protect your budget, and a recommended way to charge. The numbers are **estimates** from real prompt sizes (captured from the app) and Anthropic's published prices. Every AI call is now recorded in the `usage_events` table, so after about a week of real use you can replace the estimates with facts (queries at the bottom).
 
 ## What one AI call costs
@@ -34,7 +60,7 @@ Set in `wrangler.jsonc` (all editable without code changes):
 
 | Setting | Now | Meaning |
 | --- | --- | --- |
-| `TRIAL_DAYS` | 3 | Days of free AI from the moment the email is verified. Everything else in the app stays free forever. |
+| `TRIAL_DAYS` | 7 | Days of free AI from the moment the email is verified. Everything else in the app stays free forever. |
 | `TRIAL_DAILY_AI_CALLS` | 40 | AI messages per day during the trial. |
 | `DAILY_BUDGET_USD` | 5 | Hard stop: when the whole app's AI spend reaches this in a day, AI pauses until tomorrow. |
 

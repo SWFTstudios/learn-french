@@ -30,11 +30,18 @@
     // Where "Report an issue" emails go (each report is also saved, see #/admin/reports). Empty: the first ADMIN_EMAILS address.
     "REPORTS_EMAIL": "",
     // Free AI trial, in days from the moment the email is verified. Everything else in the app stays free.
-    "TRIAL_DAYS": "3",
+    "TRIAL_DAYS": "7",
     // During the trial, how many AI messages a learner can send per day.
     "TRIAL_DAILY_AI_CALLS": "40",
     // Hard stop: if the whole app's AI spend reaches this many US dollars in a day, AI pauses until tomorrow.
     "DAILY_BUDGET_USD": "5",
+    // Parlons Pro prices in US cents (Stripe Checkout). Changing one makes a new Stripe price for new
+    // subscribers; existing subscribers keep what they signed up at.
+    "PRO_PRICE_MONTHLY_CENTS": "1499",
+    "PRO_PRICE_YEARLY_CENTS": "9900",
+    // Fair use for Pro: past this much AI cost (our cost, US dollars) in a calendar month, AI pauses
+    // until the 1st. A typical learner costs about $1.75 a month; chat alone rarely passes $3.
+    "PRO_MONTHLY_AI_USD": "10",
     // Prepaid credit is drawn down at this multiple of our cost (for later paid plans).
     "CREDIT_MARKUP": "2",
     // The shared dictionary's background job explains up to this many new words per hourly run
@@ -62,6 +69,10 @@
   // The AI coach needs a Claude API key: `npx wrangler secret put ANTHROPIC_API_KEY`.
   // Protect it with an access code so only you can use it: `npx wrangler secret put ACCESS_CODE`.
   // Without the key, the coach is switched off and the rest of the app works normally.
+  // Parlons Pro billing needs two Stripe secrets: `npx wrangler secret put STRIPE_SECRET_KEY` (sk_test_… or
+  // sk_live_…, or a restricted key with Checkout, Customer portal, Prices, Products and Subscriptions write)
+  // and `npx wrangler secret put STRIPE_WEBHOOK_SECRET` (whsec_… from a webhook endpoint pointing at
+  // https://parlons.swftstudios.com/api/stripe/webhook). Without them, the app says paid plans are coming soon.
   "observability": { "enabled": true }
   ,
   // Pull-request Previews (Workers Builds runs `npx wrangler preview`). Previews don't inherit
@@ -69,6 +80,6 @@
   // database, R2 progress, email or the AI key. Pages and static files work; accounts, sync and
   // the AI show as switched off. Point these at staging resources if Previews need them.
   "previews": {
-    "vars": { "MAIL_FROM": "no-reply@parlons.swftstudios.com", "TRIAL_DAYS": "3", "TRIAL_DAILY_AI_CALLS": "40", "DAILY_BUDGET_USD": "5", "CREDIT_MARKUP": "2" }
+    "vars": { "MAIL_FROM": "no-reply@parlons.swftstudios.com", "TRIAL_DAYS": "7", "TRIAL_DAILY_AI_CALLS": "40", "DAILY_BUDGET_USD": "5", "CREDIT_MARKUP": "2" }
   }
 }

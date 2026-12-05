@@ -289,7 +289,7 @@ async function lookUp(word, key, context, ckey, show, fail) {
     show(e, e.inContext);
   } catch (err) {
     if (local) return; // the entry is showing; only the in-this-sentence line is missing
-    if (['login', 'trial-ended', 'daily-limit', 'budget'].includes(err.code))
+    if (['login', 'trial-ended', 'daily-limit', 'monthly-limit', 'budget'].includes(err.code))
       return fail(`${err.message} We couldn’t find this one in the dictionary. The AI coach can explain it.`, err.code === 'login' ? ' <a class="link" href="#/account" data-close>Create a free account</a>' : '');
     fail(err.message);
   }
