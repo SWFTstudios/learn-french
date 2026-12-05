@@ -16,13 +16,14 @@ import { esc, icon, on } from './ui.js';
 
 export const RELEASES = [
   {
-    id: '2026-12-04',
-    date: 'December 4',
+    id: '2026-12-05',
+    date: 'December 5',
     title: 'Smarter chats, easier sharing',
     items: [
       { icon: 'coach', title: 'Text like you talk', body: 'Slang and texting French count as correct. English isn’t graded.' },
       { icon: 'upload', title: 'Sort, filter and share words', body: 'Pick several words and send them to a friend at once.' },
       { icon: 'palette', title: 'A color key for your chats', body: 'See verb endings, agreement and slang, plus an edit count.' },
+      { icon: 'camera', title: 'Report an issue', body: 'Send us a bug or an idea, with a screenshot attached for you.' },
     ],
     steps: [
       {
@@ -45,6 +46,13 @@ export const RELEASES = [
         eyebrow: 'Chat',
         title: 'Colors with meaning',
         body: 'In a chat, verb endings, agreement and casual French each get their own color, and fixes are marked in rose. Tap the edit count at the top for the key and to switch layers off.',
+      },
+      {
+        route: '#/account',
+        icon: 'camera',
+        eyebrow: 'You',
+        title: 'Tell us what’s off',
+        body: 'Spot a bug or have an idea? Tap Report an issue here, long-press a chat message, or highlight words and tap Report. We attach a screenshot of the screen for you, and you can swap it for your own.',
       },
     ],
   },

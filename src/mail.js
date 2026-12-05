@@ -122,3 +122,43 @@ export async function sendPracticeReminderEmail(env, to, streak, appLink, settin
     throw new HttpError(502, 'mail');
   }
 }
+
+// "New bug report: the chat won't scroll…" to the owner's inbox, with a link to the review page.
+// Everything the learner wrote is escaped; the screenshot stays on the review page.
+export function reportMessage(r, link) {
+  const label = r.kind === 'bug' ? 'Bug report' : 'Suggestion';
+  const first = (r.note || '(screenshot only)').split('\n')[0];
+  const subject = `New ${label.toLowerCase()}: ${first.length > 60 ? `${first.slice(0, 58)}…` : first}`;
+  const from = r.email || 'someone who isn’t signed in';
+  const facts = [
+    ['From', from],
+    ['Screen', r.screen ? `#${r.screen}` : '—'],
+    ['App', r.appVersion || '—'],
+    ['Device', [r.device?.platform, r.device?.viewport, r.device?.theme].filter(Boolean).join(' · ') || '—'],
+    ...(r.context?.messageText ? [['Message', r.context.messageText]] : []),
+    ['Screenshot', r.shot ? 'Yes, on the review page' : 'No'],
+  ];
+  const text = `${label} from ${from}\n\n${r.note || '(no note)'}\n\n${facts.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nReview it: ${link}\n\n— Parlons`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f2f0ea;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0e0f14">
+<div style="max-width:480px;margin:0 auto;padding:32px 24px">
+<p style="font-weight:700;font-size:18px;margin:0 0 24px">parlons</p>
+<p style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#72737d;margin:0 0 8px">${escHtml(label)}</p>
+<p style="font-size:16px;line-height:1.5;margin:0 0 20px;white-space:pre-wrap">${escHtml(r.note || '(no note)')}</p>
+<table style="font-size:14px;line-height:1.5;margin:0 0 24px;border-collapse:collapse">${facts.map(([k, v]) => `<tr><td style="color:#72737d;padding:2px 16px 2px 0;vertical-align:top">${escHtml(k)}</td><td style="padding:2px 0">${escHtml(v)}</td></tr>`).join('')}</table>
+<p style="margin:0"><a href="${escHtml(link)}" style="display:inline-block;background:#2338ff;color:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:999px">Review the report</a></p>
+</div></body></html>`;
+  return { subject, text, html };
+}
+
+export async function sendReportEmail(env, to, report, link) {
+  if (!env.EMAIL) throw new HttpError(503, 'mail');
+  const from = env.MAIL_FROM ? { email: env.MAIL_FROM, name: 'Parlons' } : MAIL_FROM;
+  // Replies go straight to the learner when they were signed in.
+  const replyTo = report.email ? { replyTo: report.email } : {};
+  try {
+    await env.EMAIL.send({ from, to, ...replyTo, ...reportMessage(report, link) });
+  } catch (err) {
+    console.error('Report email failed', err?.code || '', err?.message || err);
+    throw new HttpError(502, 'mail');
+  }
+}

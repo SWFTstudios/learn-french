@@ -15,6 +15,7 @@ import { trialDays } from './entitlement.js';
 import { handleSocial, invitePreview } from './social.js';
 import { handleNotify, sendFriendMessageEmails, sendPracticeReminderEmails } from './notify.js';
 import { coachMessage, replyIdeas } from './peer.js';
+import { handleReports } from './reports.js';
 
 const AI_ROUTES = {
   '/api/chat': chatTurn,
@@ -130,6 +131,15 @@ export default {
         if (!user) throw new HttpError(401, 'login');
         await rateLimit(env.SOCIAL_LIMITER, user.id);
         return await handleNotify(env, request, user);
+      }
+
+      // Issue reports and suggestions (anyone may send one; only the owner can read them).
+      if (path === '/api/reports' || path.startsWith('/api/reports/')) {
+        if (!env.DB) throw new HttpError(503, 'off');
+        checkOrigin(request, url);
+        const user = await getSessionUser(env, request);
+        if (request.method === 'POST') await rateLimit(env.REPORT_LIMITER, user?.id || clientIp(request));
+        return await handleReports(env, request, url, user, ctx);
       }
 
       // Friends, groups, the activity feed and conversations (the AI coaching on them is in AI_ROUTES above).

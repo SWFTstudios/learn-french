@@ -31,7 +31,7 @@ test('what has been seen and read syncs across devices', () => {
 });
 
 test('every release is complete, and its walkthrough opens real pages and ends on where updates live', () => {
-  const routes = ['#/', '#/colorways', '#/badges', '#/rewards', '#/chat', '#/settings', '#/library/mine'];
+  const routes = ['#/', '#/colorways', '#/badges', '#/rewards', '#/chat', '#/settings', '#/library/mine', '#/account'];
   const ids = new Set();
   for (const r of RELEASES) {
     assert.ok(r.id && r.date && r.title && r.items.length && r.steps.length, r.id);
