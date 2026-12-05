@@ -2903,6 +2903,39 @@ main { touch-action: pan-y pinch-zoom; }
 .ws-chosen { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; max-height: 22vh; overflow-y: auto; }
 .ws-chosen .chip { font: 600 0.875rem var(--voice); background: var(--soft-flat); border-color: transparent; }
 
+/* What's new: the summary list, the Today banner, the dot on You, the spotlight and the updates page */
+.wn-card ul.wn-items { margin-top: 14px; }
+.wn-items { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.wn-items li { display: flex; align-items: center; gap: 12px; }
+.wn-items li > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wn-items b { font-size: 0.98rem; }
+.wn-items small { color: var(--muted); font-size: 0.86rem; line-height: 1.35; }
+.wn-ic.sm { flex: none; width: 32px; height: 32px; }
+.wn-ic.sm .ic { width: 16px; height: 16px; }
+.wn-card ul.wn-items, .wn-card .wn-items li { transition: opacity 0.16s, transform 0.16s; }
+.wn-card.swap .wn-items { opacity: 0; transform: translateY(6px); }
+
+.wn-banner { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; padding: 10px 6px 10px 14px; border-radius: 20px; background: radial-gradient(120% 140% at 0% 0%, rgb(var(--acc) / 0.26), transparent 70%), var(--soft); box-shadow: inset 0 0 0 1px rgb(var(--acc) / 0.34), 0 18px 36px -22px rgb(var(--acc) / 0.55); }
+.wn-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; min-height: 44px; justify-content: center; color: var(--ink); text-decoration: none; }
+.wn-banner-text b { font-size: 0.98rem; }
+.wn-banner-text small { color: var(--muted); font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wn-banner .icon-btn { flex: none; width: 44px; height: 44px; min-height: 0; background: none; box-shadow: none; }
+
+.me-btn, .side-account { position: relative; }
+.me-btn.has-news::after, .side-account.has-news::after { content: ''; position: absolute; top: 0; right: 0; width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--acc)); box-shadow: 0 0 0 2.5px var(--bg, #0b0b10); }
+.side-account.has-news::after { top: 12px; right: 14px; }
+.wn-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: rgb(var(--acc)); vertical-align: middle; }
+.wn-spot { z-index: 81; box-shadow: 0 0 0 3px var(--bg, #0b0b10), 0 0 0 5px rgb(var(--acc)), 0 0 28px 6px rgb(var(--acc) / 0.5) !important; animation: wn-pulse 1.8s ease-in-out infinite; }
+@keyframes wn-pulse { 50% { box-shadow: 0 0 0 3px var(--bg, #0b0b10), 0 0 0 7px rgb(var(--acc) / 0.7), 0 0 36px 10px rgb(var(--acc) / 0.35); } }
+
+.wn-releases { display: flex; flex-direction: column; gap: 16px; }
+.wn-release { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 24px; }
+.wn-rel-head { display: flex; align-items: center; gap: 10px; }
+.wn-rel-head .eyebrow { flex: 1; margin: 0; }
+.wn-new { padding: 2px 8px; border-radius: 10px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.03em; color: #0b0b10; background: color-mix(in srgb, rgb(var(--acc)) 45%, #fff); }
+.wn-release h2 { margin: 0; font-size: 1.3rem; letter-spacing: -0.015em; }
+.wn-release .btn { align-self: flex-start; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .wn-spot { animation: none; } .wn-card .wn-items { transition: none; } }
 /* --- Report an issue (public/js/report.js) and the team's review page (views/admin.js) --- */
 .sel-report { gap: 5px; padding: 8px 14px 8px 11px; background: var(--surface); color: var(--ink); box-shadow: 0 10px 24px -10px rgba(14, 15, 20, 0.35), inset 0 0 0 1px var(--line-2); }
 .report-form { display: flex; flex-direction: column; gap: 14px; }
