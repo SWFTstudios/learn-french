@@ -47,7 +47,12 @@
     // The shared dictionary's background job explains up to this many new words per hourly run
     // (words learners keep meeting first, then the most common words). 0 switches it off.
     // About $0.0003 a word on Haiku; it never uses more than half of DAILY_BUDGET_USD.
-    "DICT_PREFILL_PER_RUN": "20"
+    "DICT_PREFILL_PER_RUN": "20",
+    // Lesson plans from each learner's own mistakes, built by the hourly job once they've been away
+    // this many hours (asleep, at work). Building is free; the optional polish is one Haiku call
+    // (about half a cent) for people whose trial or Pro includes the AI. 0 per run switches it off.
+    "LESSON_PLANS_PER_RUN": "25",
+    "LESSON_PLAN_AWAY_HOURS": "3"
   },
   // Hourly run of the shared dictionary's background job (src/dictionary.js).
   "triggers": { "crons": ["17 * * * *"] },

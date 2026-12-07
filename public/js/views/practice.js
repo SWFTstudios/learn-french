@@ -19,6 +19,8 @@ import { checkForm, TENSES, PERSONS } from '../conjugate.js';
 import { enter, pop, shake, swapIn } from '../anim.js';
 import { hydratePhotos } from '../photos.js';
 import { rewriteItems, refreshRewrites } from '../rewrite-store.js';
+import { allPlanItems } from '../lesson-plan-store.js';
+import { planRowHtml } from './plan.js';
 import { wordDiff, kindLabel } from '../rewrites.js';
 import { account } from '../account.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, plural, sheet } from '../ui.js';
@@ -52,6 +54,8 @@ export function renderPractice() {
     <span class="muted">This week</span>
     <span class="dots-row">${week.map((d) => `<i class="${d.xp > 0 ? 'on' : ''}${d.date === today() ? ' now' : ''}" title="${esc(d.label)}: ${d.xp} XP"></i>`).join('')}</span>
   </div>
+  <h2 class="section-title">Your lesson plan</h2>
+  <div class="list">${planRowHtml()}</div>
   <h2 class="section-title">From your messages</h2>
   <div class="list" id="rewrites-row">${rewritesRow()}</div>
   ${groups
@@ -101,7 +105,7 @@ function rewritesRow() {
 
 export function renderSession(query) {
   const track = query.get('track');
-  const extra = [...state.notebook.map(notebookItem), ...rewriteItems()];
+  const extra = [...state.notebook.map(notebookItem), ...rewriteItems(), ...allPlanItems()];
   const steps = buildSession({ cards: state.cards, track, extra, priorities: priorityIds(state) });
   return {
     html: playerHtml(),
@@ -565,7 +569,7 @@ function rewriteBack(it, attempt) {
         .map((i) => `<li><span class="tip-fix"><s lang="fr">${esc(i.wrong)}</s><span class="tip-arrow" aria-label="becomes">→</span><b lang="fr">${esc(i.fix || '…')}</b></span><span class="tip-kind">${esc(kindLabel(i.kind))}</span>${i.why ? `<small>${esc(i.why)}</small>` : ''}</li>`)
         .join('')}</ul></section>`
     : '';
-  return `<section class="rw-sec rw-perfect"><h4 class="tip-k">Your 100% version</h4><div class="rw-line"><span lang="fr">${perfect}</span> ${playBtn(it.fr)}</div></section>
+  return `<section class="rw-sec rw-perfect"><h4 class="tip-k">${it.plan ? 'The right way' : 'Your 100% version'}</h4><div class="rw-line"><span lang="fr">${perfect}</span> ${playBtn(it.fr)}</div></section>
     ${attempt ? `<section class="rw-sec"><h4 class="tip-k">You just said</h4><p class="rw-attempt" lang="fr">${esc(attempt)}</p></section>` : ''}
     ${fixes}
     ${it.firstPct != null ? `<p class="muted rw-then">The first time, it was ${it.firstPct}% correct.</p>` : ''}`;

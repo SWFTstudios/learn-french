@@ -5,8 +5,11 @@
 //   cards / evidence / XP    keep the furthest progress
 //   notebook / conversations keep everything (union), minus anything deleted on purpose
 //   customScenes             union by id; the newer copy of a scene wins; newest 12 kept
+//   lessonPlans              union by id; a polished copy beats a plain one; newest 6 kept
 //   settings / plan          the most recently changed copy wins; device-only keys stay put
 //   study time               the most minutes recorded for each day
+
+import { cleanPlans, MAX_PLANS } from './lesson-plans.js';
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -16,7 +19,7 @@ const num = (v) => (Number.isFinite(v) ? v : 0);
 export const LIMITS = { cards: 20000, notebook: 2000, conversations: 60, placements: 50, vocab: 30000, know: 30000, days: 4000, scenes: 2000, customScenes: 12 };
 
 // Settings that follow the learner across devices. (The coach access code and voice pick are per device.)
-export const SYNCED_SETTINGS = ['level', 'goal', 'rate', 'nativeLanguage', 'anatomy', 'theme', 'chatTheme', 'onboarded', 'showEn', 'seenLegend', 'shareProgress', 'shareWords', 'colorway', 'lava', 'seenNews', 'readNews', 'colorVerbs', 'colorAgree', 'colorCasual'];
+export const SYNCED_SETTINGS = ['level', 'goal', 'rate', 'nativeLanguage', 'anatomy', 'theme', 'chatTheme', 'onboarded', 'showEn', 'seenLegend', 'shareProgress', 'shareWords', 'colorway', 'lava', 'seenNews', 'readNews', 'seenPlan', 'readPlan', 'colorVerbs', 'colorAgree', 'colorCasual'];
 
 function mapMerge(a, b, pick) {
   const out = {};
@@ -113,6 +116,7 @@ export function mergeState(a = {}, b = {}) {
     conversations: unionById(a.conversations, b.conversations, { prefer: later('endedAt'), sortBy: 'endedAt', limit: LIMITS.conversations }),
     placements: unionById(a.placements, b.placements, { prefer: later('at'), sortBy: 'at', limit: LIMITS.placements }),
     customScenes: unionById(a.customScenes, b.customScenes, { prefer: later('at'), sortBy: 'at', limit: LIMITS.customScenes }),
+    lessonPlans: unionById(a.lessonPlans, b.lessonPlans, { prefer: (x, y) => (!!y?.ai !== !!x?.ai ? (y?.ai ? y : x) : x), sortBy: 'at', limit: MAX_PLANS }), // the AI-polished copy wins
     vocab: mapMerge(a.vocab, b.vocab, pickWord),
     know: mapMerge(a.know, b.know, pickKnow),
     coachHistory: (b.coachHistory?.length || 0) > (a.coachHistory?.length || 0) ? b.coachHistory : a.coachHistory || [],
@@ -200,6 +204,7 @@ export function sanitizeState(input) {
     conversations: list(s.conversations, LIMITS.conversations),
     placements: list(s.placements, LIMITS.placements),
     customScenes: list(s.customScenes, LIMITS.customScenes),
+    lessonPlans: cleanPlans(s.lessonPlans),
     vocab,
     know,
     coachHistory: Array.isArray(s.coachHistory) ? s.coachHistory.slice(0, 200) : [],

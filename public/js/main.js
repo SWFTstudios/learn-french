@@ -32,6 +32,8 @@ import { renderColorways } from './views/colorways.js';
 import { renderBadges, watchBadges } from './views/badges.js';
 import { metrics } from './badges.js';
 import { applyTheme, bindAppearance } from './appearance.js';
+import { renderPlan, renderPlans, planBannerHtml, planCardHtml, maybeShowPlan, bindPlans } from './views/plan.js';
+import { maybeBuildPlan } from './lesson-plan-store.js';
 import { maybeShowNews, newsBannerHtml, bindNews, renderNews, hasUnreadNews, refreshNewsMarks } from './whatsnew.js';
 import { bindSwipeNav } from './swipe-nav.js';
 import { reduced as reducedMotion } from './anim.js';
@@ -206,6 +208,7 @@ function renderToday() {
     <button type="button" class="streak big" data-act="streak" aria-label="${streak()}-day streak: open the calendar">${icon('flame')}<span><span data-count="${streak()}">${streak()}</span> day streak</span></button>
   </section>
   ${newsBannerHtml()}
+  ${planBannerHtml()}
 
   <div class="today-top">
     <a href="#/sprint" class="hero hero-today sprint-hero">
@@ -245,6 +248,8 @@ function renderToday() {
     ${legendHtml()}
     <p class="hint">Tap any marked word to see what it is and what you could swap in. <a class="link" href="#/library/structures">How to read them</a></p>
   </section>` : ''}
+
+  ${planCardHtml()}
 
   <div class="next-grid two">
     <a class="row-card glow-yellow progress-card" href="#/progress">
@@ -831,6 +836,8 @@ export function route() {
   else if (a === 'settings') [active, html, bind] = ['settings', renderSettings(), bindSettings];
   else if (a === 'about') ({ html, bind } = renderAbout()), (active = 'account');
   else if (a === 'news') ({ html, bind } = renderNews()), (active = 'account');
+  else if (a === 'plan') ({ html, bind } = renderPlan(b)), (active = 'practice');
+  else if (a === 'plans') ({ html, bind } = renderPlans()), (active = 'practice');
   else if (a === 'admin') ({ html, bind } = renderAdmin(b, query)), (active = 'account');
   else html = notFound();
 
@@ -854,7 +861,7 @@ export function route() {
 }
 let firstRender = true;
 
-const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', news: 'What’s new', colorways: 'Colorways', badges: 'Badges', about: 'About', admin: 'Reports' };
+const TITLES = { chat: 'Chat', friends: 'Chat', feed: 'Activity', friend: 'Friend', invite: 'Invitation', progress: 'Progress', conversation: 'Conversation', placement: 'Placement', sprint: 'Sprint', library: 'Library', move: 'Moves', words: 'Vocabulary', dialogues: 'Dialogues', dialogue: 'Dialogue', practice: 'Practice', coach: 'Chat', settings: 'Settings', account: 'Account', rewards: 'Rewards', news: 'What’s new', plan: 'Lesson plan', plans: 'Lesson plans', colorways: 'Colorways', badges: 'Badges', about: 'About', admin: 'Reports' };
 const titleFor = (a) => (a && TITLES[a] ? `${TITLES[a]} · Parlons` : 'Parlons: French conversation');
 
 if (applyFreezes(state)) save(); // a missed day is covered by a streak freeze you hold
@@ -862,6 +869,8 @@ bindAppearance();
 watchBadges();
 maybeShowNews();
 bindNews();
+bindPlans();
+maybeShowPlan();
 bindSwipeNav(app, { reduced: reducedMotion });
 
 window.addEventListener('hashchange', route);
@@ -891,6 +900,7 @@ document.addEventListener('focusout', (e) => isField(e.target) && setTimeout(() 
 onChange(() => {
   applyTheme(); // covers Import backup and Reset too
   refreshNewsMarks(); // a synced device may have read the latest news already
+  maybeShowPlan(); // a sync can bring a plan built overnight
   const s = document.querySelector('.topbar .streak');
   if (s) s.innerHTML = `${icon('flame')}<span>${streak()}</span>`;
 });
@@ -915,6 +925,7 @@ startSocial();
 loadAccount().finally(() => {
   maybeGenerateScene('start');
   refreshRewrites(); // this device's copy of your rewrite cards (rewrite-store.js)
+  setTimeout(() => maybeBuildPlan(), 8000); // a lesson plan from mistakes since the last one, if enough piled up
 });
 
 // An AI request was refused for an account reason: say why, and what to do.

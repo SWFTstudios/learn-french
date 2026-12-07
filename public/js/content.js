@@ -68,6 +68,7 @@ export function itemLabel(item) {
   if (item.kind === 'word') return WORD_SETS.find((s) => s.id === item.set)?.name || '';
   if (item.kind === 'upgrade') return 'Say it better';
   if (item.kind === 'mine') return 'My notebook';
+  if (item.plan) return item.themeName || 'Lesson plan';
   if (item.kind === 'rewrite') return 'Your rewrites';
   if (item.kind === 'conj') return `${item.verb} · ${TENSES[item.tense].label}`;
   if (item.kind === 'frame') return FRAMES.find((f) => f.id === item.frame)?.frame.replace('[]', '…') || 'Fill the frame';

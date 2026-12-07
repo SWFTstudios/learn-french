@@ -99,6 +99,7 @@ export function pickType(item, card, rand = Math.random) {
 function pickPlain(item, card, rand) {
   if (item.kind === 'upgrade') return 'upgrade';
   if (item.kind === 'rewrite') return 'rewrite';
+  if (item.kind === 'plan') return 'produce'; // a lesson plan's fresh sentence: from the English, say it in French
   if (item.kind === 'frame') return 'fill';
   if (item.kind === 'conj') return (card?.reps ?? 0) === 0 ? 'conj-pick' : 'conj';
   const reps = card?.reps ?? 0;
@@ -121,7 +122,8 @@ function pickPlain(item, card, rand) {
 
 // cards: { [id]: card }. extra: notebook items (kind "mine") and rewrite cards (kind "rewrite").
 // A rewrite card has no intro: you wrote the sentence yourself, so the card is the lesson.
-const NO_INTRO = new Set(['conj', 'rewrite']);
+// A lesson plan's cards have no intro either: the plan page is the lesson.
+const NO_INTRO = new Set(['conj', 'rewrite', 'plan']);
 export function buildSession({ cards, track = null, extra = [], now = Date.now(), rand = Math.random, maxDue = 12, maxNew = 5, priorities = [] }) {
   const lookup = (id) => ITEM_BY_ID.get(id) || extra.find((e) => e.id === id);
   const pool = [...ITEMS, ...extra];
@@ -148,8 +150,13 @@ export function buildSession({ cards, track = null, extra = [], now = Date.now()
   let fresh = [];
   if (track) {
     const t = TRACK_BY_ID.get(track);
-    const ids = track === 'notebook' || track === 'rewrites' ? extra.filter((e) => e.kind === (track === 'notebook' ? 'mine' : 'rewrite')).map((e) => e.id) : t?.ids || [];
-    fresh = ids.filter((id) => !cards[id]).slice(0, t?.maxNew ?? maxNew).map(lookup).filter(Boolean);
+    const planId = track.startsWith('plan:') ? track.slice(5) : null;
+    const ids = planId
+      ? extra.filter((e) => e.plan === planId).map((e) => e.id)
+      : track === 'notebook' || track === 'rewrites'
+        ? extra.filter((e) => e.kind === (track === 'notebook' ? 'mine' : 'rewrite') && !e.plan).map((e) => e.id)
+        : t?.ids || [];
+    fresh = ids.filter((id) => !cards[id]).slice(0, planId ? 20 : (t?.maxNew ?? maxNew)).map(lookup).filter(Boolean);
   }
 
   // A new item is taught with an intro, then asked. Conjugation forms skip the intro:

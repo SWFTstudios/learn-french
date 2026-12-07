@@ -41,6 +41,7 @@ import { activityText, wordShareHtml, openWordShare, addSharedWords, shareWordsS
 import { conversationList, unseenActivity, activitySeenAt } from '../chat-tabs.js';
 import { SCENARIOS } from '../data/scenarios.js';
 import { avatar as partnerAvatar } from '../avatars.js';
+import { maybeBuildPlan } from '../lesson-plan-store.js';
 
 const POLL = 2500;
 const POLL_SLOW = 10_000;
@@ -772,6 +773,7 @@ export function renderRoom(roomId) {
         if (res.gained > 0) addChatXp(res.gained);
         for (const e of res.message.coach?.evidence || []) recordEvidence(state, e.id, e.kind);
         save();
+        if (res.message.coach?.feedback?.issues?.length) maybeBuildPlan(); // enough corrections piled up: a lesson plan, quietly
       } catch (err) {
         m.coaching = false;
         if (['login', 'trial-ended', 'daily-limit', 'budget', 'off', 'code', 'verify'].includes(err.code)) coachOff = true;

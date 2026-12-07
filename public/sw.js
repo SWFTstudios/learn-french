@@ -1,7 +1,7 @@
 // Offline support. Network-first so a new deploy is picked up immediately;
 // the cache is the fallback when there's no connection. API calls are never cached.
 
-const CACHE = 'parlons-v40-welcome';
+const CACHE = 'parlons-v41-lesson-plans';
 const SHELL = [
   '/',
   '/app.css',
@@ -35,6 +35,8 @@ const SHELL = [
   '/js/tips.js',
   '/js/rewrites.js',
   '/js/rewrite-store.js',
+  '/js/lesson-plans.js',
+  '/js/lesson-plan-store.js',
   '/js/views/chat.js',
   '/js/chat-tabs.js',
   '/js/friend-progress.js',
@@ -96,6 +98,7 @@ const SHELL = [
   '/js/api.js',
   '/js/views/dialogue.js',
   '/js/views/practice.js',
+  '/js/views/plan.js',
   '/js/views/coach.js',
   '/js/data/functions.js',
   '/js/data/words.js',
