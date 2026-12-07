@@ -35,6 +35,15 @@ Behind the scenes the app also writes scenes for *you*, from what you choose to 
 - **When they're played (the rule):** Sprints take turns. If a Made-for-you scene is waiting and the last scene you finished was a level scene, today's Sprint is the Made-for-you one; otherwise it's the next level scene.
 - **How:** the app sends a small profile (about 4 KB at most) to `/api/scene` (`src/scene.js`), which asks `claude-opus-5-5` at medium effort for one scene in the same JSON shape as the built-in ones. The Worker treats your text as data, never as instructions, and checks the answer (`public/js/scene-rules.js`: required fields, one natural option, a meaning-changing option, a contrast that matches, only real pattern ids, capped lengths). The app checks it again before keeping it. The 12 newest are kept in your progress and sync across devices.
 
+## Lesson plans from your mistakes
+
+Every correction the coach gives you (in AI partner chats and in friends' chats) is a clue about what to practise next. In the background, Parlons gathers them, groups them into a few themes you'd recognise (**Le or la?**, **verb endings**, **sayings and set phrases**, **the right word**, spelling, word order, register) and turns them into a short **lesson plan**: the rule in one line, the sentences where it caught you (struck through, with the fix), and a set of cards. Your own sentences come back as *Say it like you would now* cards; the plan adds a few fresh sentences that make you use the same pattern again.
+
+- **When:** while you practise, once 5 new corrections have piled up (at most one plan every 8 hours), and **overnight**: the hourly job builds one for anyone who's been away 3+ hours with 3 new corrections (at most one every 16 hours). An overnight plan arrives with your next sync.
+- **How you hear about it:** a card floats up ("While you were away · A new lesson plan, made from your mistakes") with the themes and your slips; *Later* leaves a banner on Today. While a plan is unfinished, Today shows it with a progress ring; **Practice → Your lesson plan** and **#/plans** keep the last six.
+- **Cost:** building a plan needs no AI. If your trial or Pro includes the AI, one Haiku call names the themes, writes the rule and a memory hook, and adds the fresh sentences (about half a cent). It is billed like any AI call and never runs past half the daily AI budget. `LESSON_PLANS_PER_RUN` (0 = off) and `LESSON_PLAN_AWAY_HOURS` in `wrangler.jsonc`.
+- **Code:** rules in `public/js/lesson-plans.js` (pure, tested), app side in `public/js/lesson-plan-store.js` and `public/js/views/plan.js`, Worker side in `src/lesson-plan.js` (`GET /api/lessons/mistakes`, `POST /api/lessons/polish`, the overnight job). Plans live in your synced progress (`lessonPlans`), so no migration is needed.
+
 ## Placement conversation
 
 **Chat → AI partners → Find your level** (also on the Today screen) is a level test that doesn't feel like one.

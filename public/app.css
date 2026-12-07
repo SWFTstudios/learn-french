@@ -3000,3 +3000,36 @@ main { touch-action: pan-y pinch-zoom; }
   .wn-score { opacity: 1; }
   .wn-card .wn-items { transition: none; }
 }
+
+/* --- Lesson plans from your mistakes (views/plan.js) -------------------------------------------------
+   The popup and banner reuse What's new; the plan page is one hero to start, then a calm card per
+   theme: its name, the rule in one line, and your own slip struck through with the fix beside it. */
+.lp-fix { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font: 600 0.98rem/1.35 var(--voice); }
+.lp-fix s { color: var(--muted); font-weight: 500; text-decoration-color: rgb(255 106 87 / 0.8); text-decoration-thickness: 2px; }
+.lp-fix b { color: var(--ink); }
+.wn-items .lp-fix { font-size: 0.9rem; }
+.lp-time { display: inline-flex; align-items: center; gap: 6px; flex: 1; color: var(--muted); font-size: 0.86rem; }
+.lp-time .ic { width: 16px; height: 16px; }
+.lp-pop .wn-foot a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+.lp-head .eyebrow { display: block; margin-bottom: 8px; }
+.lp-hero { margin-bottom: 8px; }
+.lp-themes { display: flex; flex-direction: column; gap: 14px; }
+.glass.lp-theme { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 24px; background: radial-gradient(90% 120% at 100% 100%, rgb(var(--g) / var(--glow-a, 0.2)), rgb(var(--g) / 0) 60%), var(--glass); }
+.lp-theme-head { display: flex; align-items: center; gap: 12px; }
+.lp-theme-head > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lp-theme h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
+.lp-theme-head small { color: var(--muted); font-size: 0.86rem; }
+.lp-rule { margin: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.5; }
+.lp-hook { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 14px; background: rgb(var(--g) / 0.12); color: var(--ink); font-size: 0.94rem; line-height: 1.45; }
+.lp-hook .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; color: rgb(var(--g)); }
+.lp-examples { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
+.lp-examples li { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; }
+.lp-examples li + li { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); }
+.lp-examples li:last-child { padding-bottom: 0; }
+.lp-examples small { color: var(--muted); font: 400 0.9rem/1.4 var(--voice); }
+.lp-how { display: flex; gap: 8px; align-items: flex-start; margin: 22px 0 14px; font-size: 0.9rem; line-height: 1.5; }
+.lp-how .ic { flex: none; width: 16px; height: 16px; margin-top: 3px; }
+.lp-today { gap: 14px; margin-bottom: 14px; }
+.lp-today .ring.sm { flex: none; width: 44px; height: 44px; }
+.ring .ring-fg.teal { stroke: #1f8c80; }

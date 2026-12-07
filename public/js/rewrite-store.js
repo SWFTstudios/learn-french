@@ -7,6 +7,7 @@
 
 import { state, setCardFilter } from './store.js';
 import { rewriteItem, PREFIX } from './rewrites.js';
+import { isPlanId, planIdOf, cleanPlans } from './lesson-plans.js';
 
 const KEY = 'learn-french:rewrites';
 const REFRESH_EVERY = 60_000;
@@ -36,7 +37,13 @@ export const rewriteItems = () => rewriteList().map(rewriteItem);
 // device) are left out of reviews and the due count rather than shown broken.
 export const isRewriteId = (id) => typeof id === 'string' && id.startsWith(PREFIX);
 export const hasRewrite = (id) => mine() && ids.has(id);
-setCardFilter((id) => !isRewriteId(id) || hasRewrite(id));
+// Lesson-plan cards count while their plan is kept (the newest six).
+let planIds = { from: null, ids: new Set() };
+const hasPlan = (id) => {
+  if (planIds.from !== state.lessonPlans) planIds = { from: state.lessonPlans, ids: new Set(cleanPlans(state.lessonPlans).map((p) => p.id)) };
+  return planIds.ids.has(planIdOf(id));
+};
+setCardFilter((id) => (isRewriteId(id) ? hasRewrite(id) : isPlanId(id) ? hasPlan(id) : true));
 
 // Fetch the latest pairs. Resolves to true when the list changed. Quiet: offline, signed out or
 // any error just keeps what is here.

@@ -77,6 +77,31 @@ export async function pushState(env, userId, incoming, now = Date.now(), today) 
   throw new HttpError(409, 'conflict');
 }
 
+// A background job adding to someone's progress (the overnight lesson plan): the same safe,
+// conditional merge as a sync, but it doesn't count as them using the app (last_sync_at stays),
+// so "away for a while" checks and practice reminders aren't fooled. Returns the new rev, or
+// null when there's no stored progress to add to.
+export async function addToState(env, userId, patch, now = Date.now()) {
+  const sent = sanitizeState(patch);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const cur = await readDoc(env, userId);
+    if (!cur.state) return null;
+    const merged = mergeState(cur.state, sent);
+    if (canon(merged) === canon(cur.state)) return cur.rev;
+    const rev = cur.rev + 1;
+    const text = JSON.stringify({ rev, savedAt: now, state: merged });
+    const written = await env.PROGRESS.put(key(userId), text, { httpMetadata: { contentType: 'application/json' }, onlyIf: { etagMatches: cur.etag } });
+    if (!written) continue;
+    await env.DB.prepare('UPDATE profiles SET state_rev = ?, state_bytes = ? WHERE user_id = ?').bind(rev, text.length, userId).run();
+    return rev;
+  }
+  throw new HttpError(409, 'conflict');
+}
+
+export async function readState(env, userId) {
+  return readDoc(env, userId);
+}
+
 export async function pullState(env, userId) {
   const cur = await readDoc(env, userId);
   return { rev: cur.rev, state: cur.state };

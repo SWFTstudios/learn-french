@@ -19,6 +19,7 @@ import { presentFeedback } from '../tips.js';
 import { withDayDividers } from '../chat-ui.js';
 import { messageHtml, learningSummary, learningHtml, bindMessageTools, xpChip } from './message.js';
 import { esc, fr, on, icon, fnChip, regBadge, playBtn, hueStyle, toast, plural } from '../ui.js';
+import { maybeBuildPlan } from '../lesson-plan-store.js';
 
 const statusBanner = () => `<div id="aiStatus"></div>`;
 
@@ -247,6 +248,7 @@ export function renderChat(id) {
         save();
         // A finished mission, or a few turns in: enough to shape a personal Sprint scene.
         if (chat.done || chat.turns % 4 === 0) maybeGenerateScene('chat');
+        if (res.feedback?.issues?.length) maybeBuildPlan(); // enough corrections piled up: a lesson plan, quietly
         typing = false;
         paint();
         root.querySelector('#suggest').innerHTML = suggestionsHtml(res.suggestions);

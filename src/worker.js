@@ -17,6 +17,7 @@ import { handleNotify, sendFriendMessageEmails, sendPracticeReminderEmails } fro
 import { coachMessage, replyIdeas } from './peer.js';
 import { handleReports } from './reports.js';
 import { handleBilling, handleWebhook, billingOn, prices } from './billing.js';
+import { polishRoute, getMistakes, buildNightlyPlans } from './lesson-plan.js';
 
 const AI_ROUTES = {
   '/api/chat': chatTurn,
@@ -29,6 +30,8 @@ const AI_ROUTES = {
   // Conversations between friends: coaching on your own message, and reply ideas.
   '/api/rooms/coach': coachMessage,
   '/api/rooms/ideas': replyIdeas,
+  // A lesson plan the app built from your mistakes: named, explained and given fresh sentences.
+  '/api/lessons/polish': polishRoute,
 };
 
 // Constant-time comparison of the owner's access code (hash both sides to equal length first).
@@ -172,6 +175,16 @@ export default {
         return await handleSocial(env, request, url, user);
       }
 
+      // Lesson plans: your corrected messages to friends, for the plan the app builds while you practise.
+      if (path === '/api/lessons/mistakes') {
+        if (!env.DB) throw new HttpError(503, 'off');
+        if (request.method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        const user = await getSessionUser(env, request);
+        if (!user) throw new HttpError(401, 'login');
+        await rateLimit(env.SOCIAL_LIMITER, user.id);
+        return await getMistakes(env, user);
+      }
+
       if (path === '/api/define' || path.startsWith('/api/dictionary/')) return await dictionaryRequest(env, request, url, ctx, path);
 
       const route = AI_ROUTES[path];
@@ -189,6 +202,8 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(sendFriendMessageEmails(env, controller.scheduledTime || Date.now()).catch((e) => console.error('friend message emails failed', e)));
     ctx.waitUntil(sendPracticeReminderEmails(env, controller.scheduledTime || Date.now()).catch((e) => console.error('practice reminder emails failed', e)));
+    // Lesson plans for people who've been away a few hours (asleep, at work): see src/lesson-plan.js.
+    ctx.waitUntil(buildNightlyPlans(env, controller.scheduledTime || Date.now()).then((r) => console.log('lesson plans', JSON.stringify(r))).catch((e) => console.error('lesson plans failed', e)));
     ctx.waitUntil(prefillDictionary(env).then((r) => console.log('dictionary prefill', JSON.stringify(r))).catch((e) => console.error('dictionary prefill failed', e)));
   },
 };
